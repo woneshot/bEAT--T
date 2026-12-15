@@ -15,7 +15,7 @@ const SILENCE_ENERGY := 0.012
 const MUSICAL_BAR_BEATS := 4.0
 const QUIET_HOLD_BEATS := 3.0
 const PHRASE_BARS := 4
-const ROLL_MIN_LENGTH := 2
+const ROLL_MIN_LENGTH := 4
 
 
 static func generate(analysis: Dictionary, audio_path: String, overrides: Dictionary = {}) -> Dictionary:
@@ -166,6 +166,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	var max_chord_size := clampi(int(options["max_chord_size"]), 1, GameRules.LANE_COUNT)
 	var chord_cooldown_sec := float(options["chord_cooldown_beats"]) * beat_period
 	var max_chord_ratio := clampf(float(options["max_chord_ratio"]), 0.0, 1.0)
+	var chord_bar_caps: Array = diff.get("chord_bar_caps", [1])
 	var hold_min_duration_sec := float(options["hold_min_duration_ms"]) / 1000.0
 	var hold_duration_sec := float(options["hold_duration_beats"]) * beat_period
 	var hold_cooldown_sec := float(options["hold_cooldown_beats"]) * beat_period
@@ -228,12 +229,12 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 
 		# 1) Phrase focus pattern blocks
 		if focus == "chords":
-			var chord_pos_ok := phrase_pos % 2 == 0
-			if difficulty == "low":
-				chord_pos_ok = phrase_pos == 0
-			if chord_pos_ok and level == LEVEL_PEAK and max_chord_size >= 2 and intensity >= 0.55:
-				var chord_k := _choose_chord_slot(slots, chord_threshold)
-				if chord_k >= 0:
+			var chord_cap := int(chord_bar_caps[phrase_pos % chord_bar_caps.size()])
+			var chord_level_ok := level == LEVEL_PEAK if difficulty == "low" else level >= LEVEL_GROOVE
+			if chord_cap > 0 and chord_level_ok and max_chord_size >= 2 and intensity >= 0.55:
+				var chord_slots := _choose_chord_slots(slots, chord_threshold, chord_cap)
+				for chord_k_v: Variant in chord_slots:
+					var chord_k := int(chord_k_v)
 					var chord_time := float((slots[chord_k] as Dictionary)["time"])
 					if (
 						chord_time - last_chord_time >= chord_cooldown_sec - 0.01
@@ -334,6 +335,16 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		for k in slots.size():
 			if chosen.has(k) or reserved.has(k):
 				continue
+			# Keep the 16th right before a chord-focused bar free so the next
+			# bar's opening chord is not demoted by the same-lane guard.
+			if (
+				k == slots.size() - 1
+				and i + 1 < bars.size()
+				and String((bars[i + 1] as Dictionary)["phrase_focus"]) == "chords"
+			):
+				var next_pos := int((bars[i + 1] as Dictionary)["phrase_pos"])
+				if int(chord_bar_caps[next_pos % chord_bar_caps.size()]) > 0:
+					continue
 			var slot: Dictionary = slots[k]
 			var strength := float(slot["strength"])
 			var on_beat := bool(slot["on_beat"])
@@ -702,21 +713,54 @@ static func _sustain_ratio(
 	return _average_energy(curve, frame_rate, time_offset, t0, t1) / bar_energy
 
 
-static func _choose_chord_slot(slots: Array, threshold: float) -> int:
-	var best_k := -1
-	var best_value := -1.0
-	for k_v: Variant in [0, 4, 8, 12]:
-		var k := int(k_v)
+static func _choose_chord_slots(slots: Array, threshold: float, max_count: int) -> Array[int]:
+	var beat_slots: Array[int] = [0, 4, 8, 12]
+	var eligible: Array[int] = []
+	var strengths := {}
+	for k in beat_slots:
 		if k >= slots.size():
 			continue
 		var slot: Dictionary = slots[k]
 		var value := maxf(float(slot["full"]), float(slot["strength"]))
-		if value < threshold:
-			continue
-		if value > best_value + 0.0001:
-			best_value = value
-			best_k = k
-	return best_k
+		if value >= threshold:
+			eligible.append(k)
+			strengths[k] = value
+	var result: Array[int] = []
+	if eligible.is_empty() or max_count <= 0:
+		return result
+	var target := mini(max_count, eligible.size())
+	var eligible_map := {}
+	for k in eligible:
+		eligible_map[k] = true
+	# Prefer a contiguous run of chord beats (e.g. beat 0 + beat 1) when the
+	# music supports it, so repeats read as a deliberate chord phrase.
+	var best_run: Array[int] = []
+	var best_score := -1.0
+	for beat_start in range(0, 4 - target + 1):
+		var run_ok := true
+		var score := 0.0
+		var candidate: Array[int] = []
+		for offset in target:
+			var k := beat_slots[beat_start + offset]
+			if not eligible_map.has(k):
+				run_ok = false
+				break
+			candidate.append(k)
+			score += float(strengths[k])
+		if run_ok and score > best_score + 0.0001:
+			best_score = score
+			best_run = candidate
+	if not best_run.is_empty():
+		return best_run
+	eligible.sort_custom(func(a: int, b: int) -> bool:
+		if is_equal_approx(float(strengths[a]), float(strengths[b])):
+			return a < b
+		return float(strengths[a]) > float(strengths[b])
+	)
+	for i in target:
+		result.append(eligible[i])
+	result.sort()
+	return result
 
 
 static func _count_strong_slots(slots: Array, threshold: float) -> int:
@@ -810,20 +854,43 @@ static func _find_roll_run(slots: Array, step_slots: int, max_len: int, threshol
 	var best_run: Array[int] = []
 	var best_score := -1.0
 	var n_slots := slots.size()
-	var start_min := mini(8, maxi(0, n_slots - max_len * step_slots))
-	for start in range(start_min, n_slots):
-		var run: Array[int] = []
-		var score := 0.0
-		var k := start
-		while k < n_slots and run.size() < max_len:
-			var slot: Dictionary = slots[k]
-			if float(slot["strength"]) < threshold:
-				break
-			run.append(k)
-			score += float(slot["priority"])
-			k += step_slots
-		if run.size() >= ROLL_MIN_LENGTH:
-			score /= float(run.size())
+	if max_len < ROLL_MIN_LENGTH:
+		return best_run
+	var start_min := mini(8, maxi(0, n_slots - 1))
+	for length in range(ROLL_MIN_LENGTH, max_len + 1):
+		for start in range(start_min, n_slots):
+			var run: Array[int] = []
+			var total_strength := 0.0
+			var total_priority := 0.0
+			var strong_count := 0
+			var k := start
+			var fits := true
+			for i in length:
+				if k >= n_slots:
+					fits = false
+					break
+				var slot: Dictionary = slots[k]
+				var strength := float(slot["strength"])
+				run.append(k)
+				total_strength += strength
+				total_priority += float(slot["priority"])
+				if strength >= threshold:
+					strong_count += 1
+				k += step_slots
+			if not fits:
+				continue
+			var first_strength := float((slots[run[0]] as Dictionary)["strength"])
+			var last_strength := float((slots[run[run.size() - 1]] as Dictionary)["strength"])
+			var strong_ratio := float(strong_count) / float(length)
+			var average_strength := total_strength / float(length)
+			if (
+				first_strength < threshold * 0.65
+				or last_strength < threshold * 0.65
+				or strong_ratio < 0.50
+				or average_strength < threshold * 0.72
+			):
+				continue
+			var score := (total_priority + total_strength) / float(length)
 			if run.size() > best_run.size() or (run.size() == best_run.size() and score > best_score):
 				best_run = run
 				best_score = score

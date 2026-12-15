@@ -151,7 +151,7 @@ func _run() -> void:
 	var fixture_chart: Dictionary = main.get("_chart")
 	audio = main.get("_audio") as AudioStreamPlayer
 	var fixture_notes := int(fixture_chart.get("stats", {}).get("note_count", 0))
-	_check(fixture_notes >= 30 and fixture_notes <= 36, "loaded MP3 produces its own generated chart (%d notes)" % fixture_notes)
+	_check(fixture_notes >= 30 and fixture_notes <= 44, "loaded MP3 produces its own generated chart (%d notes)" % fixture_notes)
 	_check(audio != null and audio.playing, "loaded MP3 auto-starts playback")
 	_check(
 		fixture_time_b > fixture_time_a + 0.08 and fixture_time_b < 1.5,

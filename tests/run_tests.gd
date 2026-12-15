@@ -36,6 +36,7 @@ func _initialize() -> void:
 	_test_real_track_pipeline()
 	_test_generator_rhythm()
 	_test_generator_difficulty_speed()
+	_test_generator_pattern_density()
 	if _failed == 0:
 		print("ALL TESTS PASSED (%d checks)" % _passed)
 		quit(0)
@@ -700,6 +701,28 @@ func _test_generator_difficulty_speed() -> void:
 	)
 
 
+func _test_generator_pattern_density() -> void:
+	_check(Generator.ROLL_MIN_LENGTH >= 4, "rolls require at least four fast alternating notes")
+	_check(
+		float(Settings.PATTERN_OPTIONS["chord_cooldown_beats"]) <= 2.0,
+		"chord cooldown allows chords on consecutive beats"
+	)
+	if not _fixture_charts.has("dense"):
+		return
+	var dense_chart: Dictionary = _fixture_charts["dense"]
+	_check(int(dense_chart["stats"]["chord_count"]) >= 4, "dense chart uses chord accents more often")
+	var roll_lengths := _roll_run_lengths(dense_chart)
+	_check(not roll_lengths.is_empty(), "dense MID chart contains a roll run")
+	var rolls_long_enough := true
+	for length in roll_lengths:
+		if length < Generator.ROLL_MIN_LENGTH:
+			rolls_long_enough = false
+	_check(rolls_long_enough, "every roll run has at least four notes (%s)" % str(roll_lengths))
+	_check(_roll_runs_alternate_lanes(dense_chart), "roll runs strictly alternate F and J")
+	var chord_run := _max_chord_run(dense_chart)
+	_check(chord_run >= 2, "dense chart has consecutive beat chords (%d in a row)" % chord_run)
+
+
 func _check_pattern_constraints(chart: Dictionary, label: String, options: Dictionary) -> void:
 	var notes: Array = chart["notes"]
 	var bpm := float(chart["scan"]["bpm"])
@@ -833,6 +856,75 @@ func _lane_histogram(chart: Dictionary) -> Array[int]:
 	for note: Dictionary in chart["notes"]:
 		histogram[int(note["lane"])] += 1
 	return histogram
+
+
+func _roll_run_lengths(chart: Dictionary) -> Array[int]:
+	var beat := 60.0 / float(chart["scan"]["bpm"])
+	var rolls: Array[Dictionary] = []
+	for note_v: Variant in chart["notes"]:
+		var note: Dictionary = note_v
+		if String(note.get("pattern", "")) == "roll":
+			rolls.append(note)
+	rolls.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a["time_sec"]) < float(b["time_sec"])
+	)
+	var lengths: Array[int] = []
+	var run := 0
+	var previous := -100.0
+	for note in rolls:
+		var t := float(note["time_sec"])
+		if run == 0 or t - previous > beat * 0.55:
+			if run > 0:
+				lengths.append(run)
+			run = 1
+		else:
+			run += 1
+		previous = t
+	if run > 0:
+		lengths.append(run)
+	return lengths
+
+
+func _roll_runs_alternate_lanes(chart: Dictionary) -> bool:
+	var beat := 60.0 / float(chart["scan"]["bpm"])
+	var rolls: Array[Dictionary] = []
+	for note_v: Variant in chart["notes"]:
+		var note: Dictionary = note_v
+		if String(note.get("pattern", "")) == "roll":
+			rolls.append(note)
+	rolls.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a["time_sec"]) < float(b["time_sec"])
+	)
+	for i in range(1, rolls.size()):
+		if float(rolls[i]["time_sec"]) - float(rolls[i - 1]["time_sec"]) <= beat * 0.55:
+			if int(rolls[i]["lane"]) == int(rolls[i - 1]["lane"]):
+				return false
+	return true
+
+
+func _max_chord_run(chart: Dictionary) -> int:
+	var beat := 60.0 / float(chart["scan"]["bpm"])
+	var counts := {}
+	for note_v: Variant in chart["notes"]:
+		var note: Dictionary = note_v
+		var key := snappedf(float(note["time_sec"]), 0.0001)
+		counts[key] = int(counts.get(key, 0)) + 1
+	var chord_times: Array[float] = []
+	for key: Variant in counts.keys():
+		if int(counts[key]) > 1:
+			chord_times.append(float(key))
+	chord_times.sort()
+	var best := 0
+	var run := 0
+	var previous := -100.0
+	for t in chord_times:
+		if run > 0 and t - previous <= beat * 1.1:
+			run += 1
+		else:
+			run = 1
+		best = maxi(best, run)
+		previous = t
+	return best
 
 
 func _pattern_signature(chart: Dictionary) -> String:

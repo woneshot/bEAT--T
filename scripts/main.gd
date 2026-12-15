@@ -44,6 +44,15 @@ const COLOR_NOTE_UP_LIGHT := Color("#d6f8ff")
 const COLOR_NOTE_DOWN := Color("#4e7dff")
 const COLOR_NOTE_DOWN_LIGHT := Color("#a9c2ff")
 const COLOR_NOTE_EDGE := Color("#0c0a1a")
+# Distant small balls recede toward a muted neutral tone so dense high-speed
+# charts stay readable; full saturation returns as the note approaches the line.
+const NOTE_FAR_TONE := Color("#5d5a72")
+const NOTE_FAR_LIGHT := Color("#8b879f")
+const NOTE_FAR_ALPHA := 0.42
+const NOTE_VIVID_RAMP_END := 0.68
+const HOLD_RAIL_HEAD_WIDTH := 4.0
+const HOLD_RAIL_TAIL_WIDTH := 24.0
+const HOLD_RAIL_SLICES := 10
 
 enum ScreenState { MENU, PLAYING, PAUSED, RESULT, COUNTDOWN }
 
@@ -696,16 +705,38 @@ func _draw_field() -> void:
 
 	# Cytus-style notes: every ball is blue. Light blue marks a note to hit while
 	# the scan line travels up; deep blue marks a note for the downward pass.
-	# Every ball grows from a small dot to full size exactly when the line crosses
-	# its centre.
-	for note: Dictionary in _session.notes:
+	# Far notes are drawn first and kept muted; scale, saturation and opacity all
+	# peak when the line crosses the centre so crowded fast charts stay readable.
+	var visible_notes: Array[Dictionary] = []
+	for note_v: Variant in _session.notes:
+		var note: Dictionary = note_v
 		var note_state := String(note["state"])
 		if note_state != "pending" and note_state != "holding":
 			continue
-		var note_time := float(note["time_sec"])
-		var remaining := maxf(0.0, note_time - _song_time_sec)
+		var remaining := maxf(0.0, float(note["time_sec"]) - _song_time_sec)
 		if note_state == "pending" and remaining > Settings.NOTE_APPEAR_SECONDS + 0.001:
 			continue
+		visible_notes.append({
+			"note": note,
+			"state": note_state,
+			"remaining": remaining,
+			"lane": int(note["lane"]),
+		})
+	visible_notes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var a_hold := String(a["state"]) == "holding"
+		var b_hold := String(b["state"]) == "holding"
+		if a_hold != b_hold:
+			return not a_hold
+		if is_equal_approx(float(a["remaining"]), float(b["remaining"])):
+			return int(a["lane"]) < int(b["lane"])
+		return float(a["remaining"]) > float(b["remaining"])
+	)
+	for entry_v: Variant in visible_notes:
+		var entry: Dictionary = entry_v
+		var note: Dictionary = entry["note"]
+		var note_state := String(entry["state"])
+		var note_time := float(note["time_sec"])
+		var remaining := float(entry["remaining"])
 		var pass_index := int(note["pass_index"])
 		var line_up := not timeline.is_downward(pass_index)
 		var tone: Color = COLOR_NOTE_UP if line_up else COLOR_NOTE_DOWN
@@ -713,36 +744,60 @@ func _draw_field() -> void:
 		var note_pos := _note_screen_position(note, timeline)
 		var is_hold := String(note["type"]) == "hold"
 		var pattern := String(note.get("pattern", ""))
-		var appear_alpha := 1.0
-		var scale := 1.0
+		var grow := 1.0
 		if note_state == "pending":
-			var grow := clampf(1.0 - remaining / maxf(Settings.NOTE_APPEAR_SECONDS, 0.001), 0.0, 1.0)
-			appear_alpha = clampf(grow / 0.15, 0.0, 1.0)
-			scale = lerpf(Settings.NOTE_START_SCALE, 1.0, grow)
+			grow = clampf(1.0 - remaining / maxf(Settings.NOTE_APPEAR_SECONDS, 0.001), 0.0, 1.0)
+		var scale := lerpf(Settings.NOTE_START_SCALE, 1.0, grow)
+		var vivid := 1.0 if note_state == "holding" else _note_vividness(grow)
+		var appear_alpha := 1.0 if note_state == "holding" else _note_appear_alpha(grow)
+		var tone_now := _note_tone(tone, vivid, false)
+		var tone_light_now := _note_tone(tone_light, vivid, true)
 		var radius := NOTE_RADIUS * scale
 		var time_distance := absf(note_time - _song_time_sec)
 		var near_line := time_distance <= Rules.HIT_WINDOW_MS / 1000.0 + 0.015
 		if is_hold:
-			_draw_hold_rail(note, timeline, tone, tone_light, note_state, appear_alpha, scale)
+			_draw_hold_rail(note, timeline, tone, tone_light, note_state, appear_alpha, scale, vivid)
 			if pattern == "transfer":
 				var transfer_target := _transfer_target(note)
 				if not transfer_target.is_empty():
 					var tail_pos := _note_position_at_time(note, timeline, note_time + float(note["duration_sec"]))
-					_draw_transfer_link(tail_pos, _note_screen_position(transfer_target, timeline), appear_alpha)
+					_draw_transfer_link(tail_pos, _note_screen_position(transfer_target, timeline), appear_alpha, vivid)
+		# A held note is represented by its rail, cursor and release target; the
+		# original head ball disappears once the scan line has passed it.
+		if note_state == "holding":
+			continue
 		if not is_hold and int(note["lane"]) == 0:
 			var partner := _chord_partner(note)
 			if not partner.is_empty():
-				_draw_chord_link(note_pos, _note_screen_position(partner, timeline), appear_alpha)
+				_draw_chord_link(note_pos, _note_screen_position(partner, timeline), appear_alpha, vivid)
 		# Soft outer halo, dark rim and the growing blue body.
-		draw_circle(note_pos, radius + 17.0 * scale, Color(tone, 0.10 * appear_alpha))
-		draw_circle(note_pos, radius + 6.0 * scale, Color(COLOR_NOTE_EDGE, 0.94 * appear_alpha))
-		draw_circle(note_pos, radius, Color(tone, 0.96 * appear_alpha))
-		draw_circle(note_pos, radius * 0.50, Color(tone_light, 0.70 * appear_alpha))
-		draw_arc(note_pos, radius, 0.0, TAU, 56, Color(1.0, 0.99, 1.0, 0.96 * appear_alpha), maxf(2.0, 5.5 * scale), true)
+		draw_circle(note_pos, radius + 17.0 * scale, Color(tone_now, lerpf(0.025, 0.10, vivid) * appear_alpha))
+		draw_circle(note_pos, radius + 6.0 * scale, Color(COLOR_NOTE_EDGE, lerpf(0.48, 0.94, vivid) * appear_alpha))
+		draw_circle(note_pos, radius, Color(tone_now, 0.96 * appear_alpha))
+		draw_circle(note_pos, radius * 0.50, Color(tone_light_now, lerpf(0.28, 0.70, vivid) * appear_alpha))
+		draw_arc(
+			note_pos,
+			radius,
+			0.0,
+			TAU,
+			56,
+			Color(1.0, 0.99, 1.0, lerpf(0.25, 0.96, vivid) * appear_alpha),
+			maxf(1.4, 5.5 * scale),
+			true
+		)
 		if is_hold:
-			draw_arc(note_pos, radius * 0.76, 0.0, TAU, 44, Color(1.0, 1.0, 1.0, 0.55 * appear_alpha), maxf(1.4, 2.6 * scale), true)
+			draw_arc(
+				note_pos,
+				radius * 0.76,
+				0.0,
+				TAU,
+				44,
+				Color(1.0, 1.0, 1.0, lerpf(0.22, 0.55, vivid) * appear_alpha),
+				maxf(1.2, 2.6 * scale),
+				true
+			)
 		if pattern == "roll":
-			_draw_roll_mark(note_pos, int(note["lane"]), radius, appear_alpha)
+			_draw_roll_mark(note_pos, int(note["lane"]), radius, appear_alpha, vivid)
 		# The outer ring brightens as the scan line closes in, peaking at the centre.
 		if near_line:
 			var closeness := 1.0 - time_distance / (Rules.HIT_WINDOW_MS / 1000.0 + 0.015)
@@ -891,32 +946,145 @@ func _note_position_at_time(note: Dictionary, timeline: ScanTimeline, time_sec: 
 	return Vector2(x, y)
 
 
-func _draw_hold_rail(note: Dictionary, timeline: ScanTimeline, tone: Color, tone_light: Color, note_state: String, alpha: float, scale: float) -> void:
+func _note_vividness(grow: float) -> float:
+	return smoothstep(0.0, NOTE_VIVID_RAMP_END, clampf(grow, 0.0, 1.0))
+
+
+func _note_appear_alpha(grow: float) -> float:
+	var clean_grow := clampf(grow, 0.0, 1.0)
+	var fade_in := smoothstep(0.0, 0.08, clean_grow)
+	var presence := lerpf(NOTE_FAR_ALPHA, 1.0, smoothstep(0.0, 0.45, clean_grow))
+	return fade_in * presence
+
+
+func _note_tone(tone: Color, vivid: float, light: bool) -> Color:
+	var neutral := NOTE_FAR_LIGHT if light else NOTE_FAR_TONE
+	return neutral.lerp(tone, clampf(vivid, 0.0, 1.0))
+
+
+func _draw_hold_rail(
+	note: Dictionary,
+	timeline: ScanTimeline,
+	tone: Color,
+	tone_light: Color,
+	note_state: String,
+	alpha: float,
+	scale: float,
+	vivid: float
+) -> void:
 	var start_time := float(note["time_sec"])
 	var end_time := start_time + float(note["duration_sec"])
 	var start_pos := _note_position_at_time(note, timeline, start_time)
 	var end_pos := _note_position_at_time(note, timeline, end_time)
-	draw_line(start_pos, end_pos, Color(COLOR_NOTE_EDGE, 0.76 * alpha), 38.0 * scale, true)
-	draw_line(start_pos, end_pos, Color(tone, 0.34 * alpha), 30.0 * scale, true)
-	draw_line(start_pos, end_pos, Color(tone, 0.86 * alpha), 18.0 * scale, true)
-	draw_line(start_pos, end_pos, Color(tone_light, 0.55 * alpha), 3.5 * scale, true)
+	var rail_scale := lerpf(0.72, 1.0, clampf(scale, 0.0, 1.0))
+	var body_color := _note_tone(tone, vivid, false)
+	var light_color := _note_tone(tone_light, vivid, true)
+	# The rail stays slim and faint near the head and thickens only toward the
+	# release target, so long holds do not cover upcoming notes.
+	_draw_hold_ribbon(
+		start_pos,
+		end_pos,
+		(HOLD_RAIL_HEAD_WIDTH + 5.0) * rail_scale,
+		(HOLD_RAIL_TAIL_WIDTH + 5.0) * rail_scale,
+		lerpf(0.34, 0.58, vivid) * alpha,
+		lerpf(0.58, 0.78, vivid) * alpha,
+		COLOR_NOTE_EDGE
+	)
+	_draw_hold_ribbon(
+		start_pos,
+		end_pos,
+		HOLD_RAIL_HEAD_WIDTH * rail_scale,
+		HOLD_RAIL_TAIL_WIDTH * rail_scale,
+		lerpf(0.16, 0.42, vivid) * alpha,
+		lerpf(0.42, 0.82, vivid) * alpha,
+		body_color
+	)
+	_draw_hold_ribbon(
+		start_pos,
+		end_pos,
+		1.2 * rail_scale,
+		3.4 * rail_scale,
+		lerpf(0.16, 0.38, vivid) * alpha,
+		lerpf(0.38, 0.62, vivid) * alpha,
+		light_color
+	)
 	# Release target at the tail: a distinct ring that pulses when the cursor arrives.
-	draw_circle(end_pos, 21.0 * scale, Color(COLOR_NOTE_EDGE, 0.92 * alpha))
-	draw_circle(end_pos, 15.0 * scale, Color(tone, 0.92 * alpha))
-	draw_arc(end_pos, 15.0 * scale, 0.0, TAU, 30, Color(1.0, 0.99, 1.0, 0.92 * alpha), 3.0 * scale, true)
+	draw_circle(end_pos, 19.0 * scale, Color(COLOR_NOTE_EDGE, lerpf(0.55, 0.90, vivid) * alpha))
+	draw_circle(end_pos, 14.0 * scale, Color(body_color, 0.94 * alpha))
+	draw_arc(
+		end_pos,
+		14.0 * scale,
+		0.0,
+		TAU,
+		30,
+		Color(1.0, 0.99, 1.0, lerpf(0.45, 0.92, vivid) * alpha),
+		maxf(1.6, 3.0 * scale),
+		true
+	)
 	var release_pulse := 0.0
 	if note_state == "holding":
 		var to_end := end_time - _song_time_sec
 		if to_end <= 0.40 and to_end >= -0.18:
 			release_pulse = 0.5 + 0.5 * sin(_anim_time * 20.0)
-	draw_arc(end_pos, 24.0 * scale, 0.0, TAU, 40, Color(1.0, 0.99, 1.0, (0.40 + 0.50 * release_pulse) * alpha), (2.4 + 1.8 * release_pulse) * scale, true)
+	draw_arc(
+		end_pos,
+		23.0 * scale,
+		0.0,
+		TAU,
+		40,
+		Color(1.0, 0.99, 1.0, (0.16 + 0.68 * release_pulse) * alpha),
+		(2.0 + 1.8 * release_pulse) * scale,
+		true
+	)
 	if note_state == "holding":
 		var progress := clampf((_song_time_sec - start_time) / maxf(float(note["duration_sec"]), 0.001), 0.0, 1.0)
 		var cursor_pos := start_pos.lerp(end_pos, progress)
-		draw_line(start_pos, cursor_pos, Color(tone_light, 0.96), 14.0, true)
-		draw_circle(cursor_pos, 24.0, Color(tone, 0.28))
-		draw_circle(cursor_pos, 14.0, Color(1.0, 0.99, 1.0, 0.96))
-		draw_arc(cursor_pos, 19.0, 0.0, TAU, 34, Color(tone_light, 0.96), 3.6, true)
+		draw_line(start_pos, cursor_pos, Color(light_color, 0.54), 2.8, true)
+		draw_circle(cursor_pos, 17.0, Color(body_color, 0.22))
+		draw_circle(cursor_pos, 11.0, Color(light_color, 0.94))
+		draw_arc(cursor_pos, 15.0, 0.0, TAU, 34, Color(1.0, 0.99, 1.0, 0.82), 2.6, true)
+
+
+func _draw_hold_ribbon(
+	start_pos: Vector2,
+	end_pos: Vector2,
+	head_width: float,
+	tail_width: float,
+	head_alpha: float,
+	tail_alpha: float,
+	color: Color,
+	taper_power: float = 1.55
+) -> void:
+	var delta := end_pos - start_pos
+	if delta.length_squared() < 0.001:
+		return
+	var normal := Vector2(-delta.y, delta.x).normalized()
+	var previous_point := start_pos
+	var previous_width := head_width
+	var previous_alpha := head_alpha
+	for slice in range(1, HOLD_RAIL_SLICES + 1):
+		var t := float(slice) / float(HOLD_RAIL_SLICES)
+		var shaped := pow(t, taper_power)
+		var point := start_pos.lerp(end_pos, t)
+		var width := lerpf(head_width, tail_width, shaped)
+		var alpha := lerpf(head_alpha, tail_alpha, shaped)
+		draw_polygon(
+			PackedVector2Array([
+				previous_point - normal * previous_width * 0.5,
+				point - normal * width * 0.5,
+				point + normal * width * 0.5,
+				previous_point + normal * previous_width * 0.5,
+			]),
+			PackedColorArray([
+				Color(color, previous_alpha),
+				Color(color, alpha),
+				Color(color, alpha),
+				Color(color, previous_alpha),
+			])
+		)
+		previous_point = point
+		previous_width = width
+		previous_alpha = alpha
 
 
 func _chord_partner(note: Dictionary) -> Dictionary:
@@ -951,17 +1119,17 @@ func _transfer_target(note: Dictionary) -> Dictionary:
 	return {}
 
 
-func _draw_chord_link(a: Vector2, b: Vector2, alpha: float) -> void:
-	draw_line(a, b, Color(COLOR_NOTE_EDGE, 0.88 * alpha), 16.0, true)
-	draw_line(a, b, Color(0.70, 0.92, 1.0, 0.40 * alpha), 10.0, true)
-	draw_line(a, b, Color(1.0, 0.98, 1.0, 0.95 * alpha), 4.8, true)
+func _draw_chord_link(a: Vector2, b: Vector2, alpha: float, vivid: float) -> void:
+	draw_line(a, b, Color(COLOR_NOTE_EDGE, lerpf(0.34, 0.88, vivid) * alpha), lerpf(7.0, 16.0, vivid), true)
+	draw_line(a, b, Color(NOTE_FAR_LIGHT.lerp(Color(0.70, 0.92, 1.0), vivid), lerpf(0.18, 0.40, vivid) * alpha), lerpf(4.0, 10.0, vivid), true)
+	draw_line(a, b, Color(1.0, 0.98, 1.0, lerpf(0.28, 0.95, vivid) * alpha), lerpf(2.0, 4.8, vivid), true)
 
 
-func _draw_roll_mark(pos: Vector2, lane: int, radius: float, alpha: float) -> void:
+func _draw_roll_mark(pos: Vector2, lane: int, radius: float, alpha: float, vivid: float) -> void:
 	var direction := 1.0 if lane == 0 else -1.0
 	var mark_scale := clampf(radius / NOTE_RADIUS, 0.35, 1.0)
 	var unit := 8.5 * mark_scale
-	var color := Color(COLOR_NOTE_EDGE, 0.92 * alpha)
+	var color := Color(COLOR_NOTE_EDGE, lerpf(0.35, 0.92, vivid) * alpha)
 	for i in 2:
 		var cx := pos.x + (-unit * 0.55 + float(i) * unit * 1.1) * direction
 		var tip := Vector2(cx + unit * 0.55 * direction, pos.y)
@@ -970,24 +1138,30 @@ func _draw_roll_mark(pos: Vector2, lane: int, radius: float, alpha: float) -> vo
 		draw_polyline(PackedVector2Array([top, tip, bottom]), color, 3.4 * mark_scale, true)
 
 
-func _draw_transfer_link(a: Vector2, b: Vector2, alpha: float) -> void:
+func _draw_transfer_link(a: Vector2, b: Vector2, alpha: float, vivid: float) -> void:
 	var delta := b - a
 	var length := delta.length()
 	if length < 2.0:
 		return
 	var unit := delta / length
 	var side := Vector2(-unit.y, unit.x)
-	var color := Color(1.0, 0.93, 0.70, 0.95 * alpha)
+	var color := Color(1.0, 0.93, 0.70, lerpf(0.30, 0.95, vivid) * alpha)
+	var line_width := lerpf(2.2, 4.2, vivid)
+	var arrow_scale := lerpf(0.65, 1.0, vivid)
 	var cursor := 0.0
 	var dash := 14.0
 	var gap := 9.0
 	while cursor < length - 16.0:
 		var seg_end := minf(cursor + dash, length - 16.0)
-		draw_line(a + unit * cursor, a + unit * seg_end, color, 4.2, true)
+		draw_line(a + unit * cursor, a + unit * seg_end, color, line_width, true)
 		cursor += dash + gap
 	var tip := b - unit * 4.0
 	draw_colored_polygon(
-		PackedVector2Array([tip - unit * 16.0 + side * 9.0, tip, tip - unit * 16.0 - side * 9.0]),
+		PackedVector2Array([
+			tip - unit * 16.0 * arrow_scale + side * 9.0 * arrow_scale,
+			tip,
+			tip - unit * 16.0 * arrow_scale - side * 9.0 * arrow_scale,
+		]),
 		color
 	)
 
