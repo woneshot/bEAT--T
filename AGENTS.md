@@ -10,6 +10,7 @@
 - `scripts/audio/` — automatic WAV/MP3/OGG decoding, analysis, and the audio-to-chart pipeline.
 - `scripts/gameplay/beatmap_generator.gd` — deterministic event-to-4K generation with high-band accents, chords, and sustained-audio holds.
 - `docs/dev-log.md` — dated record of completed work, verification, and open issues.
+- `docs/codex-handoff.md` — compact model-facing log for continuing the project in Codex Desktop.
 - `concepts/ai-arts-prework-concepts/` — visual references and `.import` metadata.
 - `icon.svg` — application icon.
 - `.godot/` — generated cache; never edit or commit it.
@@ -50,6 +51,20 @@ The dependency-free runners live in `tests/run_tests.gd` (core, holds, global ap
 ## Result Logging
 
 Whenever a feature, fix, research pass, or playtest produces a concrete result, append a dated entry to `docs/dev-log.md` before ending the turn. Record completed work, verification evidence, unresolved problems, and the next step. Commit the log update with the related result. Maintaining this log may be delegated without extra approval to a low-cost subagent such as DeepSeek low when available.
+
+## Codex Desktop Handoff Log
+
+`docs/codex-handoff.md` is a compact log for the GPT model that continues work on this project in Codex Desktop. Update it whenever a significant stage, mechanic, or other substantial piece of work is finished, and whenever the owner explicitly approves a result or direction (for example, confirms a mechanic is good). Do not add an entry for small routine fixes.
+
+The logging subagent maintains this file alongside `docs/dev-log.md`; low-cost subagents such as DeepSeek low may write it without extra approval. Keep each entry short and structured so the model can absorb it fast, newest first:
+
+- date and stage or mechanic;
+- what the owner approved;
+- current state: what works, key files, parameters, decisions, and constraints;
+- verification evidence;
+- open issues and the next step.
+
+The full human-readable history stays in `docs/dev-log.md`; the handoff log carries only what the next model needs to continue safely. Read the newest entry before planning changes, and commit both logs with the related result.
 
 ## Intermediate Progress Updates
 
