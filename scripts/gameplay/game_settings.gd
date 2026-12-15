@@ -31,10 +31,87 @@ const SNAKE_EYES_TITLE := "Feint - Snake Eyes (feat. CoMa)"
 const SNAKE_EYES_ARTIST := "Feint / CoMa"
 const SETTINGS_PATH := "user://beat_settings.cfg"
 
+# Difficulty and scan-line speed for generated charts.
+const DIFFICULTIES := ["low", "mid", "high", "extra"]
+const SPEEDS := ["slow", "mid", "fast", "extra"]
+const DIFFICULTY_LABELS := {"low": "LOW", "mid": "MID", "high": "HIGH", "extra": "EXTRA"}
+const SPEED_LABELS := {"slow": "SLOW", "mid": "MID", "fast": "FAST", "extra": "EXTRA"}
+# One scan pass spans this many beats; fewer beats = faster scan line.
+const SPEED_BEATS_PER_PASS := {"slow": 8.0, "mid": 4.0, "fast": 2.0, "extra": 1.0}
+const DIFFICULTY_ALLOWED_SPEEDS := {
+	"low": ["slow", "mid"],
+	"mid": ["slow", "mid", "fast"],
+	"high": ["slow", "mid", "fast", "extra"],
+	"extra": ["slow", "mid", "fast", "extra"],
+}
+
+# Per-difficulty generator tuning: density caps, onset thresholds and the
+# phrase focus cycles (4-bar phrases, cyclic and deterministic).
+const DIFFICULTY_CONFIG := {
+	"low": {
+		"max_groups_per_second": 1.6,
+		"quiet_max_groups": 3,
+		"groove_max_groups": 4,
+		"peak_max_groups": 5,
+		"beat_threshold": 0.34,
+		"eighth_threshold": 0.42,
+		"sixteenth_threshold": 9.0,
+		"chord_threshold": 0.62,
+		"roll_max": 0,
+		"roll_threshold": 9.0,
+		"groove_focus_cycle": ["groove", "independent"],
+		"peak_focus_cycle": ["groove", "chords"],
+	},
+	"mid": {
+		"max_groups_per_second": 3.2,
+		"quiet_max_groups": 3,
+		"groove_max_groups": 6,
+		"peak_max_groups": 8,
+		"beat_threshold": 0.26,
+		"eighth_threshold": 0.32,
+		"sixteenth_threshold": 0.52,
+		"chord_threshold": 0.55,
+		"roll_max": 3,
+		"roll_threshold": 0.30,
+		"groove_focus_cycle": ["groove", "independent"],
+		"peak_focus_cycle": ["chords", "roll", "chords", "independent", "transfer"],
+	},
+	"high": {
+		"max_groups_per_second": 3.9,
+		"quiet_max_groups": 3,
+		"groove_max_groups": 7,
+		"peak_max_groups": 9,
+		"beat_threshold": 0.24,
+		"eighth_threshold": 0.28,
+		"sixteenth_threshold": 0.42,
+		"chord_threshold": 0.50,
+		"roll_max": 4,
+		"roll_threshold": 0.26,
+		"groove_focus_cycle": ["groove", "independent", "roll"],
+		"peak_focus_cycle": ["chords", "independent", "transfer", "roll", "chords"],
+	},
+	"extra": {
+		"max_groups_per_second": 4.6,
+		"quiet_max_groups": 3,
+		"groove_max_groups": 8,
+		"peak_max_groups": 10,
+		"beat_threshold": 0.22,
+		"eighth_threshold": 0.26,
+		"sixteenth_threshold": 0.34,
+		"chord_threshold": 0.45,
+		"roll_max": 6,
+		"roll_threshold": 0.22,
+		"groove_focus_cycle": ["independent", "groove", "roll"],
+		"peak_focus_cycle": ["chords", "roll", "transfer", "roll", "independent", "chords"],
+	},
+}
+
 # Pattern-generation guardrails for the standard prototype difficulty.
 # Determinism depends on seed + analysis + these options.
 const PATTERN_OPTIONS := {
 	"seed": 20261215,
+	"difficulty": "mid",
+	"speed": "mid",
 	"beats_per_pass": SCAN_BEATS_PER_PASS,
 	"grid_divisions": 4,
 	"min_same_lane_interval_ms": 205.0,
@@ -71,4 +148,65 @@ static func save_audio_offset_ms(offset_ms: float) -> void:
 		"offset_ms",
 		clampf(offset_ms, -AUDIO_OFFSET_LIMIT_MS, AUDIO_OFFSET_LIMIT_MS)
 	)
+	config.save(SETTINGS_PATH)
+
+
+static func normalize_difficulty(value: String) -> String:
+	return value if value in DIFFICULTIES else "mid"
+
+
+static func allowed_speeds(difficulty: String) -> Array[String]:
+	var dif := normalize_difficulty(difficulty)
+	var raw: Array = DIFFICULTY_ALLOWED_SPEEDS[dif]
+	var result: Array[String] = []
+	for speed_v: Variant in raw:
+		result.append(String(speed_v))
+	return result
+
+
+static func is_speed_allowed(difficulty: String, speed: String) -> bool:
+	return speed in allowed_speeds(difficulty)
+
+
+static func normalize_speed(difficulty: String, speed: String) -> String:
+	var allowed := allowed_speeds(difficulty)
+	if speed in allowed:
+		return speed
+	var target: String = allowed[allowed.size() - 1]
+	var requested_index := SPEEDS.find(speed)
+	if requested_index < 0:
+		return "mid" if "mid" in allowed else allowed[0]
+	for candidate: String in allowed:
+		if SPEEDS.find(candidate) <= requested_index:
+			target = candidate
+	return target
+
+
+static func speed_beats_per_pass(speed: String) -> float:
+	if SPEED_BEATS_PER_PASS.has(speed):
+		return float(SPEED_BEATS_PER_PASS[speed])
+	return SCAN_BEATS_PER_PASS
+
+
+static func load_difficulty() -> String:
+	var config := ConfigFile.new()
+	if config.load(SETTINGS_PATH) != OK:
+		return "mid"
+	return normalize_difficulty(String(config.get_value("gameplay", "difficulty", "mid")))
+
+
+static func load_speed(difficulty: String) -> String:
+	var config := ConfigFile.new()
+	if config.load(SETTINGS_PATH) != OK:
+		return "mid"
+	return normalize_speed(difficulty, String(config.get_value("gameplay", "speed", "mid")))
+
+
+static func save_play_options(difficulty: String, speed: String) -> void:
+	var dif := normalize_difficulty(difficulty)
+	var spd := normalize_speed(dif, speed)
+	var config := ConfigFile.new()
+	config.load(SETTINGS_PATH)
+	config.set_value("gameplay", "difficulty", dif)
+	config.set_value("gameplay", "speed", spd)
 	config.save(SETTINGS_PATH)

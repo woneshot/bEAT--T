@@ -128,6 +128,13 @@ static func validate(raw: Variant) -> Dictionary:
 			if x_offset_value == null or float(x_offset_value) < 0.0 or float(x_offset_value) > 1.0:
 				return _failure("Note %s has invalid x_offset; expected 0..1." % note_id)
 			x_offset = float(x_offset_value)
+		var pattern := ""
+		if input_note.has("pattern"):
+			if typeof(input_note["pattern"]) != TYPE_STRING:
+				return _failure("Note %s has invalid pattern metadata." % note_id)
+			pattern = String(input_note["pattern"])
+			if pattern not in ["", "roll", "transfer", "independent"]:
+				return _failure("Note %s has unknown pattern '%s'." % [note_id, pattern])
 
 		var clean_note := {
 			"id": note_id,
@@ -136,6 +143,7 @@ static func validate(raw: Variant) -> Dictionary:
 			"type": note_type,
 			"duration_sec": note_duration_sec,
 			"x_offset": x_offset,
+			"pattern": pattern,
 		}
 		for metadata_key in ["strength", "energy", "low_ratio", "high_ratio", "raw_flux", "source_event_index", "sustain_score"]:
 			if input_note.has(metadata_key):
@@ -197,14 +205,16 @@ static func build_passes(duration_sec: float, bpm: float, beat_zero_sec: float, 
 	if duration_sec <= 0.0 or bpm <= 0.0 or beats_per_pass <= 0.0:
 		return passes
 	var pass_length := beats_per_pass * 60.0 / bpm
-	var phase := clampf(beat_zero_sec, 0.0, pass_length)
-	if phase > 0.04:
+	# Keep pass boundaries on the musical beat grid: every beat_zero + k*pass_length
+	# must be a pass boundary, even when a pass is shorter than the first downbeat.
+	var phase := fposmod(beat_zero_sec, pass_length)
+	if phase > 0.0005:
 		passes.append({
 			"start_sec": 0.0,
 			"end_sec": minf(phase, duration_sec),
 			"kind": "pre_roll",
 		})
-	var cursor := phase if phase > 0.04 else 0.0
+	var cursor := phase if phase > 0.0005 else 0.0
 	while cursor < duration_sec - 0.015:
 		var end_sec := minf(duration_sec, cursor + pass_length)
 		if end_sec - cursor > 0.015:

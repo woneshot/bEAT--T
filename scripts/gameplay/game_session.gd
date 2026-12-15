@@ -32,6 +32,8 @@ func _init(chart_data: Dictionary) -> void:
 		if String(note.get("type", "tap")) == "hold":
 			note["head_grade"] = ""
 			note["hold_press_time_sec"] = 0.0
+			note["release_grade"] = ""
+			note["release_delta_ms"] = 0.0
 		notes.append(note)
 		chart_end_sec = maxf(chart_end_sec, float(note["time_sec"]))
 	notes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
@@ -176,19 +178,40 @@ func _advance_hold(note: Dictionary, audio_time_sec: float, lane_down: Array) ->
 	var lane := int(note["lane"])
 	var is_down := lane >= 0 and lane < lane_down.size() and bool(lane_down[lane])
 	var end_time := float(note["time_sec"]) + float(note["duration_sec"])
-	if audio_time_sec >= end_time:
-		var grade := String(note["head_grade"])
-		_finish_hold(note, audio_time_sec, grade, true)
-		return
+	var head_grade := String(note["head_grade"])
+	var hit_window_sec := GameRules.HIT_WINDOW_MS / 1000.0
 	if is_down:
+		# The key is still held. Give the player the hit window after the tail to
+		# release on time; holding past it completes the hold with a late release
+		# ("hit": sustained through the end, but the release moment was missed).
+		if audio_time_sec > end_time + hit_window_sec + 0.0005:
+			_finish_hold(note, audio_time_sec, _worse_grade(head_grade, "hit"), true)
 		return
-	var press_time := float(note["hold_press_time_sec"])
-	var duration := maxf(end_time - press_time, 1.0)
-	var held_fraction := clampf((audio_time_sec - press_time) / duration, 0.0, 1.0)
-	if held_fraction >= 0.5:
-		_finish_hold(note, audio_time_sec, "good", true)
-	else:
+	# Released: grade the release against the tail of the hold.
+	var release_delta_ms := (audio_time_sec - end_time) * 1000.0
+	var release_grade := GameRules.judge_delta(release_delta_ms)
+	note["release_delta_ms"] = release_delta_ms
+	note["release_grade"] = release_grade
+	if release_grade == "miss":
 		_finish_hold(note, audio_time_sec, "miss", false)
+	else:
+		_finish_hold(note, audio_time_sec, _worse_grade(head_grade, release_grade), true)
+
+
+func _worse_grade(a: String, b: String) -> String:
+	return a if _grade_rank(a) <= _grade_rank(b) else b
+
+
+func _grade_rank(grade: String) -> int:
+	match grade:
+		"perfect":
+			return 3
+		"good":
+			return 2
+		"hit":
+			return 1
+		_:
+			return 0
 
 
 func _finish_hold(note: Dictionary, audio_time_sec: float, grade: String, is_hit: bool) -> void:

@@ -99,6 +99,22 @@ func _run() -> void:
 	_check(main.get("_session") == null, "menu transition clears active session")
 	_check(audio != null and not audio.playing, "menu transition stops playback")
 
+	main.call("_apply_play_options", "low", "extra", false)
+	_check(
+		String(main.get("_difficulty")) == "low" and String(main.get("_speed")) == "mid",
+		"menu options clamp an unavailable speed for low difficulty"
+	)
+	var low_chart: Dictionary = main.get("_chart")
+	_check(
+		String(low_chart.get("generation", {}).get("difficulty", "")) == "low",
+		"changing difficulty regenerates the chart from cached analysis"
+	)
+	main.call("_apply_play_options", "mid", "mid", false)
+	_check(
+		String(main.get("_chart").get("generation", {}).get("difficulty", "")) == "mid",
+		"difficulty can be restored without re-analysis"
+	)
+
 	if _failed == 0:
 		print("APP FLOW PASSED (%d checks)" % _passed)
 		quit(0)

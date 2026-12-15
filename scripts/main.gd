@@ -4,6 +4,7 @@ const Rules = preload("res://scripts/gameplay/game_rules.gd")
 const Settings = preload("res://scripts/gameplay/game_settings.gd")
 const SessionScript = preload("res://scripts/gameplay/game_session.gd")
 const Pipeline = preload("res://scripts/audio/track_pipeline.gd")
+const Generator = preload("res://scripts/gameplay/beatmap_generator.gd")
 
 const FIELD_RECT := Rect2(360.0, 166.0, 1200.0, 700.0)
 const HALF_WIDTH := 600.0
@@ -11,12 +12,16 @@ const KEY_PAD_SIZE := Vector2(320.0, 84.0)
 const KEY_PAD_GAP := 18.0
 const NOTE_X_MARGIN_RATIO := 0.20
 
-const PLAY_BUTTON := Rect2(620.0, 812.0, 340.0, 82.0)
-const LOAD_TRACK_BUTTON := Rect2(980.0, 812.0, 320.0, 82.0)
+const PLAY_BUTTON := Rect2(620.0, 838.0, 340.0, 76.0)
+const LOAD_TRACK_BUTTON := Rect2(980.0, 838.0, 320.0, 76.0)
 const RETRY_BUTTON := Rect2(650.0, 850.0, 280.0, 72.0)
 const MENU_BUTTON := Rect2(990.0, 850.0, 280.0, 72.0)
-const OFFSET_MINUS_BUTTON := Rect2(790.0, 706.0, 58.0, 44.0)
-const OFFSET_PLUS_BUTTON := Rect2(1072.0, 706.0, 58.0, 44.0)
+const OFFSET_MINUS_BUTTON := Rect2(800.0, 748.0, 58.0, 38.0)
+const OFFSET_PLUS_BUTTON := Rect2(1062.0, 748.0, 58.0, 38.0)
+const OPTION_BUTTON_SIZE := Vector2(168.0, 40.0)
+const OPTION_BUTTON_GAP := 12.0
+const OPTION_ROW_DIFFICULTY_Y := 618.0
+const OPTION_ROW_SPEED_Y := 688.0
 
 const COLOR_BG_TOP := Color("#10051c")
 const COLOR_BG_BOTTOM := Color("#38112f")
@@ -31,22 +36,31 @@ const COLOR_RIGHT := Color("#b88a67")
 const SIDE_COLORS := [COLOR_LEFT, COLOR_RIGHT]
 const SIDE_NAMES := ["LEFT", "RIGHT"]
 
-# One Cytus-style ball for every note: same size, same cool colour on both halves.
+# One Cytus-style ball for every note: all blue, with two tones separating the
+# scan direction (light blue = line going up, deep blue = line going down).
 const NOTE_RADIUS := 38.0
-const COLOR_NOTE := Color("#7fe3ff")
-const COLOR_NOTE_LIGHT := Color("#d6f8ff")
+const COLOR_NOTE_UP := Color("#7fe3ff")
+const COLOR_NOTE_UP_LIGHT := Color("#d6f8ff")
+const COLOR_NOTE_DOWN := Color("#4e7dff")
+const COLOR_NOTE_DOWN_LIGHT := Color("#a9c2ff")
 const COLOR_NOTE_EDGE := Color("#0c0a1a")
 
 enum ScreenState { MENU, PLAYING, PAUSED, RESULT }
 
 var _screen := ScreenState.MENU
 var _chart: Dictionary = {}
+var _analysis: Dictionary = {}
 var _session: RefCounted = null
 var _audio: AudioStreamPlayer
 var _file_dialog: FileDialog
 var _error_message := ""
 var _is_analyzing := false
 var _loaded_track_path := ""
+var _track_title := ""
+var _track_artist := ""
+var _difficulty := "mid"
+var _speed := "mid"
+var _option_row := 0
 var _song_time_sec := 0.0
 var _paused_song_time_sec := 0.0
 var _offset_ms := Settings.DEFAULT_AUDIO_OFFSET_MS
@@ -60,6 +74,8 @@ func _ready() -> void:
 	_configure_startup_window()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_offset_ms = Settings.load_audio_offset_ms()
+	_difficulty = Settings.load_difficulty()
+	_speed = Settings.load_speed(_difficulty)
 	_audio = AudioStreamPlayer.new()
 	add_child(_audio)
 	_setup_file_dialog()
@@ -143,6 +159,8 @@ func _load_track_file(path: String, auto_start: bool, title: String, artist: Str
 	_loaded_track_path = path
 	queue_redraw()
 	var overrides: Dictionary = {}
+	overrides["difficulty"] = _difficulty
+	overrides["speed"] = _speed
 	if not title.is_empty():
 		overrides["title"] = title
 	if not artist.is_empty():
@@ -154,6 +172,9 @@ func _load_track_file(path: String, auto_start: bool, title: String, artist: Str
 		queue_redraw()
 		return false
 	_chart = result["chart"]
+	_analysis = result.get("analysis", {})
+	_track_title = title
+	_track_artist = artist
 	_audio.stop()
 	_audio.stream = result["stream"] as AudioStream
 	_session = null
@@ -163,6 +184,64 @@ func _load_track_file(path: String, auto_start: bool, title: String, artist: Str
 	if auto_start:
 		_start_game()
 	return true
+
+
+func _regenerate_chart() -> void:
+	if _analysis.is_empty() or not bool(_analysis.get("ok", false)):
+		return
+	var overrides: Dictionary = {
+		"difficulty": _difficulty,
+		"speed": _speed,
+	}
+	if not _track_title.is_empty():
+		overrides["title"] = _track_title
+	if not _track_artist.is_empty():
+		overrides["artist"] = _track_artist
+	var result: Dictionary = Generator.generate(_analysis, _loaded_track_path, overrides)
+	if not bool(result["ok"]):
+		_error_message = String(result["error"])
+		return
+	_chart = result["chart"]
+	_error_message = ""
+	_session = null
+	_screen = ScreenState.MENU
+	queue_redraw()
+
+
+func _apply_play_options(difficulty: String, speed: String, persist: bool = true) -> void:
+	var new_difficulty := Settings.normalize_difficulty(difficulty)
+	var new_speed := Settings.normalize_speed(new_difficulty, speed)
+	if new_difficulty == _difficulty and new_speed == _speed:
+		return
+	_difficulty = new_difficulty
+	_speed = new_speed
+	if persist:
+		Settings.save_play_options(_difficulty, _speed)
+	_regenerate_chart()
+	queue_redraw()
+
+
+func _cycle_option(row: int, direction: int) -> void:
+	if row == 0:
+		var index := Settings.DIFFICULTIES.find(_difficulty)
+		if index < 0:
+			index = 1
+		var next_difficulty := String(Settings.DIFFICULTIES[posmod(index + direction, Settings.DIFFICULTIES.size())])
+		_apply_play_options(next_difficulty, Settings.normalize_speed(next_difficulty, _speed))
+	else:
+		var allowed := Settings.allowed_speeds(_difficulty)
+		var index := allowed.find(_speed)
+		if index < 0:
+			index = 0
+		_apply_play_options(_difficulty, allowed[posmod(index + direction, allowed.size())])
+
+
+func _option_button_rect(row: int, item_index: int) -> Rect2:
+	var count := 4
+	var total_w := float(count) * OPTION_BUTTON_SIZE.x + float(count - 1) * OPTION_BUTTON_GAP
+	var start_x := 960.0 - total_w * 0.5
+	var y := OPTION_ROW_DIFFICULTY_Y if row == 0 else OPTION_ROW_SPEED_Y
+	return Rect2(start_x + float(item_index) * (OPTION_BUTTON_SIZE.x + OPTION_BUTTON_GAP), y, OPTION_BUTTON_SIZE.x, OPTION_BUTTON_SIZE.y)
 
 
 func _start_game() -> void:
@@ -267,6 +346,17 @@ func _input(event: InputEvent) -> void:
 				_adjust_offset(-Settings.AUDIO_OFFSET_STEP_MS)
 			elif OFFSET_PLUS_BUTTON.has_point(mouse_position):
 				_adjust_offset(Settings.AUDIO_OFFSET_STEP_MS)
+			else:
+				for di in Settings.DIFFICULTIES.size():
+					if _option_button_rect(0, di).has_point(mouse_position):
+						_apply_play_options(String(Settings.DIFFICULTIES[di]), _speed)
+						return
+				for si in Settings.SPEEDS.size():
+					if _option_button_rect(1, si).has_point(mouse_position):
+						var clicked_speed := String(Settings.SPEEDS[si])
+						if Settings.is_speed_allowed(_difficulty, clicked_speed):
+							_apply_play_options(_difficulty, clicked_speed)
+						return
 		elif _screen == ScreenState.RESULT:
 			if RETRY_BUTTON.has_point(mouse_position):
 				_start_game()
@@ -299,6 +389,7 @@ func _input(event: InputEvent) -> void:
 				_session.press_lane(lane, press_time, _lane_down)
 			elif key.is_action_released(action):
 				_lane_down[lane] = false
+				_session.advance(_timeline_time_now(), _lane_down)
 		return
 
 	if not key.pressed:
@@ -307,6 +398,12 @@ func _input(event: InputEvent) -> void:
 	if _screen == ScreenState.MENU:
 		if key.keycode == KEY_ENTER or key.keycode == KEY_KP_ENTER or key.keycode == KEY_SPACE:
 			_start_game()
+		elif key.keycode == KEY_TAB:
+			_option_row = 1 - _option_row
+		elif key.keycode == KEY_LEFT:
+			_cycle_option(_option_row, -1)
+		elif key.keycode == KEY_RIGHT:
+			_cycle_option(_option_row, 1)
 		elif key.keycode == KEY_O:
 			_open_track_dialog()
 		elif key.keycode == KEY_BRACKETLEFT or key.keycode == KEY_MINUS:
@@ -379,30 +476,30 @@ func _draw_backdrop() -> void:
 
 
 func _draw_menu() -> void:
-	_draw_centered_text("bEAT-!T", 242.0, 132, Color(1.0, 0.08, 0.49, 0.32), Vector2(0.0, 7.0))
-	_draw_centered_text("bEAT-!T", 236.0, 132, COLOR_PINK_LIGHT)
-	_draw_centered_text("2-KEY ACTIVE SCAN", 294.0, 34, COLOR_GOLD)
-	_draw_centered_text("F LEFT HALF  /  J RIGHT HALF  /  BIDIRECTIONAL SCAN LINE  /  TAP + CHORD + HOLD", 342.0, 20, Color(1.0, 0.86, 0.93, 0.7))
+	_draw_centered_text("bEAT-!T", 196.0, 118, Color(1.0, 0.08, 0.49, 0.32), Vector2(0.0, 7.0))
+	_draw_centered_text("bEAT-!T", 190.0, 118, COLOR_PINK_LIGHT)
+	_draw_centered_text("2-KEY ACTIVE SCAN", 244.0, 32, COLOR_GOLD)
+	_draw_centered_text("F LEFT HALF  /  J RIGHT HALF  /  BIDIRECTIONAL SCAN LINE  /  TAP + CHORD + HOLD + ROLL + TRANSFER", 286.0, 19, Color(1.0, 0.86, 0.93, 0.7))
 
 	for lane in Rules.LANE_COUNT:
-		var key_center := Vector2(840.0 + lane * 240.0, 414.0)
-		var key_rect := Rect2(key_center - Vector2(80.0, 44.0), Vector2(160.0, 88.0))
-		_draw_panel(key_rect, SIDE_COLORS[lane].darkened(0.74), SIDE_COLORS[lane].lightened(0.16), 20, 3)
-		_draw_centered_at(key_center + Vector2(0.0, 17.0), String(Rules.LANE_KEYS[lane]), 50, Color.WHITE)
-		_draw_centered_at(key_center + Vector2(0.0, 74.0), String(SIDE_NAMES[lane]) + " HALF", 16, Color(1.0, 0.94, 0.98, 0.7))
+		var key_center := Vector2(840.0 + lane * 240.0, 350.0)
+		var key_rect := Rect2(key_center - Vector2(80.0, 40.0), Vector2(160.0, 80.0))
+		_draw_panel(key_rect, SIDE_COLORS[lane].darkened(0.74), SIDE_COLORS[lane].lightened(0.16), 18, 3)
+		_draw_centered_at(key_center + Vector2(0.0, 16.0), String(Rules.LANE_KEYS[lane]), 46, Color.WHITE)
+		_draw_centered_at(key_center + Vector2(0.0, 66.0), String(SIDE_NAMES[lane]) + " HALF", 15, Color(1.0, 0.94, 0.98, 0.7))
 
-	_draw_panel(Rect2(410.0, 508.0, 1100.0, 416.0), Color(0.055, 0.025, 0.09, 0.86), Color(1.0, 0.31, 0.68, 0.42), 30)
+	_draw_panel(Rect2(410.0, 430.0, 1100.0, 500.0), Color(0.055, 0.025, 0.09, 0.86), Color(1.0, 0.31, 0.68, 0.42), 30)
 	if _is_analyzing:
-		_draw_centered_text("ANALYZING MUSIC...", 606.0, 34, COLOR_PINK_LIGHT)
-		_draw_centered_text("DECODING AUDIO + DETECTING BEATS + BUILDING 2-KEY PATTERN", 660.0, 20, Color(1.0, 0.86, 0.93, 0.76))
+		_draw_centered_text("ANALYZING MUSIC...", 566.0, 34, COLOR_PINK_LIGHT)
+		_draw_centered_text("DECODING AUDIO + DETECTING BEATS + BUILDING 2-KEY PATTERN", 618.0, 20, Color(1.0, 0.86, 0.93, 0.76))
 		if not _loaded_track_path.is_empty():
-			_draw_centered_text(_loaded_track_path.get_file().to_upper(), 708.0, 18, COLOR_CYAN)
+			_draw_centered_text(_loaded_track_path.get_file().to_upper(), 664.0, 18, COLOR_CYAN)
 	elif _chart.is_empty():
-		_draw_centered_text("NO TRACK READY", 596.0, 32, COLOR_MISS)
-		_draw_centered_text(_error_message, 648.0, 20, Color(1.0, 0.86, 0.9, 0.82))
-		_draw_centered_text("LOAD AN MP3, WAV OR OGG FILE TO GENERATE A CHART AUTOMATICALLY", 700.0, 19, Color(1.0, 0.86, 0.93, 0.7))
+		_draw_centered_text("NO TRACK READY", 540.0, 32, COLOR_MISS)
+		_draw_centered_text(_error_message, 592.0, 20, Color(1.0, 0.86, 0.9, 0.82))
+		_draw_centered_text("LOAD AN MP3, WAV OR OGG FILE TO GENERATE A CHART AUTOMATICALLY", 642.0, 19, Color(1.0, 0.86, 0.93, 0.7))
 	else:
-		_draw_centered_text(String(_chart["title"]).to_upper(), 566.0, 31, COLOR_PINK_LIGHT)
+		_draw_centered_text(String(_chart["title"]).to_upper(), 480.0, 29, COLOR_PINK_LIGHT)
 		var stats: Dictionary = _chart.get("stats", {})
 		var generation: Dictionary = _chart.get("generation", {})
 		var summary := "%.1f BPM    %d NOTES    %d HOLDS    %d CHORDS    %d PASSES    %.0f SEC" % [
@@ -413,50 +510,80 @@ func _draw_menu() -> void:
 			int(stats.get("pass_count", 0)),
 			float(_chart["duration_sec"]),
 		]
-		_draw_centered_text(summary, 608.0, 21, Color(1.0, 0.86, 0.93, 0.76))
+		_draw_centered_text(summary, 518.0, 20, Color(1.0, 0.86, 0.93, 0.76))
 		var source_format := String(generation.get("source_format", String(_chart.get("audio", "")).get_extension())).to_upper()
 		var density_class := String(generation.get("density_class", "standard")).to_upper()
 		var notes_per_sec := float(stats.get("note_count", 0)) / maxf(float(_chart["duration_sec"]), 0.1)
 		_draw_centered_text(
-			"AUTO %s  /  %s DENSITY  /  %.2f NOTES PER SEC" % [source_format, density_class, notes_per_sec],
-			644.0,
-			19,
+			"AUTO %s  /  %s DENSITY  /  %.2f NOTES PER SEC  /  %d ROLL NOTES  /  %d TRANSFERS" % [
+				source_format,
+				density_class,
+				notes_per_sec,
+				int(generation.get("roll_note_count", 0)),
+				int(generation.get("transfer_pair_count", 0)),
+			],
+			550.0,
+			18,
 			COLOR_GOLD
 		)
-		_draw_centered_text("F  LEFT HALF  /  PINK       J  RIGHT HALF  /  MILKY BROWN", 676.0, 19, COLOR_CYAN)
-		_draw_centered_text("AUDIO OFFSET", 700.0, 15, Color(1.0, 0.84, 0.92, 0.62))
+		_draw_centered_text("F LEFT HALF / PINK      J RIGHT HALF / MILKY BROWN      LIGHT BLUE = LINE UP / DEEP BLUE = LINE DOWN", 578.0, 16, COLOR_CYAN)
+		_draw_option_row(0, "DIFFICULTY", Settings.DIFFICULTIES, _difficulty, Settings.DIFFICULTY_LABELS, [])
+		_draw_option_row(1, "SCAN SPEED", Settings.SPEEDS, _speed, Settings.SPEED_LABELS, Settings.allowed_speeds(_difficulty))
+		_draw_centered_text("AUDIO OFFSET", 742.0, 14, Color(1.0, 0.84, 0.92, 0.62))
 		_draw_panel(OFFSET_MINUS_BUTTON, Color("#341943"), COLOR_GOLD.darkened(0.15), 12)
-		_draw_text_in_rect(OFFSET_MINUS_BUTTON, "-", 28, COLOR_GOLD)
-		_draw_centered_text("%+d ms" % int(round(_offset_ms)), 737.0, 27, Color.WHITE)
+		_draw_text_in_rect(OFFSET_MINUS_BUTTON, "-", 24, COLOR_GOLD)
+		_draw_centered_text("%+d ms" % int(round(_offset_ms)), 775.0, 24, Color.WHITE)
 		_draw_panel(OFFSET_PLUS_BUTTON, Color("#341943"), COLOR_GOLD.darkened(0.15), 12)
-		_draw_text_in_rect(OFFSET_PLUS_BUTTON, "+", 28, COLOR_GOLD)
-		_draw_centered_text("TAP EACH BIG BALL WHEN THE SCAN LINE CROSSES IT", 778.0, 17, Color(1.0, 0.88, 0.94, 0.62))
+		_draw_text_in_rect(OFFSET_PLUS_BUTTON, "+", 24, COLOR_GOLD)
+		_draw_centered_text("DIFFICULTY SETS DENSITY, FOCUS & PATTERNS  /  SPEED SETS BEATS PER SCAN PASS", 812.0, 15, Color(1.0, 0.86, 0.93, 0.5))
 		if not _error_message.is_empty():
-			_draw_centered_text("ERROR: " + _error_message, 808.0, 18, COLOR_MISS)
+			_draw_centered_text("ERROR: " + _error_message, 828.0, 15, COLOR_MISS)
 
 	var play_ready := not _is_analyzing and not _chart.is_empty() and _audio != null and _audio.stream != null
 	_draw_panel(
 		PLAY_BUTTON,
 		COLOR_PINK.darkened(0.08) if play_ready else Color("#2b1836"),
 		COLOR_PINK_LIGHT if play_ready else Color(1.0, 0.55, 0.72, 0.25),
-		26
+		24
 	)
-	_draw_text_in_rect(PLAY_BUTTON, "PLAY", 38, Color.WHITE if play_ready else Color(1.0, 0.8, 0.88, 0.32))
+	_draw_text_in_rect(PLAY_BUTTON, "PLAY", 36, Color.WHITE if play_ready else Color(1.0, 0.8, 0.88, 0.32))
 	var load_enabled := not _is_analyzing
 	_draw_panel(
 		LOAD_TRACK_BUTTON,
 		Color("#321841") if load_enabled else Color("#25142f"),
 		COLOR_GOLD.darkened(0.15) if load_enabled else Color(1.0, 0.82, 0.45, 0.25),
-		26
+		24
 	)
-	_draw_text_in_rect(LOAD_TRACK_BUTTON, "LOAD TRACK", 32, COLOR_GOLD if load_enabled else Color(1.0, 0.82, 0.45, 0.32))
+	_draw_text_in_rect(LOAD_TRACK_BUTTON, "LOAD TRACK", 30, COLOR_GOLD if load_enabled else Color(1.0, 0.82, 0.45, 0.32))
 	_draw_centered_text(
-		"ENTER  PLAY      O  LOAD MP3/WAV/OGG      [ / ]  OFFSET      F11  WINDOW",
-		940.0,
-		18,
+		"ENTER  PLAY      TAB + LEFT/RIGHT  OPTIONS      O  LOAD TRACK      [ / ]  OFFSET      F11  WINDOW",
+		958.0,
+		17,
 		Color(1.0, 0.84, 0.93, 0.56)
 	)
 
+
+func _draw_option_row(row: int, label: String, values: Array, selected: String, labels: Dictionary, allowed: Array) -> void:
+	var y := OPTION_ROW_DIFFICULTY_Y if row == 0 else OPTION_ROW_SPEED_Y
+	_draw_text(Vector2(440.0, y + 27.0), label, 16, Color(1.0, 0.86, 0.93, 0.66))
+	for i in values.size():
+		var value := String(values[i])
+		var rect := _option_button_rect(row, i)
+		var enabled := allowed.is_empty() or value in allowed
+		var is_selected := value == selected
+		var focused_row := row == _option_row
+		var bg := Color("#2a1638")
+		var border := Color(1.0, 0.55, 0.78, 0.28)
+		if enabled:
+			if is_selected:
+				bg = COLOR_PINK.darkened(0.14)
+				border = COLOR_PINK_LIGHT
+			elif focused_row:
+				bg = Color("#3a1d4d")
+				border = Color(1.0, 0.72, 0.88, 0.62)
+		var text_color := Color(1.0, 0.96, 0.99, 0.96) if enabled else Color(1.0, 0.7, 0.8, 0.25)
+		_draw_panel(rect, bg, border, 12, 3 if is_selected else 2)
+		_draw_text_in_rect(rect, String(labels.get(value, value.to_upper())), 19, text_color)
 
 func _draw_gameplay() -> void:
 	if _session == null:
@@ -504,9 +631,10 @@ func _draw_field() -> void:
 			var half_x := field_left + float(lane) * HALF_WIDTH
 			draw_rect(Rect2(half_x + 7.0, field_top + 7.0, HALF_WIDTH - 14.0, FIELD_RECT.size.y - 14.0), Color(SIDE_COLORS[lane], 0.05), true)
 
-	# Cytus-style notes: one cool ball per note, same colour on both halves.
-	# A ball starts as a small dot and grows with the remaining time; it reaches
-	# full size exactly when the scan line crosses its centre.
+	# Cytus-style notes: every ball is blue. Light blue marks a note to hit while
+	# the scan line travels up; deep blue marks a note for the downward pass.
+	# Every ball grows from a small dot to full size exactly when the line crosses
+	# its centre.
 	for note: Dictionary in _session.notes:
 		var note_state := String(note["state"])
 		if note_state != "pending" and note_state != "holding":
@@ -515,8 +643,13 @@ func _draw_field() -> void:
 		var remaining := maxf(0.0, note_time - _song_time_sec)
 		if note_state == "pending" and remaining > Settings.NOTE_APPEAR_SECONDS + 0.001:
 			continue
+		var pass_index := int(note["pass_index"])
+		var line_up := not timeline.is_downward(pass_index)
+		var tone: Color = COLOR_NOTE_UP if line_up else COLOR_NOTE_DOWN
+		var tone_light: Color = COLOR_NOTE_UP_LIGHT if line_up else COLOR_NOTE_DOWN_LIGHT
 		var note_pos := _note_screen_position(note, timeline)
 		var is_hold := String(note["type"]) == "hold"
+		var pattern := String(note.get("pattern", ""))
 		var appear_alpha := 1.0
 		var scale := 1.0
 		if note_state == "pending":
@@ -527,15 +660,26 @@ func _draw_field() -> void:
 		var time_distance := absf(note_time - _song_time_sec)
 		var near_line := time_distance <= Rules.HIT_WINDOW_MS / 1000.0 + 0.015
 		if is_hold:
-			_draw_hold_rail(note, timeline, note_state, appear_alpha, scale)
-		# Soft outer halo, dark rim and the growing cyan body.
-		draw_circle(note_pos, radius + 17.0 * scale, Color(COLOR_NOTE, 0.10 * appear_alpha))
+			_draw_hold_rail(note, timeline, tone, tone_light, note_state, appear_alpha, scale)
+			if pattern == "transfer":
+				var transfer_target := _transfer_target(note)
+				if not transfer_target.is_empty():
+					var tail_pos := _note_position_at_time(note, timeline, note_time + float(note["duration_sec"]))
+					_draw_transfer_link(tail_pos, _note_screen_position(transfer_target, timeline), appear_alpha)
+		if not is_hold and int(note["lane"]) == 0:
+			var partner := _chord_partner(note)
+			if not partner.is_empty():
+				_draw_chord_link(note_pos, _note_screen_position(partner, timeline), appear_alpha)
+		# Soft outer halo, dark rim and the growing blue body.
+		draw_circle(note_pos, radius + 17.0 * scale, Color(tone, 0.10 * appear_alpha))
 		draw_circle(note_pos, radius + 6.0 * scale, Color(COLOR_NOTE_EDGE, 0.94 * appear_alpha))
-		draw_circle(note_pos, radius, Color(COLOR_NOTE, 0.96 * appear_alpha))
-		draw_circle(note_pos, radius * 0.50, Color(COLOR_NOTE_LIGHT, 0.70 * appear_alpha))
+		draw_circle(note_pos, radius, Color(tone, 0.96 * appear_alpha))
+		draw_circle(note_pos, radius * 0.50, Color(tone_light, 0.70 * appear_alpha))
 		draw_arc(note_pos, radius, 0.0, TAU, 56, Color(1.0, 0.99, 1.0, 0.96 * appear_alpha), maxf(2.0, 5.5 * scale), true)
 		if is_hold:
 			draw_arc(note_pos, radius * 0.76, 0.0, TAU, 44, Color(1.0, 1.0, 1.0, 0.55 * appear_alpha), maxf(1.4, 2.6 * scale), true)
+		if pattern == "roll":
+			_draw_roll_mark(note_pos, int(note["lane"]), radius, appear_alpha)
 		# The outer ring brightens as the scan line closes in, peaking at the centre.
 		if near_line:
 			var closeness := 1.0 - time_distance / (Rules.HIT_WINDOW_MS / 1000.0 + 0.015)
@@ -684,26 +828,105 @@ func _note_position_at_time(note: Dictionary, timeline: ScanTimeline, time_sec: 
 	return Vector2(x, y)
 
 
-func _draw_hold_rail(note: Dictionary, timeline: ScanTimeline, note_state: String, alpha: float, scale: float) -> void:
+func _draw_hold_rail(note: Dictionary, timeline: ScanTimeline, tone: Color, tone_light: Color, note_state: String, alpha: float, scale: float) -> void:
 	var start_time := float(note["time_sec"])
 	var end_time := start_time + float(note["duration_sec"])
 	var start_pos := _note_position_at_time(note, timeline, start_time)
 	var end_pos := _note_position_at_time(note, timeline, end_time)
 	draw_line(start_pos, end_pos, Color(COLOR_NOTE_EDGE, 0.76 * alpha), 38.0 * scale, true)
-	draw_line(start_pos, end_pos, Color(COLOR_NOTE, 0.34 * alpha), 30.0 * scale, true)
-	draw_line(start_pos, end_pos, Color(COLOR_NOTE, 0.86 * alpha), 18.0 * scale, true)
-	draw_line(start_pos, end_pos, Color(1.0, 0.99, 1.0, 0.48 * alpha), 3.5 * scale, true)
-	draw_circle(end_pos, 20.0 * scale, Color(COLOR_NOTE_EDGE, 0.92 * alpha))
-	draw_circle(end_pos, 15.0 * scale, Color(COLOR_NOTE, 0.92 * alpha))
+	draw_line(start_pos, end_pos, Color(tone, 0.34 * alpha), 30.0 * scale, true)
+	draw_line(start_pos, end_pos, Color(tone, 0.86 * alpha), 18.0 * scale, true)
+	draw_line(start_pos, end_pos, Color(tone_light, 0.55 * alpha), 3.5 * scale, true)
+	# Release target at the tail: a distinct ring that pulses when the cursor arrives.
+	draw_circle(end_pos, 21.0 * scale, Color(COLOR_NOTE_EDGE, 0.92 * alpha))
+	draw_circle(end_pos, 15.0 * scale, Color(tone, 0.92 * alpha))
 	draw_arc(end_pos, 15.0 * scale, 0.0, TAU, 30, Color(1.0, 0.99, 1.0, 0.92 * alpha), 3.0 * scale, true)
+	var release_pulse := 0.0
+	if note_state == "holding":
+		var to_end := end_time - _song_time_sec
+		if to_end <= 0.40 and to_end >= -0.18:
+			release_pulse = 0.5 + 0.5 * sin(_anim_time * 20.0)
+	draw_arc(end_pos, 24.0 * scale, 0.0, TAU, 40, Color(1.0, 0.99, 1.0, (0.40 + 0.50 * release_pulse) * alpha), (2.4 + 1.8 * release_pulse) * scale, true)
 	if note_state == "holding":
 		var progress := clampf((_song_time_sec - start_time) / maxf(float(note["duration_sec"]), 0.001), 0.0, 1.0)
 		var cursor_pos := start_pos.lerp(end_pos, progress)
-		draw_line(start_pos, cursor_pos, Color(COLOR_NOTE_LIGHT, 0.96), 14.0, true)
-		draw_circle(cursor_pos, 24.0, Color(COLOR_NOTE, 0.28))
+		draw_line(start_pos, cursor_pos, Color(tone_light, 0.96), 14.0, true)
+		draw_circle(cursor_pos, 24.0, Color(tone, 0.28))
 		draw_circle(cursor_pos, 14.0, Color(1.0, 0.99, 1.0, 0.96))
-		draw_arc(cursor_pos, 19.0, 0.0, TAU, 34, Color(COLOR_NOTE_LIGHT, 0.96), 3.6, true)
+		draw_arc(cursor_pos, 19.0, 0.0, TAU, 34, Color(tone_light, 0.96), 3.6, true)
 
+
+func _chord_partner(note: Dictionary) -> Dictionary:
+	if _session == null:
+		return {}
+	var note_time := float(note["time_sec"])
+	var lane := int(note["lane"])
+	for other_v: Variant in _session.notes:
+		var other: Dictionary = other_v
+		if int(other["lane"]) == lane:
+			continue
+		if String(other["state"]) != "pending" and String(other["state"]) != "holding":
+			continue
+		if absf(float(other["time_sec"]) - note_time) < 0.0015:
+			return other
+	return {}
+
+
+func _transfer_target(note: Dictionary) -> Dictionary:
+	if _session == null or String(note["type"]) != "hold":
+		return {}
+	var end_time := float(note["time_sec"]) + float(note["duration_sec"])
+	var lane := int(note["lane"])
+	for other_v: Variant in _session.notes:
+		var other: Dictionary = other_v
+		if String(other["type"]) != "hold" or int(other["lane"]) == lane:
+			continue
+		if String(other["state"]) != "pending" and String(other["state"]) != "holding":
+			continue
+		if absf(float(other["time_sec"]) - end_time) < 0.0015:
+			return other
+	return {}
+
+
+func _draw_chord_link(a: Vector2, b: Vector2, alpha: float) -> void:
+	draw_line(a, b, Color(COLOR_NOTE_EDGE, 0.88 * alpha), 16.0, true)
+	draw_line(a, b, Color(0.70, 0.92, 1.0, 0.40 * alpha), 10.0, true)
+	draw_line(a, b, Color(1.0, 0.98, 1.0, 0.95 * alpha), 4.8, true)
+
+
+func _draw_roll_mark(pos: Vector2, lane: int, radius: float, alpha: float) -> void:
+	var direction := 1.0 if lane == 0 else -1.0
+	var mark_scale := clampf(radius / NOTE_RADIUS, 0.35, 1.0)
+	var unit := 8.5 * mark_scale
+	var color := Color(COLOR_NOTE_EDGE, 0.92 * alpha)
+	for i in 2:
+		var cx := pos.x + (-unit * 0.55 + float(i) * unit * 1.1) * direction
+		var tip := Vector2(cx + unit * 0.55 * direction, pos.y)
+		var top := Vector2(cx - unit * 0.55 * direction, pos.y - unit * 0.85)
+		var bottom := Vector2(cx - unit * 0.55 * direction, pos.y + unit * 0.85)
+		draw_polyline(PackedVector2Array([top, tip, bottom]), color, 3.4 * mark_scale, true)
+
+
+func _draw_transfer_link(a: Vector2, b: Vector2, alpha: float) -> void:
+	var delta := b - a
+	var length := delta.length()
+	if length < 2.0:
+		return
+	var unit := delta / length
+	var side := Vector2(-unit.y, unit.x)
+	var color := Color(1.0, 0.93, 0.70, 0.95 * alpha)
+	var cursor := 0.0
+	var dash := 14.0
+	var gap := 9.0
+	while cursor < length - 16.0:
+		var seg_end := minf(cursor + dash, length - 16.0)
+		draw_line(a + unit * cursor, a + unit * seg_end, color, 4.2, true)
+		cursor += dash + gap
+	var tip := b - unit * 4.0
+	draw_colored_polygon(
+		PackedVector2Array([tip - unit * 16.0 + side * 9.0, tip, tip - unit * 16.0 - side * 9.0]),
+		color
+	)
 
 func _next_pending_group() -> Dictionary:
 	var group: Array[Dictionary] = []
@@ -771,8 +994,16 @@ func _draw_hud() -> void:
 		return
 	var title := String(_chart.get("title", "Untitled Track")).to_upper()
 	_draw_text(Vector2(54.0, 58.0), title, 29, COLOR_PINK_LIGHT)
+	var hud_gen: Dictionary = _chart.get("generation", {})
 	_draw_text(
-		Vector2(55.0, 91.0), "2-KEY ACTIVE SCAN  /  %.1f BPM" % float(_chart["scan"]["bpm"]), 18, Color(1.0, 0.82, 0.91, 0.62)
+		Vector2(55.0, 91.0),
+		"2-KEY ACTIVE SCAN  /  %.1f BPM  /  %s  /  SPEED %s" % [
+			float(_chart["scan"]["bpm"]),
+			String(hud_gen.get("difficulty", "mid")).to_upper(),
+			String(hud_gen.get("speed", "mid")).to_upper(),
+		],
+		18,
+		Color(1.0, 0.82, 0.91, 0.62)
 	)
 	_draw_text(Vector2(1236.0, 55.0), "SCORE", 16, Color(1.0, 0.82, 0.92, 0.64))
 	_draw_text(Vector2(1236.0, 96.0), "%07d" % int(_session.score), 39, Color.WHITE)
@@ -811,12 +1042,14 @@ func _draw_hud() -> void:
 func _draw_pause_overlay() -> void:
 	draw_rect(Rect2(0.0, 0.0, 1920.0, 1080.0), Color(0.025, 0.01, 0.05, 0.78), true)
 	_draw_panel(Rect2(535.0, 260.0, 850.0, 520.0), Color("#1b0b2b"), Color(1.0, 0.34, 0.69, 0.72), 32)
-	_draw_centered_text("PAUSED", 398.0, 70, COLOR_PINK_LIGHT)
-	_draw_centered_text("ESC / P  RESUME       R  RESTART       Q  MENU", 492.0, 26, COLOR_GOLD)
-	_draw_centered_text("Audio clock and note states are frozen until you resume.", 562.0, 20, Color(1.0, 0.86, 0.93, 0.68))
-	_draw_centered_text("F = LEFT HALF     J = RIGHT HALF", 612.0, 21, Color(1.0, 0.9, 0.95, 0.78))
-	_draw_centered_text("TAP EACH BIG BALL WHEN THE SCAN LINE CROSSES IT", 646.0, 21, Color(1.0, 0.9, 0.95, 0.78))
-	_draw_centered_text("Score %07d    Combo %d    %.2f%%" % [int(_session.score), int(_session.combo), float(_session.accuracy())], 700.0, 27, COLOR_CYAN)
+	_draw_centered_text("PAUSED", 380.0, 64, COLOR_PINK_LIGHT)
+	_draw_centered_text("ESC / P  RESUME       R  RESTART       Q  MENU (DIFFICULTY & SPEED)", 458.0, 24, COLOR_GOLD)
+	_draw_centered_text("F = LEFT HALF     J = RIGHT HALF     /     TAP BALLS ON THE SCAN LINE", 512.0, 20, Color(1.0, 0.9, 0.95, 0.78))
+	_draw_centered_text("LIGHT BLUE = LINE UP     DEEP BLUE = LINE DOWN     /     LINKED BALLS = CHORD", 544.0, 20, Color(1.0, 0.9, 0.95, 0.78))
+	_draw_centered_text("HOLD: PRESS ON HEAD, RELEASE ON TAIL (RELEASE TIMING COUNTS)", 576.0, 20, Color(1.0, 0.9, 0.95, 0.78))
+	_draw_centered_text("CHEVRONS = ROLL (F-J-F-J)     DASHED LINK = TRANSFER HOLD", 608.0, 20, Color(1.0, 0.9, 0.95, 0.78))
+	_draw_centered_text("Audio clock and note states are frozen until you resume.", 646.0, 18, Color(1.0, 0.86, 0.93, 0.6))
+	_draw_centered_text("Score %07d    Combo %d    %.2f%%" % [int(_session.score), int(_session.combo), float(_session.accuracy())], 704.0, 26, COLOR_CYAN)
 
 
 func _draw_result_overlay() -> void:

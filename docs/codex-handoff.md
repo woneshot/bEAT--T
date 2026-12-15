@@ -4,6 +4,23 @@
 
 Запись добавляется после значимого этапа, механики или явного одобрения владельцем («да, топ, это заебись»). Формат: дата и этап; одобрение владельца; текущее состояние (что работает, ключевые файлы, параметры, решения и ограничения); проверка; открытые вопросы и следующий шаг.
 
+## 2026-12-16 — этап 8: механики 2K (Roll/Transfer/Independent/Release), тона, линия аккорда, сложность и скорость
+
+**Запрос владельца:** синие шарики двух тонов (подъём/спуск линии), линия между шариками аккорда, механики Tap/Chord/Independent Hold/Roll/Transfer/Release в генераторе, выбор сложности (LOW/MID/HIGH/EXTRA) и скорости скана (SLOW/MID/FAST/EXTRA) с матрицей доступности, фразовая структура генератора по 4 такта.
+
+**Что работает сейчас:**
+- `main.gd`: тона синего — `COLOR_NOTE_UP #7fe3ff` (линия вверх) и `COLOR_NOTE_DOWN #4e7dff` (линия вниз), блики `#d6f8ff`/`#a9c2ff`. Аккорд — белая линия `_draw_chord_link` между шариками. Roll — шевроны `_draw_roll_mark` (указывают на следующую половину). Transfer — пунктирная золотая стрелка `_draw_transfer_link` от хвоста первого hold к голове второго. Release — пульсирующее кольцо на хвосте hold. Independent Hold — hold + тапы на другой половине. HUD показывает difficulty/speed; пауза — легенду механик.
+- `game_session.gd`: Release-окна ±45/±90/±140 мс от конца hold; ранний срыв >140 мс — Miss; удержание дольше окна — Hit; итог = худшая из head/release (`_worse_grade`, ранг: perfect 3, good 2, hit 1, miss 0). Ввод в `main.gd` вызывает `_session.advance` на отпускание клавиши.
+- `chart_loader.gd`: необязательное поле `pattern` (`roll`/`transfer`/`independent`); `build_passes` выравнивает границы проходов по `fposmod(beat_zero, pass_length)`.
+- `game_settings.gd`: `DIFFICULTIES`, `SPEEDS`, `SPEED_BEATS_PER_PASS` (slow 8, mid 4, fast 2, extra 1), `DIFFICULTY_ALLOWED_SPEEDS` (low: slow/mid; mid: slow/mid/fast; high/extra: все), `DIFFICULTY_CONFIG` (плотность, пороги, roll_max, focus cycles), `normalize_speed`, `load/save_play_options`.
+- `beatmap_generator.gd` v4 (`music_rhythm_phrases_v4`): музыкальные такты 4/4 отдельно от проходов скана; фразы по 4 такта с фокусом (`holds`, `groove`, `independent`, `chords`, `roll`, `transfer`) по циклу сложности; аккорды на самых сильных долях тактов 0/2 фразы; роллы в филлах (позиции 1/3, длина 3/4/6, низкий порог у EXTRA); трансфер в такте 2 (две hold-ноты встык, длительности подогнаны под проходы); hold с ответами свободной рукой; guard-слоты и лимиты. Добавлены метрики `roll_note_count`, `transfer_pair_count`, `independent_hold_count`, `phrase_focus_counts`, `difficulty`, `speed`.
+- Меню: ряды кнопок DIFFICULTY и SCAN SPEED (TAB + ←/→ или клик), недоступные скорости приглушены; смена опции перегенерирует карту из кэшированного `_analysis` без повторного анализа (`_regenerate_chart`, `_apply_play_options(difficulty, speed, persist=true)`), сохраняет в `user://beat_settings.cfg`.
+
+**Цифры (headless):** Snake Eyes MID/MID — 523 ноты, 22 hold, 9 аккордов, 12 нот роллов, 1 трансфер, 20 независимых hold, 97 проходов (windowed 518 нот). LOW/MID — 320/17/6/0/0; HIGH/MID — 573/23/7/12/3/17; EXTRA/MID — 623/25/6/22/2. Скорости (HIGH): проходов 49/97/193/385 (slow/mid/fast/extra). Фикстуры: calm 11, regular 33 (2 аккорда), dense MID 59 (4 аккорда, 6 нот роллов), dense HIGH 60 (1 трансфер, 2 независимых hold); Monkeys MID 334 ноты, 14 hold, 7 аккордов, 13 роллов, 2 трансфера.
+
+**Проверка:** `run_tests.gd` — 429; `run_app_flow.gd` — 26; визуальные предпросмотры меню/аккорда/ролла/трансфера/release проверены.
+
+**Неидеальность и ограничения:** генератор эвристический (пороги/фокусы подобраны на Snake Eyes, Monkeys, фикстурах); переменный темп не поддерживается; на EXTRA-скорости hold — 1 доля; в первом дропе Snake Eyes аккорды на 4-й доле из-за смещённого акцента; на быстрых плотных треках роллы шагают 8-ми при нарушении min_same_lane_interval. Нужен ручной плейтест и тюнинг.
 ## 2026-12-16 — этап 7: ритмическое ядро (точный темп, сетка 16-х, секции, аккорды/hold)
 
 **Запрос владельца:** битмап был не в ритм, молчал на интро и ямах, шёл только по кикам/снейрам; аккорды и удержания должны быть в тему — это кор-механика. Просьба: правые кнопки коричнево-молочные.

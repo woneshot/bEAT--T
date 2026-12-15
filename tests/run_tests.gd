@@ -25,6 +25,7 @@ func _initialize() -> void:
 	_test_single_tap_windows()
 	_test_chords()
 	_test_holds()
+	_test_transfer()
 	_test_boundary_and_restart()
 	_test_fps_independence()
 	_test_audio_formats()
@@ -34,6 +35,7 @@ func _initialize() -> void:
 	_test_generator_overrides()
 	_test_real_track_pipeline()
 	_test_generator_rhythm()
+	_test_generator_difficulty_speed()
 	if _failed == 0:
 		print("ALL TESTS PASSED (%d checks)" % _passed)
 		quit(0)
@@ -256,7 +258,9 @@ func _test_holds() -> void:
 	completed.advance(1.45, down0)
 	_check(not completed.finished and completed.perfect_count == 0, "held key keeps hold active")
 	completed.advance(1.8, down0)
-	_check(completed.finished and completed.perfect_count == 1 and completed.score == 1000, "completed hold earns head-grade perfect")
+	_check(not completed.finished and String(completed.notes[0]["state"]) == "holding", "hold waits for the release at the tail")
+	completed.advance(1.8, [false, false])
+	_check(completed.finished and completed.perfect_count == 1 and completed.score == 1000, "perfect release at the tail earns perfect")
 	_check(completed.combo == 1 and completed.judged_notes == 1, "hold counts as one combo unit")
 
 	var early_release: RefCounted = SessionScript.new(_raw_chart([hold_note]))
@@ -264,10 +268,33 @@ func _test_holds() -> void:
 	early_release.advance(1.15, [false, false])
 	_check(early_release.finished and early_release.miss_count == 1 and early_release.score == 0, "early hold release is miss")
 
-	var half_release: RefCounted = SessionScript.new(_raw_chart([hold_note]))
-	half_release.press_lane(0, 1.0, down0)
-	half_release.advance(1.55, [false, false])
-	_check(half_release.finished and half_release.good_count == 1 and half_release.score == 700, "release after half is good")
+	var late_good: RefCounted = SessionScript.new(_raw_chart([hold_note]))
+	late_good.press_lane(0, 1.0, down0)
+	late_good.advance(1.74, [false, false])
+	_check(late_good.finished and late_good.good_count == 1 and late_good.score == 700, "release 60 ms early is good")
+
+	var late_hit: RefCounted = SessionScript.new(_raw_chart([hold_note]))
+	late_hit.press_lane(0, 1.0, down0)
+	late_hit.advance(1.69, [false, false])
+	_check(late_hit.finished and late_hit.hit_count == 1 and late_hit.score == 400, "release 110 ms early is hit")
+
+	var release_after_tail: RefCounted = SessionScript.new(_raw_chart([hold_note]))
+	release_after_tail.press_lane(0, 1.0, down0)
+	release_after_tail.advance(1.84, down0)
+	_check(not release_after_tail.finished, "holding a little past the tail is allowed within the hit window")
+	release_after_tail.advance(1.84, [false, false])
+	_check(release_after_tail.finished and release_after_tail.perfect_count == 1 and release_after_tail.score == 1000, "release 40 ms late is still perfect")
+
+	var held_through: RefCounted = SessionScript.new(_raw_chart([hold_note]))
+	held_through.press_lane(0, 1.0, down0)
+	held_through.advance(1.95, down0)
+	_check(held_through.finished and held_through.hit_count == 1 and held_through.score == 400, "holding past the release window resolves as hit")
+
+	var weak_head: RefCounted = SessionScript.new(_raw_chart([hold_note]))
+	weak_head.press_lane(0, 0.87, down0)
+	weak_head.advance(1.8, down0)
+	weak_head.advance(1.8, [false, false])
+	_check(weak_head.finished and weak_head.hit_count == 1 and weak_head.score == 400, "hold grade is the worse of head and release")
 
 	var head_miss: RefCounted = SessionScript.new(_raw_chart([hold_note]))
 	head_miss.advance(1.141)
@@ -284,7 +311,29 @@ func _test_holds() -> void:
 	var tap_result: Dictionary = mixed.press_lane(0, 1.3, [true, true])
 	_check(bool(tap_result["judged"]) and mixed.perfect_count == 1, "tap in another lane works while hold is active")
 	mixed.advance(1.8, hold_down)
+	mixed.advance(1.8, [false, false])
 	_check(mixed.finished and mixed.perfect_count == 2 and mixed.score == 2000, "hold completes alongside independent tap")
+
+
+func _test_transfer() -> void:
+	var transfer_notes := [
+		{"id": "a", "time_sec": 1.0, "lane": 0, "type": "hold", "duration_sec": 0.8},
+		{"id": "b", "time_sec": 1.8, "lane": 1, "type": "hold", "duration_sec": 0.8},
+	]
+	var session: RefCounted = SessionScript.new(_raw_chart(transfer_notes))
+	var start: Dictionary = session.press_lane(0, 1.0, [true, false])
+	_check(bool(start["hold_started"]) and String(session.notes[0]["state"]) == "holding", "transfer: first hold starts on one hand")
+	session.advance(1.79, [true, false])
+	var both_down: Array = [true, true]
+	session.advance(1.8, both_down)
+	var second: Dictionary = session.press_lane(1, 1.8, both_down)
+	_check(bool(second["hold_started"]) and String(session.notes[1]["state"]) == "holding", "transfer: other hand starts the next hold at the tail")
+	session.advance(1.8, [false, true])
+	_check(String(session.notes[0]["state"]) == "hit" and session.perfect_count == 1, "transfer: releasing the first hand at the tail is graded perfect")
+	_check(String(session.notes[1]["state"]) == "holding" and session.judged_notes == 1, "transfer: second hold keeps running")
+	session.advance(2.6, [false, true])
+	session.advance(2.6, [false, false])
+	_check(session.finished and session.perfect_count == 2 and session.combo == 2 and session.score == 2000, "transfer: both holds complete as perfect")
 
 
 func _test_boundary_and_restart() -> void:
@@ -555,6 +604,100 @@ func _test_generator_rhythm() -> void:
 				run = 1
 			max_run = maxi(max_run, run)
 		_check(max_run <= max_burst, key + ": 16th-note runs respect max_burst_notes (%d)" % max_run)
+
+
+func _test_generator_difficulty_speed() -> void:
+	_check(Settings.allowed_speeds("low") == ["slow", "mid"], "low difficulty allows slow and mid speed")
+	_check(Settings.allowed_speeds("mid") == ["slow", "mid", "fast"], "mid difficulty allows slow, mid and fast speed")
+	_check(Settings.allowed_speeds("high") == ["slow", "mid", "fast", "extra"], "high difficulty allows every speed")
+	_check(Settings.allowed_speeds("extra") == ["slow", "mid", "fast", "extra"], "extra difficulty allows every speed")
+	_check(Settings.normalize_speed("low", "extra") == "mid", "low difficulty clamps an unavailable speed down")
+	_check(Settings.normalize_speed("mid", "extra") == "fast", "mid difficulty clamps extra speed to fast")
+	_check(is_equal_approx(Settings.speed_beats_per_pass("slow"), 8.0), "slow scan pass spans 8 beats")
+	_check(is_equal_approx(Settings.speed_beats_per_pass("mid"), 4.0), "mid scan pass spans 4 beats")
+	_check(is_equal_approx(Settings.speed_beats_per_pass("fast"), 2.0), "fast scan pass spans 2 beats")
+	_check(is_equal_approx(Settings.speed_beats_per_pass("extra"), 1.0), "extra scan pass spans 1 beat")
+
+	var dense_path := "res://assets/audio/fixtures/beat_dense.wav"
+	var dense_analysis: Dictionary = Analyzer.analyze_file(dense_path)
+	_check(bool(dense_analysis["ok"]), "dense fixture analysis available for difficulty checks")
+	if not bool(dense_analysis["ok"]):
+		return
+	var charts := {}
+	for diff: String in ["low", "mid", "high", "extra"]:
+		var result := Generator.generate(dense_analysis, dense_path, {"title": "dense", "difficulty": diff, "speed": "mid"})
+		_check(bool(result["ok"]), "dense %s difficulty generates a chart: %s" % [diff, result["error"]])
+		if not bool(result["ok"]):
+			continue
+		var chart: Dictionary = result["chart"]
+		charts[diff] = chart
+		var options := Settings.PATTERN_OPTIONS.duplicate(true)
+		options["difficulty"] = diff
+		options["speed"] = "mid"
+		_check_pattern_constraints(chart, "dense %s difficulty" % diff, options)
+		var beat := 60.0 / float(chart["scan"]["bpm"])
+		var step := beat / 4.0
+		var beat_zero := float(chart["scan"]["beat_zero_sec"])
+		var time_counts := {}
+		for note: Dictionary in chart["notes"]:
+			var key := snappedf(float(note["time_sec"]), 0.0001)
+			time_counts[key] = int(time_counts.get(key, 0)) + 1
+		var chords_on_beats := true
+		for key: Variant in time_counts.keys():
+			if int(time_counts[key]) > 1:
+				var slot := int(round((float(key) - beat_zero) / step))
+				if posmod(slot, 4) != 0:
+					chords_on_beats = false
+		_check(chords_on_beats, "dense %s difficulty keeps chords on beats" % diff)
+	if charts.has("low") and charts.has("mid") and charts.has("high"):
+		var low_chart: Dictionary = charts["low"]
+		var mid_chart: Dictionary = charts["mid"]
+		var high_chart: Dictionary = charts["high"]
+		_check(int(low_chart["stats"]["note_count"]) < int(mid_chart["stats"]["note_count"]), "low difficulty is sparser than mid")
+		_check(int(low_chart["stats"]["note_count"]) < int(high_chart["stats"]["note_count"]), "low difficulty is sparser than high")
+		_check(int(low_chart["generation"].get("roll_note_count", 0)) == 0, "low difficulty has no rolls")
+		_check(int(low_chart["generation"].get("transfer_pair_count", 0)) == 0, "low difficulty has no transfers")
+		_check(int(mid_chart["generation"].get("roll_note_count", 0)) > 0, "mid difficulty introduces roll runs")
+		_check(int(high_chart["generation"].get("transfer_pair_count", 0)) > 0, "high difficulty introduces transfer holds")
+		_check(int(high_chart["generation"].get("independent_hold_count", 0)) > 0, "high difficulty includes independent holds")
+		var transfer_notes: Array = []
+		for note: Dictionary in high_chart["notes"]:
+			if String(note.get("pattern", "")) == "transfer":
+				transfer_notes.append(note)
+		var pairs := 0
+		for a: Dictionary in transfer_notes:
+			for b: Dictionary in transfer_notes:
+				if int(a["lane"]) == int(b["lane"]):
+					continue
+				if absf(float(b["time_sec"]) - (float(a["time_sec"]) + float(a["duration_sec"]))) < 0.002:
+					pairs += 1
+					break
+		_check(pairs > 0 and pairs * 2 == transfer_notes.size(), "transfer holds pair tail-to-head across lanes")
+
+	var pass_counts: Array[int] = []
+	for speed: String in ["slow", "mid", "fast", "extra"]:
+		var result := Generator.generate(dense_analysis, dense_path, {"title": "dense", "difficulty": "high", "speed": speed})
+		_check(bool(result["ok"]), "dense high/%s generates: %s" % [speed, result["error"]])
+		if not bool(result["ok"]):
+			continue
+		var chart: Dictionary = result["chart"]
+		_check(
+			is_equal_approx(float(chart["scan"]["beats_per_pass"]), Settings.speed_beats_per_pass(speed)),
+			"speed %s sets beats_per_pass" % speed
+		)
+		_check(int(chart["stats"]["hold_count"]) > 0, "speed %s keeps holds playable" % speed)
+		pass_counts.append(int(chart["stats"]["pass_count"]))
+		var options := Settings.PATTERN_OPTIONS.duplicate(true)
+		options["difficulty"] = "high"
+		options["speed"] = speed
+		_check_pattern_constraints(chart, "dense high/%s" % speed, options)
+	_check(
+		pass_counts.size() == 4
+		and pass_counts[0] < pass_counts[1]
+		and pass_counts[1] < pass_counts[2]
+		and pass_counts[2] < pass_counts[3],
+		"faster scan speeds create more passes"
+	)
 
 
 func _check_pattern_constraints(chart: Dictionary, label: String, options: Dictionary) -> void:
