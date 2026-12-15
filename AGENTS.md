@@ -1,12 +1,12 @@
 # Repository Guidelines
 
-`bEAT-!T` is an early-stage anime-styled rhythm game built with Godot 4.7, Forward+ rendering, and Jolt Physics. The current vertical slice implements the keyboard-only 4K Active Scan mechanism on a fixed prototype chart.
+`bEAT-!T` is an early-stage anime-styled rhythm game built with Godot 4.7, Forward+ rendering, and Jolt Physics. The current vertical slice implements keyboard-only 4K Active Scan and automatically generates playable 4K charts from WAV, MP3, and OGG tracks.
 
 ## Project Structure & Module Organization
 
 - `project.godot` — main scene, display, rendering, and physics settings.
 - `scenes/main/`, `scripts/` — main scene, visual harness, and gameplay logic.
-- `assets/charts/`, `assets/audio/` — v2 4K test chart, synthetic format fixtures, and a licensed real MP3 test track.
+- `assets/charts/`, `assets/audio/` — regression chart/fixtures, a licensed real MP3 fallback, and ignored local tracks such as Snake Eyes.
 - `scripts/audio/` — automatic WAV/MP3/OGG decoding, analysis, and the audio-to-chart pipeline.
 - `scripts/gameplay/beatmap_generator.gd` — deterministic musical-event to 4K pattern generation.
 - `docs/dev-log.md` — dated record of completed work, verification, and open issues.
@@ -29,6 +29,7 @@ godot --editor --path .
 godot --headless --path . --import
 godot --path .
 godot --headless --path . --script res://tests/run_tests.gd
+godot --headless --path . --script res://tests/run_app_flow.gd
 ```
 
 - `--editor`: edit scenes and project settings.
@@ -44,7 +45,7 @@ Use UTF-8 and LF endings as set in `.editorconfig` and `.gitattributes`. In GDSc
 
 ## Testing Guidelines
 
-The dependency-free runner lives in `tests/run_tests.gd` and covers InputMap bindings, v2 chart validation, bidirectional scan passes, Tap/Chord judgments, boundary notes, misses, restarts, FPS independence, WAV/MP3/OGG analysis, pattern constraints, determinism, and the licensed real-track pipeline. Run it before every commit. Manually verify finger comfort, audio sync, pause/restart, and layout after gameplay changes.
+The dependency-free runners live in `tests/run_tests.gd` (core, audio analysis, generator) and `tests/run_app_flow.gd` (default track startup, MP3 playback clock, pause/resume, load-and-autostart, menu transition). Run both before commits to the active game path. Manually verify finger comfort, real audio output, audio sync, pause/restart, and layout after gameplay changes.
 
 ## Result Logging
 

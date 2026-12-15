@@ -190,6 +190,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		"chord_count": chord_count,
 		"max_chord_size": max_generated_chord,
 		"bpm_estimate": bpm,
+		"source_format": String(analysis.get("format", "unknown")),
 		"tempo_confidence": float(analysis.get("tempo_confidence", 0.0)),
 		"variable_tempo_supported": false,
 		"options": options.duplicate(true),

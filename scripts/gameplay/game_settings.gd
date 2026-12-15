@@ -21,7 +21,10 @@ const DEFAULT_AUDIO_OFFSET_MS := 0.0
 const AUDIO_OFFSET_STEP_MS := 5.0
 const AUDIO_OFFSET_LIMIT_MS := 300.0
 
-const DEFAULT_DEMO_AUDIO := "res://assets/audio/fixtures/beat_regular.wav"
+const LOCAL_SNAKE_EYES_AUDIO := "res://assets/audio/local/snake_eyes.mp3"
+const DEFAULT_FALLBACK_AUDIO := "res://assets/audio/real_test/monkeys_spinning_monkeys.mp3"
+const SNAKE_EYES_TITLE := "Feint - Snake Eyes (feat. CoMa)"
+const SNAKE_EYES_ARTIST := "Feint / CoMa"
 const SETTINGS_PATH := "user://beat_settings.cfg"
 
 # Pattern-generation guardrails for the standard prototype difficulty.

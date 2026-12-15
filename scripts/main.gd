@@ -2,14 +2,14 @@ extends Control
 
 const Rules = preload("res://scripts/gameplay/game_rules.gd")
 const Settings = preload("res://scripts/gameplay/game_settings.gd")
-const Loader = preload("res://scripts/gameplay/chart_loader.gd")
 const SessionScript = preload("res://scripts/gameplay/game_session.gd")
+const Pipeline = preload("res://scripts/audio/track_pipeline.gd")
 
-const CHART_PATH := "res://assets/charts/prototype.json"
 const FIELD_RECT := Rect2(460.0, 170.0, 1000.0, 720.0)
 const LANE_WIDTH := 250.0
 
-const PLAY_BUTTON := Rect2(760.0, 812.0, 400.0, 82.0)
+const PLAY_BUTTON := Rect2(620.0, 812.0, 340.0, 82.0)
+const LOAD_TRACK_BUTTON := Rect2(980.0, 812.0, 320.0, 82.0)
 const RETRY_BUTTON := Rect2(650.0, 850.0, 280.0, 72.0)
 const MENU_BUTTON := Rect2(990.0, 850.0, 280.0, 72.0)
 const OFFSET_MINUS_BUTTON := Rect2(790.0, 706.0, 58.0, 44.0)
@@ -36,7 +36,10 @@ var _screen := ScreenState.MENU
 var _chart: Dictionary = {}
 var _session: RefCounted = null
 var _audio: AudioStreamPlayer
+var _file_dialog: FileDialog
 var _error_message := ""
+var _is_analyzing := false
+var _loaded_track_path := ""
 var _song_time_sec := 0.0
 var _paused_song_time_sec := 0.0
 var _offset_ms := Settings.DEFAULT_AUDIO_OFFSET_MS
@@ -52,7 +55,9 @@ func _ready() -> void:
 	_offset_ms = Settings.load_audio_offset_ms()
 	_audio = AudioStreamPlayer.new()
 	add_child(_audio)
-	_load_chart()
+	_setup_file_dialog()
+	_is_analyzing = true
+	call_deferred("_load_default_track")
 	queue_redraw()
 
 
@@ -79,22 +84,82 @@ func _toggle_fullscreen() -> void:
 		window.mode = Window.MODE_FULLSCREEN
 
 
-func _load_chart() -> void:
-	var result: Dictionary = Loader.load_file(CHART_PATH)
+func _setup_file_dialog() -> void:
+	_file_dialog = FileDialog.new()
+	_file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
+	_file_dialog.filters = PackedStringArray([
+		"*.mp3 ; MP3 audio",
+		"*.wav ; WAV audio",
+		"*.ogg ; OGG audio",
+	])
+	_file_dialog.title = "Choose music track (MP3 / WAV / OGG)"
+	_file_dialog.file_selected.connect(_on_track_file_selected)
+	add_child(_file_dialog)
+
+
+func _open_track_dialog() -> void:
+	if _is_analyzing or _file_dialog == null:
+		return
+	_file_dialog.popup_centered_ratio(0.75)
+
+
+func _on_track_file_selected(path: String) -> void:
+	_load_track_file(path, true, "", "")
+
+
+func _load_default_track() -> void:
+	if FileAccess.file_exists(Settings.LOCAL_SNAKE_EYES_AUDIO):
+		if _load_track_file(
+			Settings.LOCAL_SNAKE_EYES_AUDIO,
+			false,
+			Settings.SNAKE_EYES_TITLE,
+			Settings.SNAKE_EYES_ARTIST
+		):
+			return
+	if FileAccess.file_exists(Settings.DEFAULT_FALLBACK_AUDIO):
+		_load_track_file(
+			Settings.DEFAULT_FALLBACK_AUDIO,
+			false,
+			"Monkeys Spinning Monkeys",
+			"Kevin MacLeod"
+		)
+		return
+	_is_analyzing = false
+	_error_message = "No playable MP3/WAV/OGG track found. Use LOAD TRACK."
+	queue_redraw()
+
+
+func _load_track_file(path: String, auto_start: bool, title: String, artist: String) -> bool:
+	_is_analyzing = true
+	_error_message = ""
+	_loaded_track_path = path
+	queue_redraw()
+	var overrides: Dictionary = {}
+	if not title.is_empty():
+		overrides["title"] = title
+	if not artist.is_empty():
+		overrides["artist"] = artist
+	var result: Dictionary = Pipeline.process_file(path, overrides)
+	_is_analyzing = false
 	if not bool(result["ok"]):
 		_error_message = String(result["error"])
-		return
+		queue_redraw()
+		return false
 	_chart = result["chart"]
-	var stream := load(String(_chart["audio"])) as AudioStream
-	if stream == null:
-		_error_message = "Audio stream could not be loaded: %s" % _chart["audio"]
-		return
-	_audio.stream = stream
+	_audio.stop()
+	_audio.stream = result["stream"] as AudioStream
+	_session = null
+	_screen = ScreenState.MENU
 	_error_message = ""
+	queue_redraw()
+	if auto_start:
+		_start_game()
+	return true
 
 
 func _start_game() -> void:
-	if _chart.is_empty() or _audio.stream == null:
+	if _is_analyzing or _chart.is_empty() or _audio.stream == null:
 		return
 	_session = SessionScript.new(_chart)
 	_song_time_sec = 0.0
@@ -176,13 +241,19 @@ func _timeline_time_now() -> float:
 
 
 func _input(event: InputEvent) -> void:
+	if _file_dialog != null and _file_dialog.visible:
+		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if not event.pressed:
+			return
+		if _is_analyzing:
 			return
 		var mouse_position: Vector2 = event.position
 		if _screen == ScreenState.MENU:
 			if PLAY_BUTTON.has_point(mouse_position):
 				_start_game()
+			elif LOAD_TRACK_BUTTON.has_point(mouse_position):
+				_open_track_dialog()
 			elif OFFSET_MINUS_BUTTON.has_point(mouse_position):
 				_adjust_offset(-Settings.AUDIO_OFFSET_STEP_MS)
 			elif OFFSET_PLUS_BUTTON.has_point(mouse_position):
@@ -202,6 +273,8 @@ func _input(event: InputEvent) -> void:
 		return
 	if key.keycode == KEY_F11 and key.pressed:
 		_toggle_fullscreen()
+		return
+	if _is_analyzing:
 		return
 
 	if _screen == ScreenState.PLAYING and _session != null:
@@ -225,6 +298,8 @@ func _input(event: InputEvent) -> void:
 	if _screen == ScreenState.MENU:
 		if key.keycode == KEY_ENTER or key.keycode == KEY_KP_ENTER or key.keycode == KEY_SPACE:
 			_start_game()
+		elif key.keycode == KEY_O:
+			_open_track_dialog()
 		elif key.keycode == KEY_BRACKETLEFT or key.keycode == KEY_MINUS:
 			_adjust_offset(-Settings.AUDIO_OFFSET_STEP_MS)
 		elif key.keycode == KEY_BRACKETRIGHT or key.keycode == KEY_EQUAL:
@@ -306,12 +381,19 @@ func _draw_menu() -> void:
 		_draw_centered_at(key_center + Vector2(0.0, 14.0), String(Rules.LANE_KEYS[lane]), 38, Color.WHITE)
 
 	_draw_panel(Rect2(410.0, 508.0, 1100.0, 416.0), Color(0.055, 0.025, 0.09, 0.86), Color(1.0, 0.31, 0.68, 0.42), 30)
-	if _chart.is_empty():
-		_draw_centered_text("CHART ERROR", 596.0, 32, COLOR_MISS)
-		_draw_centered_text(_error_message, 648.0, 21, Color(1.0, 0.86, 0.9, 0.82))
+	if _is_analyzing:
+		_draw_centered_text("ANALYZING MUSIC...", 606.0, 34, COLOR_PINK_LIGHT)
+		_draw_centered_text("DECODING AUDIO + DETECTING BEATS + BUILDING 4K PATTERN", 660.0, 20, Color(1.0, 0.86, 0.93, 0.76))
+		if not _loaded_track_path.is_empty():
+			_draw_centered_text(_loaded_track_path.get_file().to_upper(), 708.0, 18, COLOR_CYAN)
+	elif _chart.is_empty():
+		_draw_centered_text("NO TRACK READY", 596.0, 32, COLOR_MISS)
+		_draw_centered_text(_error_message, 648.0, 20, Color(1.0, 0.86, 0.9, 0.82))
+		_draw_centered_text("LOAD AN MP3, WAV OR OGG FILE TO GENERATE A CHART AUTOMATICALLY", 700.0, 19, Color(1.0, 0.86, 0.93, 0.7))
 	else:
 		_draw_centered_text(String(_chart["title"]).to_upper(), 566.0, 31, COLOR_PINK_LIGHT)
 		var stats: Dictionary = _chart.get("stats", {})
+		var generation: Dictionary = _chart.get("generation", {})
 		var summary := "%.1f BPM    %d NOTES    %d CHORDS    %d PASSES    %.0f SEC" % [
 			float(_chart["scan"]["bpm"]),
 			int(stats.get("note_count", 0)),
@@ -320,16 +402,47 @@ func _draw_menu() -> void:
 			float(_chart["duration_sec"]),
 		]
 		_draw_centered_text(summary, 608.0, 21, Color(1.0, 0.86, 0.93, 0.76))
-		_draw_centered_text("D / F  LEFT HAND       J / K  RIGHT HAND", 654.0, 22, COLOR_CYAN)
-		_draw_centered_text("AUDIO OFFSET", 692.0, 16, Color(1.0, 0.84, 0.92, 0.62))
+		var source_format := String(generation.get("source_format", String(_chart.get("audio", "")).get_extension())).to_upper()
+		var density_class := String(generation.get("density_class", "standard")).to_upper()
+		var notes_per_sec := float(stats.get("note_count", 0)) / maxf(float(_chart["duration_sec"]), 0.1)
+		_draw_centered_text(
+			"AUTO %s  /  %s DENSITY  /  %.2f NOTES PER SEC" % [source_format, density_class, notes_per_sec],
+			644.0,
+			19,
+			COLOR_GOLD
+		)
+		_draw_centered_text("D / F  LEFT HAND       J / K  RIGHT HAND", 676.0, 19, COLOR_CYAN)
+		_draw_centered_text("AUDIO OFFSET", 700.0, 15, Color(1.0, 0.84, 0.92, 0.62))
 		_draw_panel(OFFSET_MINUS_BUTTON, Color("#341943"), COLOR_GOLD.darkened(0.15), 12)
 		_draw_text_in_rect(OFFSET_MINUS_BUTTON, "-", 28, COLOR_GOLD)
 		_draw_centered_text("%+d ms" % int(round(_offset_ms)), 737.0, 27, Color.WHITE)
 		_draw_panel(OFFSET_PLUS_BUTTON, Color("#341943"), COLOR_GOLD.darkened(0.15), 12)
 		_draw_text_in_rect(OFFSET_PLUS_BUTTON, "+", 28, COLOR_GOLD)
-		_draw_panel(PLAY_BUTTON, COLOR_PINK.darkened(0.08), COLOR_PINK_LIGHT, 26)
-		_draw_text_in_rect(PLAY_BUTTON, "PLAY", 40, Color.WHITE)
-		_draw_centered_text("ENTER TO START    [ / ] OFFSET    F11 WINDOW", 938.0, 18, Color(1.0, 0.84, 0.93, 0.56))
+		if not _error_message.is_empty():
+			_draw_centered_text("ERROR: " + _error_message, 790.0, 18, COLOR_MISS)
+
+	var play_ready := not _is_analyzing and not _chart.is_empty() and _audio != null and _audio.stream != null
+	_draw_panel(
+		PLAY_BUTTON,
+		COLOR_PINK.darkened(0.08) if play_ready else Color("#2b1836"),
+		COLOR_PINK_LIGHT if play_ready else Color(1.0, 0.55, 0.72, 0.25),
+		26
+	)
+	_draw_text_in_rect(PLAY_BUTTON, "PLAY", 38, Color.WHITE if play_ready else Color(1.0, 0.8, 0.88, 0.32))
+	var load_enabled := not _is_analyzing
+	_draw_panel(
+		LOAD_TRACK_BUTTON,
+		Color("#321841") if load_enabled else Color("#25142f"),
+		COLOR_GOLD.darkened(0.15) if load_enabled else Color(1.0, 0.82, 0.45, 0.25),
+		26
+	)
+	_draw_text_in_rect(LOAD_TRACK_BUTTON, "LOAD TRACK", 32, COLOR_GOLD if load_enabled else Color(1.0, 0.82, 0.45, 0.32))
+	_draw_centered_text(
+		"ENTER  PLAY      O  LOAD MP3/WAV/OGG      [ / ]  OFFSET      F11  WINDOW",
+		940.0,
+		18,
+		Color(1.0, 0.84, 0.93, 0.56)
+	)
 
 
 func _draw_gameplay() -> void:
