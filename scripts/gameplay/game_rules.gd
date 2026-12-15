@@ -22,6 +22,12 @@ static func is_valid_lane(lane: int) -> bool:
 	return lane >= 0 and lane < LANE_COUNT
 
 
+static func approach_progress(note_time_sec: float, song_time_sec: float, approach_seconds: float) -> float:
+	if approach_seconds <= 0.0:
+		return 1.0
+	return clampf(1.0 - (note_time_sec - song_time_sec) / approach_seconds, 0.0, 1.0)
+
+
 static func judge_delta(delta_ms: float) -> String:
 	var absolute_delta := absf(delta_ms)
 	if absolute_delta <= PERFECT_WINDOW_MS:

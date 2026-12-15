@@ -67,13 +67,19 @@ func _run() -> void:
 
 	var loaded: bool = bool(main.call("_load_track_file", "res://assets/audio/fixtures/beat_regular.mp3", true, "", ""))
 	_check(loaded, "MP3 file can be loaded and auto-started through app pipeline")
-	await create_timer(0.22, true, false, true).timeout
+	await create_timer(0.30, true, false, true).timeout
+	var fixture_time_a := float(main.get("_song_time_sec"))
+	await create_timer(0.25, true, false, true).timeout
+	var fixture_time_b := float(main.get("_song_time_sec"))
 	var fixture_chart: Dictionary = main.get("_chart")
 	audio = main.get("_audio") as AudioStreamPlayer
 	var fixture_notes := int(fixture_chart.get("stats", {}).get("note_count", 0))
 	_check(fixture_notes >= 30 and fixture_notes <= 36, "loaded MP3 produces its own generated chart (%d notes)" % fixture_notes)
 	_check(audio != null and audio.playing, "loaded MP3 auto-starts playback")
-	_check(float(main.get("_song_time_sec")) > 0.05, "loaded MP3 clock advances")
+	_check(
+		fixture_time_b > fixture_time_a + 0.08 and fixture_time_b < 1.5,
+		"loaded MP3 clock advances (%.3f -> %.3f)" % [fixture_time_a, fixture_time_b]
+	)
 
 	main.call("_go_to_menu")
 	_check(main.get("_session") == null, "menu transition clears active session")

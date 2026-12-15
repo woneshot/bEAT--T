@@ -133,8 +133,10 @@ static func _analyze_samples(
 
 	var env: PackedFloat32Array = features["flux_norm"]
 	var frame_rate: float = features["frame_rate"]
-	var peaks := _detect_peaks(env, frame_rate)
-	var tempo := _estimate_tempo(env, peaks, frame_rate, duration_sec, float(features["time_offset_sec"]))
+	var primary_peaks := _detect_peaks(env, frame_rate)
+	var tempo := _estimate_tempo(env, primary_peaks, frame_rate, duration_sec, float(features["time_offset_sec"]))
+	var high_peaks := _detect_peaks(features["flux_high_norm"], frame_rate)
+	var peaks := _merge_secondary_peaks(primary_peaks, high_peaks, frame_rate)
 	var events := _build_events(peaks, features, duration_sec)
 
 	return {
@@ -151,6 +153,7 @@ static func _analyze_samples(
 		"variable_tempo_supported": false,
 		"track_level": float(features["track_level"]),
 		"energy_frame_rate": frame_rate,
+		"energy_time_offset_sec": float(features["time_offset_sec"]),
 		"energy_curve": features["energy_curve"],
 		"events": events,
 	}
@@ -317,7 +320,11 @@ static func _extract_features(samples: PackedFloat32Array, analysis_rate: float)
 	if max_rms < 1e-5:
 		return {"ok": false, "error": "Audio is silent."}
 	var flux := PackedFloat32Array()
+	var flux_low := PackedFloat32Array()
+	var flux_high := PackedFloat32Array()
 	flux.resize(frame_count)
+	flux_low.resize(frame_count)
+	flux_high.resize(frame_count)
 	for frame in frame_count:
 		var history_start := maxi(0, frame - 4)
 		var baseline_total := 0.0
@@ -339,14 +346,20 @@ static func _extract_features(samples: PackedFloat32Array, analysis_rate: float)
 		var rise_low := maxf(0.0, rms_low[frame] - baseline_low * 1.12)
 		var rise_high := maxf(0.0, rms_high[frame] - baseline_high * 1.12)
 		flux[frame] = rise_total + 0.32 * rise_low + 0.38 * rise_high
+		flux_low[frame] = rise_low
+		flux_high[frame] = rise_high
 
 	var flux_reference := maxf(_percentile(flux, 0.99), 1e-7)
+	var high_reference := maxf(_percentile(flux_high, 0.99), 1e-7)
 	var flux_norm := PackedFloat32Array()
+	var flux_high_norm := PackedFloat32Array()
 	flux_norm.resize(frame_count)
+	flux_high_norm.resize(frame_count)
 	var energy_curve := PackedFloat32Array()
 	energy_curve.resize(frame_count)
 	for frame in frame_count:
 		flux_norm[frame] = clampf(flux[frame] / flux_reference, 0.0, 2.5)
+		flux_high_norm[frame] = clampf(flux_high[frame] / high_reference, 0.0, 2.5)
 		energy_curve[frame] = clampf(rms_total[frame] / max_rms, 0.0, 1.0)
 	return {
 		"ok": true,
@@ -355,6 +368,7 @@ static func _extract_features(samples: PackedFloat32Array, analysis_rate: float)
 		"rms_low": rms_low,
 		"rms_high": rms_high,
 		"flux_norm": flux_norm,
+		"flux_high_norm": flux_high_norm,
 		"energy_curve": energy_curve,
 		"reference_rms": max_rms,
 		"track_level": clampf(max_rms / 0.28, 0.0, 1.0),
@@ -402,6 +416,39 @@ static func _detect_peaks(flux_norm: PackedFloat32Array, frame_rate: float) -> A
 		})
 		last_candidate = frame
 	return peaks
+
+
+static func _merge_secondary_peaks(
+	primary: Array[Dictionary],
+	secondary: Array[Dictionary],
+	frame_rate: float
+) -> Array[Dictionary]:
+	var merged: Array[Dictionary] = []
+	var occupied: Dictionary = {}
+	var merge_radius := maxi(2, int(round(0.05 * frame_rate)))
+	for raw_peak in primary:
+		var peak: Dictionary = raw_peak.duplicate()
+		peak["source"] = "primary"
+		merged.append(peak)
+		var frame := int(peak["frame"])
+		for offset in range(-merge_radius, merge_radius + 1):
+			occupied[frame + offset] = true
+	for raw_peak in secondary:
+		var peak: Dictionary = raw_peak.duplicate()
+		if float(peak["strength"]) < 0.34:
+			continue
+		var frame := int(peak["frame"])
+		if occupied.has(frame):
+			continue
+		peak["source"] = "high_band"
+		peak["strength"] = clampf(float(peak["strength"]) * 0.92, 0.0, 1.0)
+		merged.append(peak)
+		for offset in range(-merge_radius, merge_radius + 1):
+			occupied[frame + offset] = true
+	merged.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return int(a["frame"]) < int(b["frame"])
+	)
+	return merged
 
 
 static func _estimate_tempo(
@@ -578,6 +625,7 @@ static func _build_events(peaks: Array[Dictionary], features: Dictionary, durati
 			"energy": energy,
 			"low_ratio": clampf(local_low / denominator, 0.0, 1.0),
 			"high_ratio": clampf(local_high / denominator, 0.0, 1.0),
+			"source": String(peak.get("source", "primary")),
 			"frame": frame,
 			"raw_flux": flux_norm[frame],
 		})

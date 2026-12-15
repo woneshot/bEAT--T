@@ -98,8 +98,8 @@ static func validate(raw: Variant) -> Dictionary:
 		ids[note_id] = true
 
 		var note_type := String(input_note.get("type", ""))
-		if note_type != "tap":
-			return _failure("Note %s has unsupported type '%s'; only tap notes are active in this iteration." % [note_id, note_type])
+		if note_type not in ["tap", "hold"]:
+			return _failure("Note %s has unsupported type '%s'; supported types are tap and hold." % [note_id, note_type])
 		var time_value: Variant = _as_float(input_note.get("time_sec"))
 		if time_value == null or float(time_value) < 0.0 or float(time_value) > duration_sec + 0.002:
 			return _failure("Note %s has invalid time_sec." % note_id)
@@ -111,8 +111,14 @@ static func validate(raw: Variant) -> Dictionary:
 		var duration_note_value: Variant = _as_float(input_note.get("duration_sec", 0.0))
 		if duration_note_value == null or float(duration_note_value) < 0.0:
 			return _failure("Note %s has invalid duration_sec." % note_id)
-		if float(duration_note_value) > 0.0:
-			return _failure("Note %s uses reserved hold duration; holds are not supported in this iteration." % note_id)
+		var note_duration_sec := float(duration_note_value)
+		if note_type == "hold":
+			if note_duration_sec <= 0.0:
+				return _failure("Hold note %s must have duration_sec > 0." % note_id)
+			if time_sec + note_duration_sec > duration_sec + 0.002:
+				return _failure("Hold note %s extends past the end of the track." % note_id)
+		elif note_duration_sec > 0.0:
+			return _failure("Tap note %s cannot have a hold duration." % note_id)
 		if last_time_by_lane.has(lane) and absf(time_sec - float(last_time_by_lane[lane])) < 0.0005:
 			return _failure("Lane %d contains a duplicate note at %.3f seconds." % [lane, time_sec])
 		last_time_by_lane[lane] = time_sec
@@ -121,10 +127,10 @@ static func validate(raw: Variant) -> Dictionary:
 			"id": note_id,
 			"time_sec": time_sec,
 			"lane": lane,
-			"type": "tap",
-			"duration_sec": 0.0,
+			"type": note_type,
+			"duration_sec": note_duration_sec,
 		}
-		for metadata_key in ["strength", "energy", "low_ratio", "high_ratio", "raw_flux", "source_event_index"]:
+		for metadata_key in ["strength", "energy", "low_ratio", "high_ratio", "raw_flux", "source_event_index", "sustain_score"]:
 			if input_note.has(metadata_key):
 				var metadata_value: Variant = _as_float(input_note[metadata_key])
 				if metadata_value != null:
@@ -169,6 +175,8 @@ static func validate(raw: Variant) -> Dictionary:
 			"notes": notes,
 			"stats": {
 				"note_count": notes.size(),
+				"tap_count": notes.size() - _count_holds(notes),
+				"hold_count": _count_holds(notes),
 				"chord_count": _count_chords(notes),
 				"max_chord_size": max_group_size,
 				"pass_count": (scan["passes"] as Array).size(),
@@ -249,6 +257,14 @@ static func _count_chords(notes: Array[Dictionary]) -> int:
 			chords += 1
 		index = group_end
 	return chords
+
+
+static func _count_holds(notes: Array[Dictionary]) -> int:
+	var count := 0
+	for note in notes:
+		if String(note["type"]) == "hold":
+			count += 1
+	return count
 
 
 static func _as_float(value: Variant) -> Variant:

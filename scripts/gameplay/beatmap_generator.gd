@@ -48,12 +48,15 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 
 	var notes: Array[Dictionary] = []
 	var chord_count := 0
+	var hold_count := 0
 	var max_generated_chord := 1
 	var last_lane := -1
 	var last_hand := -1
 	var last_event_time := -10.0
 	var last_chord_time := -100.0
+	var last_hold_time := -100.0
 	var last_lane_time: Array[float] = [-100.0, -100.0, -100.0, -100.0]
+	var lane_busy_until: Array[float] = [-100.0, -100.0, -100.0, -100.0]
 	var last_lane_in_hand: Array[int] = [-1, -1]
 	var same_lane_streak := 0
 	var current_motif := -1
@@ -65,6 +68,12 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	var max_chord_size := clampi(int(options["max_chord_size"]), 1, GameRules.LANE_COUNT)
 	var chord_cooldown_sec := float(options["chord_cooldown_beats"]) * beat_period
 	var max_chord_ratio := clampf(float(options["max_chord_ratio"]), 0.0, 1.0)
+	var hold_duration_sec := float(options["hold_duration_beats"]) * beat_period
+	var hold_min_duration_sec := float(options["hold_min_duration_ms"]) / 1000.0
+	var hold_cooldown_sec := float(options["hold_cooldown_beats"]) * beat_period
+	var max_hold_ratio := clampf(float(options["max_hold_ratio"]), 0.0, 1.0)
+	var max_hold_count := maxi(1, int(round(float(selected.size()) * max_hold_ratio)))
+	var hold_sustain_threshold := float(options["hold_sustain_threshold"])
 
 	for event_index in selected.size():
 		var event: Dictionary = selected[event_index]
@@ -87,7 +96,24 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		var previous_gap := event_time - last_event_time
 		var next_gap := next_time - event_time
 		var accent := bool(event["accent"])
+		var pass_bounds := Vector2(float(passes[pass_index]["start_sec"]), float(passes[pass_index]["end_sec"]))
+		var available_hold_duration := minf(hold_duration_sec, pass_bounds.y - event_time - 0.04)
+		var sustain_score := 0.0
+		if available_hold_duration >= hold_min_duration_sec:
+			sustain_score = _sustain_score(analysis, event_time, available_hold_duration)
+		var wants_hold := (
+			event_index >= 3
+			and hold_count < max_hold_count
+			and bool(event["on_beat"])
+			and float(event["strength"]) >= 0.55
+			and float(event["energy"]) >= 0.40
+			and event_time - last_hold_time >= hold_cooldown_sec
+			and available_hold_duration >= hold_min_duration_sec
+			and sustain_score >= hold_sustain_threshold
+		)
 		var wants_chord := (
+			not wants_hold
+			and
 			max_chord_size >= 2
 			and accent
 			and intensity >= 0.55
@@ -109,6 +135,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 				max_chord_size,
 				event_time,
 				last_lane_time,
+				lane_busy_until,
 				min_same_lane_sec,
 				rng
 			)
@@ -119,6 +146,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 				last_lane,
 				last_hand,
 				last_lane_time,
+				lane_busy_until,
 				last_lane_in_hand,
 				same_lane_streak,
 				pass_lane_bias,
@@ -134,17 +162,21 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		lanes.sort()
 
 		var is_chord := lanes.size() > 1
+		var is_hold := wants_hold and not is_chord
 		if is_chord:
 			chord_count += 1
 			max_generated_chord = maxi(max_generated_chord, lanes.size())
 			last_chord_time = event_time
+		if is_hold:
+			hold_count += 1
+			last_hold_time = event_time
 
 		for lane in lanes:
 			var note := {
 				"time_sec": snappedf(event_time, 0.001),
 				"lane": lane,
-				"type": "tap",
-				"duration_sec": 0.0,
+				"type": "hold" if is_hold else "tap",
+				"duration_sec": snappedf(available_hold_duration, 0.001) if is_hold else 0.0,
 				"accent": accent,
 				"strength": float(event["strength"]),
 				"energy": float(event["energy"]),
@@ -152,7 +184,8 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 				"high_ratio": float(event["high_ratio"]),
 				"raw_flux": float(event["raw_flux"]),
 				"source_event_index": int(event["source_event_index"]),
-				"chord": is_chord,
+				"source": String(event.get("source", "primary")),
+				"sustain_score": sustain_score if is_hold else 0.0,
 				"pass_index": pass_index,
 			}
 			notes.append(note)
@@ -165,6 +198,8 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		for lane in lanes:
 			last_lane_time[lane] = event_time
 			last_lane_in_hand[_hand_for_lane(lane)] = lane
+			if is_hold:
+				lane_busy_until[lane] = event_time + available_hold_duration
 		last_lane = ending_lane
 		last_hand = _hand_for_lane(ending_lane)
 		last_event_time = event_time
@@ -181,13 +216,14 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 
 	var density_class := "calm" if intensity < 0.45 else ("standard" if intensity < 0.90 else "dense")
 	var generation_metadata := {
-		"engine": "music_events_to_4k_v1",
+		"engine": "music_events_to_4k_v2_holds",
 		"seed": seed_value,
 		"intensity": intensity,
 		"density_class": density_class,
 		"source_event_count": raw_events.size(),
 		"selected_event_count": selected.size(),
 		"chord_count": chord_count,
+		"hold_count": hold_count,
 		"max_chord_size": max_generated_chord,
 		"bpm_estimate": bpm,
 		"source_format": String(analysis.get("format", "unknown")),
@@ -235,6 +271,22 @@ static func _track_intensity(analysis: Dictionary, event_count: int, duration_se
 	return clampf(0.45 * track_level + 0.30 * bpm_activity + 0.25 * rate_activity, 0.0, 1.0)
 
 
+static func _sustain_score(analysis: Dictionary, start_sec: float, duration_sec: float) -> float:
+	var energy_curve: PackedFloat32Array = analysis.get("energy_curve", PackedFloat32Array())
+	if energy_curve.is_empty():
+		return 0.0
+	var frame_rate := maxf(float(analysis.get("energy_frame_rate", 1.0)), 0.001)
+	var time_offset := float(analysis.get("energy_time_offset_sec", 0.0))
+	var first_frame := clampi(int(floor((start_sec + 0.04 - time_offset) * frame_rate)), 0, energy_curve.size() - 1)
+	var last_frame := clampi(int(ceil((start_sec + duration_sec - time_offset) * frame_rate)), first_frame, energy_curve.size() - 1)
+	var total := 0.0
+	for frame in range(first_frame, last_frame + 1):
+		total += energy_curve[frame]
+	var average := total / float(maxi(last_frame - first_frame + 1, 1))
+	var track_level := clampf(float(analysis.get("track_level", 0.0)), 0.0, 1.0)
+	return clampf(average * (0.65 + 0.35 * track_level), 0.0, 1.0)
+
+
 static func _annotate_event(
 	raw_event: Dictionary,
 	event_index: int,
@@ -265,6 +317,9 @@ static func _annotate_event(
 	var high_ratio := clampf(float(raw_event.get("high_ratio", 0.0)), 0.0, 1.0)
 	var accent := bar_accent or (strength >= 0.98 and energy >= 0.94 and low_ratio >= 0.46)
 	var importance := 0.48 * strength + 0.34 * energy + 0.18 * beat_weight + (0.08 if bar_accent else 0.0)
+	var source := String(raw_event.get("source", "primary"))
+	if source == "high_band" and on_eighth:
+		importance += 0.10
 	return {
 		"time_sec": time_sec,
 		"strength": strength,
@@ -272,6 +327,7 @@ static func _annotate_event(
 		"low_ratio": low_ratio,
 		"high_ratio": high_ratio,
 		"raw_flux": float(raw_event.get("raw_flux", 0.0)),
+		"source": source,
 		"source_event_index": event_index,
 		"usable": usable,
 		"on_beat": on_beat,
@@ -320,6 +376,7 @@ static func _choose_chord_lanes(
 	max_chord_size: int,
 	event_time: float,
 	last_lane_time: Array[float],
+	lane_busy_until: Array[float],
 	min_same_lane_sec: float,
 	rng: RandomNumberGenerator
 ) -> Array[int]:
@@ -343,6 +400,8 @@ static func _choose_chord_lanes(
 		if (
 			event_time - last_lane_time[first] >= min_same_lane_sec
 			and event_time - last_lane_time[second] >= min_same_lane_sec
+			and event_time - lane_busy_until[first] >= min_same_lane_sec
+			and event_time - lane_busy_until[second] >= min_same_lane_sec
 		):
 			return [first, second]
 	return []
@@ -354,6 +413,7 @@ static func _choose_single_lane(
 	last_lane: int,
 	last_hand: int,
 	last_lane_time: Array[float],
+	lane_busy_until: Array[float],
 	last_lane_in_hand: Array[int],
 	same_lane_streak: int,
 	pass_lane_bias: Array[float],
@@ -370,6 +430,8 @@ static func _choose_single_lane(
 	var low_ratio := float(event.get("low_ratio", 0.0))
 	for lane in GameRules.LANES:
 		if event_time - last_lane_time[lane] < min_same_lane_sec:
+			continue
+		if event_time - lane_busy_until[lane] < min_same_lane_sec:
 			continue
 		var hand := _hand_for_lane(lane)
 		var run_length := same_lane_streak + 1 if lane == last_lane else 1

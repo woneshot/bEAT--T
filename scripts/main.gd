@@ -187,6 +187,8 @@ func _pause_game() -> void:
 func _resume_game() -> void:
 	if _screen != ScreenState.PAUSED:
 		return
+	for lane in Rules.LANE_COUNT:
+		_lane_down[lane] = Input.is_action_pressed(String(Rules.LANE_ACTIONS[lane]))
 	_audio.stream_paused = false
 	_screen = ScreenState.PLAYING
 
@@ -286,8 +288,8 @@ func _input(event: InputEvent) -> void:
 				_lane_down[lane] = true
 				_lane_flash_until[lane] = _anim_time + 0.16
 				var press_time := _timeline_time_now()
-				_session.advance(press_time)
-				_session.press_lane(lane, press_time)
+				_session.advance(press_time, _lane_down)
+				_session.press_lane(lane, press_time, _lane_down)
 			elif key.is_action_released(action):
 				_lane_down[lane] = false
 		return
@@ -325,14 +327,14 @@ func _process(delta: float) -> void:
 	if _screen == ScreenState.PLAYING and _session != null:
 		if _audio.playing:
 			_song_time_sec = maxf(_song_time_sec, _timeline_time_now())
-			_session.advance(_song_time_sec)
+			_session.advance(_song_time_sec, _lane_down)
 			if _session.finished:
 				_finish_timer += delta
 				if _finish_timer >= 0.32:
 					_finish_game()
 		else:
 			_song_time_sec = maxf(_song_time_sec, float(_chart["duration_sec"]))
-			_session.advance(_song_time_sec + Rules.HIT_WINDOW_MS / 1000.0 + 0.05)
+			_session.advance(_song_time_sec + Rules.HIT_WINDOW_MS / 1000.0 + 0.05, _lane_down)
 			_finish_game()
 	queue_redraw()
 
@@ -373,7 +375,7 @@ func _draw_menu() -> void:
 	_draw_centered_text("bEAT-!T", 242.0, 132, Color(1.0, 0.08, 0.49, 0.32), Vector2(0.0, 7.0))
 	_draw_centered_text("bEAT-!T", 236.0, 132, COLOR_PINK_LIGHT)
 	_draw_centered_text("4K ACTIVE SCAN", 294.0, 34, COLOR_GOLD)
-	_draw_centered_text("FOUR LANES  /  BIDIRECTIONAL SCAN LINE  /  TAP + CHORD", 342.0, 20, Color(1.0, 0.86, 0.93, 0.7))
+	_draw_centered_text("FOUR LANES  /  BIDIRECTIONAL SCAN LINE  /  TAP + CHORD + HOLD", 342.0, 20, Color(1.0, 0.86, 0.93, 0.7))
 
 	for lane in Rules.LANE_COUNT:
 		var key_center := Vector2(770.0 + lane * 126.0, 414.0)
@@ -394,9 +396,10 @@ func _draw_menu() -> void:
 		_draw_centered_text(String(_chart["title"]).to_upper(), 566.0, 31, COLOR_PINK_LIGHT)
 		var stats: Dictionary = _chart.get("stats", {})
 		var generation: Dictionary = _chart.get("generation", {})
-		var summary := "%.1f BPM    %d NOTES    %d CHORDS    %d PASSES    %.0f SEC" % [
+		var summary := "%.1f BPM    %d NOTES    %d HOLDS    %d CHORDS    %d PASSES    %.0f SEC" % [
 			float(_chart["scan"]["bpm"]),
 			int(stats.get("note_count", 0)),
+			int(stats.get("hold_count", 0)),
 			int(stats.get("chord_count", 0)),
 			int(stats.get("pass_count", 0)),
 			float(_chart["duration_sec"]),
@@ -512,10 +515,11 @@ func _draw_field() -> void:
 				true
 			)
 
-	# Current-pass notes stay fixed; a note near a pass boundary remains readable
-	# through its late hit window while the line starts the next pass.
+	# Every approaching note keeps its own global timer: the ring uses
+	# note.time_sec - current song time, never the gap from the previous note.
 	for note: Dictionary in _session.notes:
-		if String(note["state"]) != "pending":
+		var note_state := String(note["state"])
+		if note_state != "pending" and note_state != "holding":
 			continue
 		var pass_index := int(note["pass_index"])
 		var note_time := float(note["time_sec"])
@@ -524,21 +528,27 @@ func _draw_field() -> void:
 			and _song_time_sec <= note_time + Rules.HIT_WINDOW_MS / 1000.0 + 0.025
 		)
 		var is_next_target := next_ids.has(String(note["id"]))
-		if pass_index != current_pass and not carryover and not is_next_target:
+		var remaining := maxf(0.0, note_time - _song_time_sec)
+		var is_approaching := remaining <= Settings.NOTE_APPROACH_SECONDS + 0.001
+		if pass_index != current_pass and not carryover and not is_next_target and not is_approaching and note_state != "holding":
 			continue
 		var note_pos := _note_screen_position(note, timeline)
 		var lane := int(note["lane"])
 		var lane_color: Color = LANE_COLORS[lane]
+		var is_hold := String(note["type"]) == "hold"
+		if is_hold:
+			_draw_hold_rail(note, timeline, lane_color, note_state)
 		var time_distance := absf(note_time - _song_time_sec)
 		var near_line := time_distance <= Rules.HIT_WINDOW_MS / 1000.0 + 0.015
-		var remaining := maxf(0.0, note_time - _song_time_sec)
 		var reveal := clampf(1.0 - maxf(0.0, remaining - 0.45) / 3.2, 0.28, 1.0)
-		if is_next_target:
+		if is_next_target or is_approaching or note_state == "holding":
 			reveal = 1.0
-			var approach_seconds := 1.35
-			var approach_progress := clampf(1.0 - remaining / approach_seconds, 0.0, 1.0)
-			var approach_radius := lerpf(82.0, 39.0, approach_progress)
-			var approach_alpha := 0.72 + 0.24 * (0.5 + 0.5 * sin(_anim_time * 9.0))
+		if note_state == "pending" and is_approaching:
+			var approach_progress := Rules.approach_progress(note_time, _song_time_sec, Settings.NOTE_APPROACH_SECONDS)
+			var approach_radius := lerpf(88.0, 41.0, approach_progress)
+			var approach_alpha := 0.55 + 0.35 * approach_progress if is_next_target else 0.38 + 0.42 * approach_progress
+			if is_next_target:
+				approach_alpha = maxf(approach_alpha, 0.72 + 0.20 * (0.5 + 0.5 * sin(_anim_time * 9.0)))
 			draw_arc(
 				note_pos,
 				approach_radius,
@@ -546,7 +556,7 @@ func _draw_field() -> void:
 				TAU,
 				56,
 				Color(lane_color.lightened(0.38), approach_alpha),
-				5.0,
+				5.5 if is_next_target else 4.0,
 				true
 			)
 		var core_radius := 28.0 if is_next_target else (24.0 if near_line else 21.0)
@@ -555,9 +565,11 @@ func _draw_field() -> void:
 		draw_circle(note_pos, core_radius + 5.0, Color(lane_color, 0.25 * core_alpha))
 		draw_circle(note_pos, core_radius, Color(lane_color.lightened(0.18 if is_next_target else 0.06), core_alpha))
 		draw_arc(note_pos, core_radius, 0.0, TAU, 36, Color(1.0, 0.96, 0.99, 0.96 * core_alpha), 3.6, true)
+		if is_hold:
+			draw_arc(note_pos, core_radius - 8.0, 0.0, TAU, 28, Color(1.0, 1.0, 1.0, 0.72 * core_alpha), 2.2, true)
 		if near_line:
 			draw_arc(note_pos, core_radius + 9.0, 0.0, TAU, 36, Color(1.0, 1.0, 1.0, 0.55), 2.0, true)
-		if _note_is_chord(note):
+		if not is_hold and _note_is_chord(note):
 			draw_arc(note_pos, core_radius + 15.0, 0.0, TAU, 36, Color(COLOR_GOLD, 0.76 * core_alpha), 2.4, true)
 
 	# Short hit/miss rings are drawn under the scan line so the line stays unobscured.
@@ -570,6 +582,13 @@ func _draw_field() -> void:
 			continue
 		var age := clampf((_song_time_sec - resolved_at) / 0.30, 0.0, 1.0)
 		var note_pos := _note_screen_position(note, timeline)
+		if String(note["type"]) == "hold":
+			var effect_time := clampf(
+				resolved_at,
+				float(note["time_sec"]),
+				float(note["time_sec"]) + float(note["duration_sec"])
+			)
+			note_pos = _note_position_at_time(note, timeline, effect_time)
 		var color := COLOR_MISS if state == "miss" else _grade_color(String(note["grade"]))
 		var ring_radius := lerpf(27.0, 52.0, age)
 		draw_arc(note_pos, ring_radius, 0.0, TAU, 36, Color(color, (1.0 - age) * 0.9), 4.0 * (1.0 - age) + 1.5, true)
@@ -596,6 +615,39 @@ func _note_screen_position(note: Dictionary, timeline: ScanTimeline) -> Vector2:
 	var x := FIELD_RECT.position.x + (float(lane) + 0.5) * LANE_WIDTH
 	var y := timeline.note_y(note, FIELD_RECT.position.y, FIELD_RECT.end.y)
 	return Vector2(x, y)
+
+
+func _note_position_at_time(note: Dictionary, timeline: ScanTimeline, time_sec: float) -> Vector2:
+	var lane := int(note["lane"])
+	var x := FIELD_RECT.position.x + (float(lane) + 0.5) * LANE_WIDTH
+	var y := timeline.y_for_time_in_pass(
+		time_sec,
+		int(note["pass_index"]),
+		FIELD_RECT.position.y,
+		FIELD_RECT.end.y
+	)
+	return Vector2(x, y)
+
+
+func _draw_hold_rail(note: Dictionary, timeline: ScanTimeline, lane_color: Color, note_state: String) -> void:
+	var start_time := float(note["time_sec"])
+	var end_time := start_time + float(note["duration_sec"])
+	var start_pos := _note_position_at_time(note, timeline, start_time)
+	var end_pos := _note_position_at_time(note, timeline, end_time)
+	var remaining := maxf(0.0, start_time - _song_time_sec)
+	var visibility := 1.0 if remaining <= Settings.NOTE_APPROACH_SECONDS else 0.48
+	draw_line(start_pos, end_pos, Color(lane_color, 0.13 * visibility), 26.0, true)
+	draw_line(start_pos, end_pos, Color(lane_color, 0.44 * visibility), 14.0, true)
+	draw_line(start_pos, end_pos, Color(1.0, 0.96, 0.99, 0.38 * visibility), 3.0, true)
+	draw_circle(end_pos, 15.0, Color(lane_color, 0.72 * visibility))
+	draw_arc(end_pos, 15.0, 0.0, TAU, 30, Color(1.0, 0.96, 0.99, 0.85 * visibility), 2.6, true)
+	if note_state == "holding":
+		var progress := clampf((_song_time_sec - start_time) / maxf(float(note["duration_sec"]), 0.001), 0.0, 1.0)
+		var cursor_pos := start_pos.lerp(end_pos, progress)
+		draw_line(start_pos, cursor_pos, Color(lane_color.lightened(0.32), 0.96), 12.0, true)
+		draw_circle(cursor_pos, 22.0, Color(lane_color, 0.24))
+		draw_circle(cursor_pos, 13.0, Color(1.0, 0.96, 0.99, 0.96))
+		draw_arc(cursor_pos, 18.0, 0.0, TAU, 34, Color(lane_color.lightened(0.36), 0.96), 3.4, true)
 
 
 func _note_is_chord(note: Dictionary) -> bool:
@@ -695,7 +747,7 @@ func _draw_hud() -> void:
 	var next_notes: Array = next_group.get("notes", [])
 	if not next_notes.is_empty():
 		_draw_centered_text("NEXT   " + _format_group_keys(next_group), 82.0, 33, Color.WHITE)
-		var following := _upcoming_group_labels(float(next_group["time_sec"]), 3)
+		var following := _upcoming_group_labels(float(next_group["time_sec"]), 5)
 		if not following.is_empty():
 			_draw_centered_text("THEN   " + "   ·   ".join(following), 116.0, 18, Color(1.0, 0.88, 0.95, 0.68))
 

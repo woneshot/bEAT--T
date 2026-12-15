@@ -29,6 +29,9 @@ func _init(chart_data: Dictionary) -> void:
 		note["resolved_at_sec"] = -1.0
 		note["delta_ms"] = 0.0
 		note["pass_index"] = timeline.pass_index_for_note(note)
+		if String(note.get("type", "tap")) == "hold":
+			note["head_grade"] = ""
+			note["hold_press_time_sec"] = 0.0
 		notes.append(note)
 		chart_end_sec = maxf(chart_end_sec, float(note["time_sec"]))
 	notes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
@@ -67,12 +70,16 @@ func last_judgment() -> Dictionary:
 	return recent_judgments.back()
 
 
-func advance(audio_time_sec: float) -> void:
+func advance(audio_time_sec: float, lane_down: Array = []) -> void:
 	if finished:
 		return
 	var late_limit_sec := GameRules.HIT_WINDOW_MS / 1000.0
 	for note in notes:
-		if String(note["state"]) != "pending":
+		var state := String(note["state"])
+		if state == "holding":
+			_advance_hold(note, audio_time_sec, lane_down)
+			continue
+		if state != "pending":
 			continue
 		var note_time := float(note["time_sec"])
 		if audio_time_sec > note_time + late_limit_sec:
@@ -82,7 +89,7 @@ func advance(audio_time_sec: float) -> void:
 	finished = judged_notes >= total_notes
 
 
-func press_lane(lane: int, audio_time_sec: float) -> Dictionary:
+func press_lane(lane: int, audio_time_sec: float, lane_down: Array = []) -> Dictionary:
 	var ignored_result := {
 		"judged": false,
 		"grade": "",
@@ -94,7 +101,7 @@ func press_lane(lane: int, audio_time_sec: float) -> Dictionary:
 		return ignored_result
 
 	# Mark overdue notes first so a late key press can never redeem them.
-	advance(audio_time_sec)
+	advance(audio_time_sec, lane_down)
 	if finished:
 		return ignored_result
 
@@ -118,11 +125,40 @@ func press_lane(lane: int, audio_time_sec: float) -> Dictionary:
 	if grade == "miss":
 		return ignored_result
 
-	best_note["state"] = "hit"
-	best_note["grade"] = grade
-	best_note["resolved_at_sec"] = audio_time_sec
+	var is_hold := String(best_note["type"]) == "hold"
 	best_note["delta_ms"] = best_delta_ms
-	_record_hit(grade)
+	if is_hold:
+		best_note["state"] = "holding"
+		best_note["grade"] = grade
+		best_note["head_grade"] = grade
+		best_note["hold_press_time_sec"] = audio_time_sec
+		best_note["resolved_at_sec"] = -1.0
+		recent_judgments.append({
+			"judged": true,
+			"provisional": true,
+			"grade": grade,
+			"note_id": String(best_note["id"]),
+			"lane": lane,
+			"delta_ms": best_delta_ms,
+			"time_sec": audio_time_sec,
+		})
+		if recent_judgments.size() > 32:
+			recent_judgments.pop_front()
+	else:
+		best_note["state"] = "hit"
+		best_note["grade"] = grade
+		best_note["resolved_at_sec"] = audio_time_sec
+		_record_hit(grade)
+		recent_judgments.append({
+			"judged": true,
+			"grade": grade,
+			"note_id": String(best_note["id"]),
+			"lane": lane,
+			"delta_ms": best_delta_ms,
+			"time_sec": audio_time_sec,
+		})
+		if recent_judgments.size() > 32:
+			recent_judgments.pop_front()
 	var judgment := {
 		"judged": true,
 		"grade": grade,
@@ -130,12 +166,54 @@ func press_lane(lane: int, audio_time_sec: float) -> Dictionary:
 		"lane": lane,
 		"delta_ms": best_delta_ms,
 		"time_sec": audio_time_sec,
+		"hold_started": is_hold,
 	}
-	recent_judgments.append(judgment)
+	finished = judged_notes >= total_notes
+	return judgment
+
+
+func _advance_hold(note: Dictionary, audio_time_sec: float, lane_down: Array) -> void:
+	var lane := int(note["lane"])
+	var is_down := lane >= 0 and lane < lane_down.size() and bool(lane_down[lane])
+	var end_time := float(note["time_sec"]) + float(note["duration_sec"])
+	if audio_time_sec >= end_time:
+		var grade := String(note["head_grade"])
+		_finish_hold(note, audio_time_sec, grade, true)
+		return
+	if is_down:
+		return
+	var press_time := float(note["hold_press_time_sec"])
+	var duration := maxf(end_time - press_time, 1.0)
+	var held_fraction := clampf((audio_time_sec - press_time) / duration, 0.0, 1.0)
+	if held_fraction >= 0.5:
+		_finish_hold(note, audio_time_sec, "good", true)
+	else:
+		_finish_hold(note, audio_time_sec, "miss", false)
+
+
+func _finish_hold(note: Dictionary, audio_time_sec: float, grade: String, is_hit: bool) -> void:
+	note["resolved_at_sec"] = audio_time_sec
+	note["grade"] = grade
+	note["delta_ms"] = 0.0
+	if is_hit:
+		note["state"] = "hit"
+		_record_hit(grade)
+	else:
+		note["state"] = "miss"
+		judged_notes += 1
+		miss_count += 1
+		combo = 0
+	recent_judgments.append({
+		"judged": true,
+		"grade": grade,
+		"note_id": String(note["id"]),
+		"lane": int(note["lane"]),
+		"delta_ms": 0.0,
+		"time_sec": audio_time_sec,
+	})
 	if recent_judgments.size() > 32:
 		recent_judgments.pop_front()
 	finished = judged_notes >= total_notes
-	return judgment
 
 
 func _resolve_miss(note: Dictionary, audio_time_sec: float) -> void:

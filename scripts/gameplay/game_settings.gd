@@ -14,6 +14,7 @@ const SCORE_MISS := 0
 # One scan pass spans this many beats. Analysis currently assumes a stable tempo;
 # explicit pass boundaries in chart data leave room for future variable-tempo charts.
 const SCAN_BEATS_PER_PASS := 4.0
+const NOTE_APPROACH_SECONDS := 1.8
 
 # Calibration sign: positive offset delays the scan line and notes relative to
 # the audible audio output. AudioServer's output latency is subtracted separately.
@@ -39,6 +40,11 @@ const PATTERN_OPTIONS := {
 	"chord_cooldown_beats": 4.0,
 	"max_chord_ratio": 0.24,
 	"max_burst_notes": 4,
+	"hold_duration_beats": 1.5,
+	"hold_min_duration_ms": 550.0,
+	"hold_cooldown_beats": 8.0,
+	"max_hold_ratio": 0.12,
+	"hold_sustain_threshold": 0.30,
 }
 
 

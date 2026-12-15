@@ -1,6 +1,6 @@
 # Repository Guidelines
 
-`bEAT-!T` is an early-stage anime-styled rhythm game built with Godot 4.7, Forward+ rendering, and Jolt Physics. The current vertical slice implements keyboard-only 4K Active Scan and automatically generates playable 4K charts from WAV, MP3, and OGG tracks.
+`bEAT-!T` is an early-stage anime-styled rhythm game built with Godot 4.7, Forward+ rendering, and Jolt Physics. The current vertical slice implements keyboard-only 4K Active Scan with Tap, Chord, and Hold notes and automatically generates playable 4K charts from WAV, MP3, and OGG tracks.
 
 ## Project Structure & Module Organization
 
@@ -8,7 +8,7 @@
 - `scenes/main/`, `scripts/` — main scene, visual harness, and gameplay logic.
 - `assets/charts/`, `assets/audio/` — regression chart/fixtures, a licensed real MP3 fallback, and ignored local tracks such as Snake Eyes.
 - `scripts/audio/` — automatic WAV/MP3/OGG decoding, analysis, and the audio-to-chart pipeline.
-- `scripts/gameplay/beatmap_generator.gd` — deterministic musical-event to 4K pattern generation.
+- `scripts/gameplay/beatmap_generator.gd` — deterministic event-to-4K generation with high-band accents, chords, and sustained-audio holds.
 - `docs/dev-log.md` — dated record of completed work, verification, and open issues.
 - `concepts/ai-arts-prework-concepts/` — visual references and `.import` metadata.
 - `icon.svg` — application icon.
@@ -45,7 +45,7 @@ Use UTF-8 and LF endings as set in `.editorconfig` and `.gitattributes`. In GDSc
 
 ## Testing Guidelines
 
-The dependency-free runners live in `tests/run_tests.gd` (core, audio analysis, generator) and `tests/run_app_flow.gd` (default track startup, MP3 playback clock, pause/resume, load-and-autostart, menu transition). Run both before commits to the active game path. Manually verify finger comfort, real audio output, audio sync, pause/restart, and layout after gameplay changes.
+The dependency-free runners live in `tests/run_tests.gd` (core, holds, global approach timing, audio analysis, generator constraints) and `tests/run_app_flow.gd` (default track startup, MP3 playback clock, pause/resume, load-and-autostart, menu transition). Run both before commits to the active game path. Manually verify finger comfort, hold feel, real audio output, audio sync, pause/restart, and layout after gameplay changes.
 
 ## Result Logging
 

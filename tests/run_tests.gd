@@ -24,6 +24,7 @@ func _initialize() -> void:
 	_test_scan_timeline()
 	_test_single_tap_windows()
 	_test_chords()
+	_test_holds()
 	_test_boundary_and_restart()
 	_test_fps_independence()
 	_test_audio_formats()
@@ -62,6 +63,11 @@ func _test_rules() -> void:
 	_check(Rules.judge_delta(-140.0) == "hit", "hit negative boundary")
 	_check(Rules.judge_delta(140.0) == "hit", "hit positive boundary")
 	_check(Rules.judge_delta(140.01) == "miss", "outside hit is miss")
+	var early_progress := Rules.approach_progress(1.2, 1.0, 1.8)
+	var later_progress := Rules.approach_progress(2.0, 1.0, 1.8)
+	_check(is_equal_approx(early_progress, 1.0 - 0.2 / 1.8), "approach progress uses global remaining time")
+	_check(is_equal_approx(later_progress, 1.0 - 1.0 / 1.8), "later note keeps its own independent timer")
+	_check(early_progress > later_progress, "earlier note ring closes ahead of later note")
 	_check(Rules.score_for_grade("perfect") == 1000, "perfect score")
 	_check(Rules.score_for_grade("good") == 700, "good score")
 	_check(Rules.score_for_grade("hit") == 400, "hit score")
@@ -118,11 +124,24 @@ func _test_chart_loader() -> void:
 	var invalid_lane := _raw_chart([{"id": "a", "time_sec": 0.5, "lane": 4, "type": "tap"}])
 	_check(not bool(Loader.validate(invalid_lane)["ok"]), "reject invalid lane")
 
-	var reserved_hold := _raw_chart([{"id": "a", "time_sec": 0.5, "lane": 0, "type": "tap", "duration_sec": 0.25}])
-	_check(not bool(Loader.validate(reserved_hold)["ok"]), "reject active hold duration in tap-only iteration")
+	var tap_with_duration := _raw_chart([{"id": "a", "time_sec": 0.5, "lane": 0, "type": "tap", "duration_sec": 0.25}])
+	_check(not bool(Loader.validate(tap_with_duration)["ok"]), "reject hold duration on tap note")
 
-	var unsupported_type := _raw_chart([{"id": "a", "time_sec": 0.5, "lane": 0, "type": "hold"}])
+	var unsupported_type := _raw_chart([{"id": "a", "time_sec": 0.5, "lane": 0, "type": "flick"}])
 	_check(not bool(Loader.validate(unsupported_type)["ok"]), "reject unsupported note type")
+
+	var zero_hold := _raw_chart([{"id": "a", "time_sec": 0.5, "lane": 0, "type": "hold", "duration_sec": 0.0}])
+	_check(not bool(Loader.validate(zero_hold)["ok"]), "reject zero-duration hold")
+
+	var valid_hold := _raw_chart([{"id": "a", "time_sec": 0.5, "lane": 2, "type": "hold", "duration_sec": 0.8}])
+	var valid_hold_result := Loader.validate(valid_hold)
+	_check(bool(valid_hold_result["ok"]), "accept valid hold note")
+	if bool(valid_hold_result["ok"]):
+		_check(int(valid_hold_result["chart"]["stats"]["hold_count"]) == 1, "loader counts hold notes")
+		_check(int(valid_hold_result["chart"]["stats"]["tap_count"]) == 0, "hold is not counted as a tap")
+
+	var too_long_hold := _raw_chart([{"id": "a", "time_sec": 2.0, "lane": 0, "type": "hold", "duration_sec": 1.0}])
+	_check(not bool(Loader.validate(too_long_hold)["ok"]), "reject hold extending past track end")
 
 	var duplicate_lane_time := _raw_chart([
 		{"id": "a", "time_sec": 0.5, "lane": 0, "type": "tap"},
@@ -220,6 +239,47 @@ func _test_chords() -> void:
 	var wrong_lane: RefCounted = SessionScript.new(_raw_chart(chord_notes))
 	var ignored: Dictionary = wrong_lane.press_lane(0, 1.0)
 	_check(not bool(ignored["judged"]) and wrong_lane.judged_notes == 0, "wrong lane does not consume chord")
+
+
+func _test_holds() -> void:
+	var hold_note := {"id": "hold", "time_sec": 1.0, "lane": 0, "type": "hold", "duration_sec": 0.8}
+	var completed: RefCounted = SessionScript.new(_raw_chart([hold_note]))
+	var down0: Array = [true, false, false, false]
+	var start_result: Dictionary = completed.press_lane(0, 1.0, down0)
+	_check(bool(start_result["hold_started"]) and completed.judged_notes == 0, "hold head starts holding without finalizing judgment")
+	_check(String(completed.notes[0]["state"]) == "holding", "hold enters holding state")
+	completed.advance(1.45, down0)
+	_check(not completed.finished and completed.perfect_count == 0, "held key keeps hold active")
+	completed.advance(1.8, down0)
+	_check(completed.finished and completed.perfect_count == 1 and completed.score == 1000, "completed hold earns head-grade perfect")
+	_check(completed.combo == 1 and completed.judged_notes == 1, "hold counts as one combo unit")
+
+	var early_release: RefCounted = SessionScript.new(_raw_chart([hold_note]))
+	early_release.press_lane(0, 1.0, down0)
+	early_release.advance(1.15, [false, false, false, false])
+	_check(early_release.finished and early_release.miss_count == 1 and early_release.score == 0, "early hold release is miss")
+
+	var half_release: RefCounted = SessionScript.new(_raw_chart([hold_note]))
+	half_release.press_lane(0, 1.0, down0)
+	half_release.advance(1.55, [false, false, false, false])
+	_check(half_release.finished and half_release.good_count == 1 and half_release.score == 700, "release after half is good")
+
+	var head_miss: RefCounted = SessionScript.new(_raw_chart([hold_note]))
+	head_miss.advance(1.141)
+	_check(head_miss.finished and head_miss.miss_count == 1, "unpressed hold head becomes one miss")
+
+	var mixed_notes := [
+		{"id": "hold", "time_sec": 1.0, "lane": 1, "type": "hold", "duration_sec": 0.8},
+		{"id": "tap", "time_sec": 1.3, "lane": 3, "type": "tap"},
+	]
+	var mixed: RefCounted = SessionScript.new(_raw_chart(mixed_notes))
+	var hold_down: Array = [false, true, false, false]
+	mixed.press_lane(1, 1.0, hold_down)
+	mixed.advance(1.3, hold_down)
+	var tap_result: Dictionary = mixed.press_lane(3, 1.3, [false, true, false, true])
+	_check(bool(tap_result["judged"]) and mixed.perfect_count == 1, "tap in another lane works while hold is active")
+	mixed.advance(1.8, hold_down)
+	_check(mixed.finished and mixed.perfect_count == 2 and mixed.score == 2000, "hold completes alongside independent tap")
 
 
 func _test_boundary_and_restart() -> void:
@@ -342,6 +402,7 @@ func _test_generator_contrast() -> void:
 		var regular_chords := int(regular_chart["stats"]["chord_count"])
 		var dense_chords := int(dense_chart["stats"]["chord_count"])
 		_check(calm_chords == 0 and regular_chords > 0 and dense_chords > regular_chords, "musical energy changes chord usage")
+		_check(int(calm_chart["stats"]["hold_count"]) >= 1, "sustained calm phrase produces a hold note")
 		_check(_lane_histogram(calm_chart).min() > 0 and _lane_histogram(dense_chart).min() > 0, "patterns use both hands and all lanes")
 		_check(_pattern_signature(calm_chart) != _pattern_signature(regular_chart), "calm and regular pattern characters differ")
 		_check(_pattern_signature(regular_chart) != _pattern_signature(dense_chart), "regular and dense pattern characters differ")
@@ -404,6 +465,7 @@ func _test_real_track_pipeline() -> void:
 	_check(bool(Loader.validate(_real_chart)["ok"]), "real-track generated chart passes validation")
 	_check(notes_count > 100 and notes_count < 600, "real-track chart density is in a playable range")
 	_check(int(_real_chart["stats"]["chord_count"]) > 0, "real musical accents create chords")
+	_check(int(_real_chart["stats"]["hold_count"]) > 0, "sustained musical passages create hold notes")
 	_check(String(_real_chart["generation"]["density_class"]) == "standard", "real track classifies as standard density")
 	_check_pattern_constraints(_real_chart, "real-track chart", Settings.PATTERN_OPTIONS)
 	var histogram := _lane_histogram(_real_chart)
@@ -418,6 +480,7 @@ func _check_pattern_constraints(chart: Dictionary, label: String, options: Dicti
 	var max_chord_size := int(options["max_chord_size"])
 	var chord_cooldown_sec := float(options["chord_cooldown_beats"]) * 60.0 / bpm
 	var last_lane_time: Array[float] = [-100.0, -100.0, -100.0, -100.0]
+	var lane_busy_until: Array[float] = [-100.0, -100.0, -100.0, -100.0]
 	var ids: Dictionary = {}
 	var ordered := true
 	var unique_ids := true
@@ -428,6 +491,11 @@ func _check_pattern_constraints(chart: Dictionary, label: String, options: Dicti
 	var chord_cooldown_ok := true
 	var single_repeat_ok := true
 	var global_gap_ok := true
+	var hold_busy_ok := true
+	var hold_data_ok := true
+	var hold_pass_bounds_ok := true
+	var holds_single_only := true
+	var actual_hold_count := 0
 	var previous_time := -100.0
 	var previous_single_lane := -1
 	var last_chord_time := -100.0
@@ -437,6 +505,7 @@ func _check_pattern_constraints(chart: Dictionary, label: String, options: Dicti
 	while index < notes.size():
 		var group_time := float(notes[index]["time_sec"])
 		var group_lanes: Array[int] = []
+		var group_has_hold := false
 		group_count += 1
 		if group_count > 1 and group_time - previous_time < min_global_gap_sec - 0.003:
 			global_gap_ok = false
@@ -451,17 +520,36 @@ func _check_pattern_constraints(chart: Dictionary, label: String, options: Dicti
 			if group_lanes.has(lane):
 				no_same_lane_overlap = false
 			group_lanes.append(lane)
+			if group_time - lane_busy_until[lane] < min_same_lane_sec - 0.003:
+				hold_busy_ok = false
 			var delta := group_time - last_lane_time[lane]
 			if delta <= 0.0005:
 				no_same_lane_overlap = false
 			elif delta < min_same_lane_sec - 0.003:
 				same_lane_spacing_ok = false
 			last_lane_time[lane] = group_time
+			if String(note.get("type", "tap")) == "hold":
+				var duration := float(note.get("duration_sec", 0.0))
+				group_has_hold = true
+				actual_hold_count += 1
+				if duration <= 0.0:
+					hold_data_ok = false
+				else:
+					var end_time := group_time + duration
+					var pass_index := _pass_index_for_chart_time(chart, group_time)
+					var passes: Array = chart["scan"]["passes"]
+					if pass_index < 0 or pass_index >= passes.size():
+						hold_pass_bounds_ok = false
+					elif end_time > float(passes[pass_index]["end_sec"]) + 0.003:
+						hold_pass_bounds_ok = false
+					lane_busy_until[lane] = end_time
 			if index > 0 and float(note["time_sec"]) < float(notes[index - 1]["time_sec"]):
 				ordered = false
 			index += 1
 		if group_lanes.size() > max_chord_size:
 			chord_size_ok = false
+		if group_has_hold and group_lanes.size() != 1:
+			holds_single_only = false
 		if group_lanes.size() == 1:
 			if previous_single_lane == group_lanes[0]:
 				single_repeat_ok = false
@@ -482,10 +570,25 @@ func _check_pattern_constraints(chart: Dictionary, label: String, options: Dicti
 	_check(chord_cooldown_ok, label + ": chords respect cooldown")
 	_check(single_repeat_ok, label + ": immediate single-lane repeats are blocked")
 	_check(global_gap_ok, label + ": global event gap respects minimum")
+	_check(hold_busy_ok, label + ": other notes stay clear of an active hold rail")
+	_check(hold_data_ok, label + ": hold durations are positive")
+	_check(hold_pass_bounds_ok, label + ": holds end inside their scan pass")
+	_check(holds_single_only, label + ": holds do not share a chord group")
+	_check(int(chart["stats"].get("hold_count", 0)) == actual_hold_count, label + ": hold count statistic matches notes")
 	_check(
 		chord_count == 0 or float(chord_count) / float(maxi(group_count, 1)) <= float(options["max_chord_ratio"]) + 0.0001,
 		label + ": chord ratio respects configured limit"
 	)
+
+
+func _pass_index_for_chart_time(chart: Dictionary, time_sec: float) -> int:
+	var passes: Array = chart["scan"]["passes"]
+	for index in range(passes.size() - 1):
+		if time_sec < float(passes[index]["end_sec"]):
+			return index
+	if not passes.is_empty():
+		return passes.size() - 1
+	return -1
 
 
 func _lane_histogram(chart: Dictionary) -> Array[int]:
