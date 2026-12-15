@@ -5,9 +5,16 @@ const Settings = preload("res://scripts/gameplay/game_settings.gd")
 const Loader = preload("res://scripts/gameplay/chart_loader.gd")
 const Timeline = preload("res://scripts/gameplay/scan_timeline.gd")
 const SessionScript = preload("res://scripts/gameplay/game_session.gd")
+const Analyzer = preload("res://scripts/audio/audio_analyzer.gd")
+const Generator = preload("res://scripts/gameplay/beatmap_generator.gd")
+const Pipeline = preload("res://scripts/audio/track_pipeline.gd")
 
 var _passed := 0
 var _failed := 0
+var _fixture_charts: Dictionary = {}
+var _regular_analysis: Dictionary = {}
+var _real_analysis: Dictionary = {}
+var _real_chart: Dictionary = {}
 
 
 func _initialize() -> void:
@@ -19,6 +26,12 @@ func _initialize() -> void:
 	_test_chords()
 	_test_boundary_and_restart()
 	_test_fps_independence()
+	_test_audio_formats()
+	_test_generator_contrast()
+	_test_generator_constraints()
+	_test_generator_determinism()
+	_test_generator_overrides()
+	_test_real_track_pipeline()
 	if _failed == 0:
 		print("ALL TESTS PASSED (%d checks)" % _passed)
 		quit(0)
@@ -258,6 +271,235 @@ func _test_fps_independence() -> void:
 	_check(mixed.perfect_count == 1 and mixed.good_count == 1 and mixed.hit_count == 1 and mixed.miss_count == 1, "mixed judgments counted")
 	_check(is_equal_approx(mixed.accuracy(), 52.5), "accuracy includes perfect, good, hit and miss")
 	_check(mixed.max_combo == 3, "max combo preserves best streak")
+
+
+func _test_audio_formats() -> void:
+	var wav_path := "res://assets/audio/fixtures/beat_regular.wav"
+	var mp3_path := "res://assets/audio/fixtures/beat_regular.mp3"
+	var ogg_path := "res://assets/audio/fixtures/beat_regular.ogg"
+	var calm_path := "res://assets/audio/fixtures/calm_sparse.wav"
+	var dense_path := "res://assets/audio/fixtures/beat_dense.wav"
+	var mp3_bytes := FileAccess.get_file_as_bytes(mp3_path)
+	_check(Analyzer.detect_format("wrong_extension.wav", mp3_bytes) == "mp3", "MP3 is detected by bytes, not filename")
+	_check(Analyzer.detect_format("anything.bin", FileAccess.get_file_as_bytes(wav_path)) == "wav", "WAV is detected by header")
+	_check(Analyzer.detect_format("anything.bin", FileAccess.get_file_as_bytes(ogg_path)) == "ogg", "OGG is detected by header")
+
+	var calm := Analyzer.analyze_file(calm_path)
+	var regular := Analyzer.analyze_file(wav_path)
+	var regular_mp3 := Analyzer.analyze_file(mp3_path)
+	var regular_ogg := Analyzer.analyze_file(ogg_path)
+	var dense := Analyzer.analyze_file(dense_path)
+	_regular_analysis = regular
+	_check(bool(calm["ok"]) and float(calm["bpm"]) >= 75.0 and float(calm["bpm"]) <= 85.0, "calm fixture analyzes near 80 BPM")
+	_check(bool(regular["ok"]) and float(regular["bpm"]) >= 114.0 and float(regular["bpm"]) <= 126.0, "regular WAV analyzes near 120 BPM")
+	_check(bool(regular_mp3["ok"]) and String(regular_mp3["format"]) == "mp3", "MP3 decodes inside Godot")
+	_check(bool(regular_ogg["ok"]) and String(regular_ogg["format"]) == "ogg", "OGG decodes inside Godot")
+	_check((calm["events"] as Array).size() < (regular["events"] as Array).size(), "calm audio has fewer events than regular")
+	_check((regular["events"] as Array).size() < (dense["events"] as Array).size(), "dense audio has more events than regular")
+	_check(bool(dense["ok"]) and float(dense["bpm"]) >= 160.0 and float(dense["bpm"]) <= 180.0, "dense fixture analyzes near 170 BPM")
+	if bool(regular["ok"]) and bool(regular_mp3["ok"]):
+		_check(absf(float(regular_mp3["bpm"]) - float(regular["bpm"])) < 1.0, "MP3 and WAV agree on tempo")
+		_check(absf(float(regular_mp3["beat_zero_sec"]) - float(regular["beat_zero_sec"])) < 0.06, "MP3 and WAV agree on beat phase")
+		_check(
+			absf((regular_mp3["events"] as Array).size() - (regular["events"] as Array).size()) <= 3,
+			"MP3 and WAV detect equivalent onset counts"
+		)
+	if bool(regular_ogg["ok"]):
+		_check(absf(float(regular_ogg["bpm"]) - float(regular["bpm"])) < 1.0, "OGG and WAV agree on tempo")
+		_check(not bool(calm.get("variable_tempo_supported", true)), "analysis explicitly does not claim variable-tempo support")
+
+
+func _test_generator_contrast() -> void:
+	var fixture_files := {
+		"calm": ["calm_sparse.wav", "calm_sparse.wav"],
+		"regular": ["beat_regular.wav", "beat_regular.wav"],
+		"dense": ["beat_dense.wav", "beat_dense.wav"],
+	}
+	for key: String in fixture_files.keys():
+		var filename: String = fixture_files[key][0]
+		var path := "res://assets/audio/fixtures/" + filename
+		var analysis: Dictionary = _regular_analysis if key == "regular" else Analyzer.analyze_file(path)
+		var generated := Generator.generate(analysis, path, {"title": key})
+		_check(bool(generated["ok"]), "%s fixture generates a chart: %s" % [key, generated["error"]])
+		if not bool(generated["ok"]):
+			continue
+		var chart: Dictionary = generated["chart"]
+		_fixture_charts[key] = chart
+		_check(bool(Loader.validate(chart)["ok"]), "%s generated chart passes loader validation" % key)
+	_check(not _fixture_charts.has("calm") or int(_fixture_charts["calm"]["stats"]["note_count"]) == 11, "calm chart keeps sparse event count")
+	if _fixture_charts.has("calm") and _fixture_charts.has("regular") and _fixture_charts.has("dense"):
+		var calm_chart: Dictionary = _fixture_charts["calm"]
+		var regular_chart: Dictionary = _fixture_charts["regular"]
+		var dense_chart: Dictionary = _fixture_charts["dense"]
+		var calm_notes := int(calm_chart["stats"]["note_count"])
+		var regular_notes := int(regular_chart["stats"]["note_count"])
+		var dense_notes := int(dense_chart["stats"]["note_count"])
+		_check(calm_notes < regular_notes and regular_notes < dense_notes, "generated density rises from calm to regular to dense")
+		_check(String(calm_chart["generation"]["density_class"]) == "calm", "calm chart classified as calm")
+		_check(String(regular_chart["generation"]["density_class"]) == "standard", "regular chart classified as standard")
+		_check(String(dense_chart["generation"]["density_class"]) == "dense", "dense chart classified as dense")
+		var calm_chords := int(calm_chart["stats"]["chord_count"])
+		var regular_chords := int(regular_chart["stats"]["chord_count"])
+		var dense_chords := int(dense_chart["stats"]["chord_count"])
+		_check(calm_chords == 0 and regular_chords > 0 and dense_chords > regular_chords, "musical energy changes chord usage")
+		_check(_lane_histogram(calm_chart).min() > 0 and _lane_histogram(dense_chart).min() > 0, "patterns use both hands and all lanes")
+		_check(_pattern_signature(calm_chart) != _pattern_signature(regular_chart), "calm and regular pattern characters differ")
+		_check(_pattern_signature(regular_chart) != _pattern_signature(dense_chart), "regular and dense pattern characters differ")
+
+
+func _test_generator_constraints() -> void:
+	for key: String in ["calm", "regular", "dense"]:
+		if _fixture_charts.has(key):
+			_check_pattern_constraints(_fixture_charts[key], key + " chart", Settings.PATTERN_OPTIONS)
+
+
+func _test_generator_determinism() -> void:
+	var path := "res://assets/audio/fixtures/beat_regular.wav"
+	_check(not _regular_analysis.is_empty(), "regular analysis available for determinism test")
+	if _regular_analysis.is_empty():
+		return
+	var first := Generator.generate(_regular_analysis, path, {"title": "regular"})
+	var second := Generator.generate(_regular_analysis, path, {"title": "regular"})
+	_check(bool(first["ok"]) and bool(second["ok"]), "repeat generations succeed")
+	if bool(first["ok"]) and bool(second["ok"]):
+		_check(JSON.stringify(first["chart"]["notes"]) == JSON.stringify(second["chart"]["notes"]), "identical input, options and seed reproduce identical notes")
+		var base_seed := int(Settings.PATTERN_OPTIONS["seed"])
+		var alternate := Generator.generate(_regular_analysis, path, {"title": "regular", "seed": base_seed + 1})
+		_check(bool(alternate["ok"]), "alternate seed generation succeeds")
+		if bool(alternate["ok"]):
+			_check(JSON.stringify(alternate["chart"]["notes"]) != JSON.stringify(first["chart"]["notes"]), "different seed changes lane phrasing")
+			_check(int(alternate["chart"]["stats"]["note_count"]) == int(first["chart"]["stats"]["note_count"]), "seed changes phrasing without changing musical density")
+
+
+func _test_generator_overrides() -> void:
+	if _regular_analysis.is_empty():
+		return
+	var path := "res://assets/audio/fixtures/beat_regular.wav"
+	var single_only := Generator.generate(_regular_analysis, path, {"title": "regular", "max_chord_size": 1})
+	_check(bool(single_only["ok"]) and int(single_only["chart"]["stats"]["chord_count"]) == 0, "max_chord_size override removes chords")
+	var sparse_fingers := Generator.generate(_regular_analysis, path, {"title": "regular", "min_same_lane_interval_ms": 500.0})
+	_check(bool(sparse_fingers["ok"]), "custom same-lane threshold generates a chart")
+	if bool(sparse_fingers["ok"]):
+		var overrides := Settings.PATTERN_OPTIONS.duplicate(true)
+		overrides["min_same_lane_interval_ms"] = 500.0
+		_check_pattern_constraints(sparse_fingers["chart"], "custom-threshold chart", overrides)
+
+
+func _test_real_track_pipeline() -> void:
+	var path := "res://assets/audio/real_test/monkeys_spinning_monkeys.mp3"
+	_real_analysis = Analyzer.analyze_file(path)
+	_check(bool(_real_analysis["ok"]) and String(_real_analysis["format"]) == "mp3", "real MP3 decodes and analyzes")
+	if not bool(_real_analysis["ok"]):
+		return
+	_check(float(_real_analysis["duration_sec"]) > 120.0 and float(_real_analysis["duration_sec"]) < 130.0, "real MP3 duration is detected")
+	_check(float(_real_analysis["bpm"]) > 125.0 and float(_real_analysis["bpm"]) < 160.0, "real MP3 tempo estimate is plausible")
+	_check((_real_analysis["events"] as Array).size() > 200, "real music produces many onset candidates")
+	_check(float(_real_analysis["track_level"]) > 0.3, "real track energy level is measured")
+	var processed := Pipeline.process_file(path, {"title": "Monkeys Spinning Monkeys", "artist": "Kevin MacLeod"})
+	_check(bool(processed["ok"]) and processed["stream"] != null, "real MP3 pipeline returns playable stream and chart: %s" % processed["error"])
+	if not bool(processed["ok"]):
+		return
+	_real_chart = processed["chart"]
+	var notes_count := int(_real_chart["stats"]["note_count"])
+	_check(bool(Loader.validate(_real_chart)["ok"]), "real-track generated chart passes validation")
+	_check(notes_count > 100 and notes_count < 600, "real-track chart density is in a playable range")
+	_check(int(_real_chart["stats"]["chord_count"]) > 0, "real musical accents create chords")
+	_check(String(_real_chart["generation"]["density_class"]) == "standard", "real track classifies as standard density")
+	_check_pattern_constraints(_real_chart, "real-track chart", Settings.PATTERN_OPTIONS)
+	var histogram := _lane_histogram(_real_chart)
+	_check(histogram.min() > notes_count / 5 and histogram.max() < notes_count / 2, "real-track lanes are balanced")
+
+
+func _check_pattern_constraints(chart: Dictionary, label: String, options: Dictionary) -> void:
+	var notes: Array = chart["notes"]
+	var bpm := float(chart["scan"]["bpm"])
+	var min_same_lane_sec := float(options["min_same_lane_interval_ms"]) / 1000.0
+	var min_global_gap_sec := float(options["min_global_gap_ms"]) / 1000.0
+	var max_chord_size := int(options["max_chord_size"])
+	var chord_cooldown_sec := float(options["chord_cooldown_beats"]) * 60.0 / bpm
+	var last_lane_time: Array[float] = [-100.0, -100.0, -100.0, -100.0]
+	var ids: Dictionary = {}
+	var ordered := true
+	var unique_ids := true
+	var lanes_valid := true
+	var no_same_lane_overlap := true
+	var same_lane_spacing_ok := true
+	var chord_size_ok := true
+	var chord_cooldown_ok := true
+	var single_repeat_ok := true
+	var global_gap_ok := true
+	var previous_time := -100.0
+	var previous_single_lane := -1
+	var last_chord_time := -100.0
+	var chord_count := 0
+	var group_count := 0
+	var index := 0
+	while index < notes.size():
+		var group_time := float(notes[index]["time_sec"])
+		var group_lanes: Array[int] = []
+		group_count += 1
+		if group_count > 1 and group_time - previous_time < min_global_gap_sec - 0.003:
+			global_gap_ok = false
+		while index < notes.size() and absf(float(notes[index]["time_sec"]) - group_time) < 0.001:
+			var note: Dictionary = notes[index]
+			var lane := int(note["lane"])
+			if lanes_valid and not Rules.is_valid_lane(lane):
+				lanes_valid = false
+			if ids.has(String(note["id"])):
+				unique_ids = false
+			ids[String(note["id"])] = true
+			if group_lanes.has(lane):
+				no_same_lane_overlap = false
+			group_lanes.append(lane)
+			var delta := group_time - last_lane_time[lane]
+			if delta <= 0.0005:
+				no_same_lane_overlap = false
+			elif delta < min_same_lane_sec - 0.003:
+				same_lane_spacing_ok = false
+			last_lane_time[lane] = group_time
+			if index > 0 and float(note["time_sec"]) < float(notes[index - 1]["time_sec"]):
+				ordered = false
+			index += 1
+		if group_lanes.size() > max_chord_size:
+			chord_size_ok = false
+		if group_lanes.size() == 1:
+			if previous_single_lane == group_lanes[0]:
+				single_repeat_ok = false
+			previous_single_lane = group_lanes[0]
+		else:
+			chord_count += 1
+			if group_count > 1 and group_time - last_chord_time < chord_cooldown_sec - 0.015:
+				chord_cooldown_ok = false
+			last_chord_time = group_time
+			previous_single_lane = -1
+		previous_time = group_time
+	_check(ordered, label + ": notes are ordered")
+	_check(unique_ids, label + ": note ids are unique")
+	_check(lanes_valid, label + ": lanes are in range")
+	_check(no_same_lane_overlap, label + ": no same-lane duplicate or overlap")
+	_check(same_lane_spacing_ok, label + ": same-lane interval respects configured minimum")
+	_check(chord_size_ok, label + ": chord size respects maximum")
+	_check(chord_cooldown_ok, label + ": chords respect cooldown")
+	_check(single_repeat_ok, label + ": immediate single-lane repeats are blocked")
+	_check(global_gap_ok, label + ": global event gap respects minimum")
+	_check(
+		chord_count == 0 or float(chord_count) / float(maxi(group_count, 1)) <= float(options["max_chord_ratio"]) + 0.0001,
+		label + ": chord ratio respects configured limit"
+	)
+
+
+func _lane_histogram(chart: Dictionary) -> Array[int]:
+	var histogram: Array[int] = [0, 0, 0, 0]
+	for note: Dictionary in chart["notes"]:
+		histogram[int(note["lane"])] += 1
+	return histogram
+
+
+func _pattern_signature(chart: Dictionary) -> String:
+	var parts: Array[String] = []
+	for note: Dictionary in chart["notes"]:
+		parts.append("%d:%d" % [int(note["lane"]), int(round(float(note["time_sec"]) * 1000.0))])
+	return "|".join(parts)
 
 
 func _raw_chart(notes: Array) -> Dictionary:

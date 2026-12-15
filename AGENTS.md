@@ -6,7 +6,9 @@
 
 - `project.godot` — main scene, display, rendering, and physics settings.
 - `scenes/main/`, `scripts/` — main scene, visual harness, and gameplay logic.
-- `assets/charts/`, `assets/audio/` — v2 4K test chart and generated audio fixtures/tracks.
+- `assets/charts/`, `assets/audio/` — v2 4K test chart, synthetic format fixtures, and a licensed real MP3 test track.
+- `scripts/audio/` — automatic WAV/MP3/OGG decoding, analysis, and the audio-to-chart pipeline.
+- `scripts/gameplay/beatmap_generator.gd` — deterministic musical-event to 4K pattern generation.
 - `docs/dev-log.md` — dated record of completed work, verification, and open issues.
 - `concepts/ai-arts-prework-concepts/` — visual references and `.import` metadata.
 - `icon.svg` — application icon.
@@ -42,7 +44,7 @@ Use UTF-8 and LF endings as set in `.editorconfig` and `.gitattributes`. In GDSc
 
 ## Testing Guidelines
 
-The dependency-free runner lives in `tests/run_tests.gd` and covers InputMap bindings, v2 chart validation, bidirectional scan passes, Tap/Chord judgments, boundary notes, misses, restarts, and FPS independence. Run it before every commit. Manually verify finger comfort, audio sync, pause/restart, and layout after gameplay changes.
+The dependency-free runner lives in `tests/run_tests.gd` and covers InputMap bindings, v2 chart validation, bidirectional scan passes, Tap/Chord judgments, boundary notes, misses, restarts, FPS independence, WAV/MP3/OGG analysis, pattern constraints, determinism, and the licensed real-track pipeline. Run it before every commit. Manually verify finger comfort, audio sync, pause/restart, and layout after gameplay changes.
 
 ## Result Logging
 
