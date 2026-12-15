@@ -159,7 +159,6 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 			hold_count += 1
 			last_hold_time = event_time
 
-		var shade_variant := 1 if (accent or bool(event["on_beat"])) else 0
 		for lane in lanes:
 			var x_offset := 0.5
 			if is_chord:
@@ -175,7 +174,6 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 				"type": "hold" if is_hold else "tap",
 				"duration_sec": snappedf(available_hold_duration, 0.001) if is_hold else 0.0,
 				"x_offset": snappedf(x_offset, 0.001),
-				"shade_variant": shade_variant,
 				"accent": accent,
 				"strength": float(event["strength"]),
 				"energy": float(event["energy"]),

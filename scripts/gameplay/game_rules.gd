@@ -24,18 +24,6 @@ static func is_valid_lane(lane: int) -> bool:
 	return lane >= 0 and lane < LANE_COUNT
 
 
-# The scan line alternates direction every pass: even passes move down
-# (cool shades), odd passes move up (warm shades).
-static func is_warm_pass(pass_index: int) -> bool:
-	return pass_index % 2 == 1
-
-
-static func approach_progress(note_time_sec: float, song_time_sec: float, approach_seconds: float) -> float:
-	if approach_seconds <= 0.0:
-		return 1.0
-	return clampf(1.0 - (note_time_sec - song_time_sec) / approach_seconds, 0.0, 1.0)
-
-
 static func judge_delta(delta_ms: float) -> String:
 	var absolute_delta := absf(delta_ms)
 	if absolute_delta <= PERFECT_WINDOW_MS:

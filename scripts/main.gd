@@ -31,20 +31,11 @@ const COLOR_RIGHT := Color("#e2a25a")
 const SIDE_COLORS := [COLOR_LEFT, COLOR_RIGHT]
 const SIDE_NAMES := ["LEFT", "RIGHT"]
 
-# Note shades by half, scan direction and variant.
-# Temperature 0 = cold (line travels down, even passes),
-# temperature 1 = warm (line travels up, odd passes).
-# Each half has two variants per temperature: soft (0) and bright (1).
-const NOTE_PALETTE := [
-	[
-		[Color("#8b7dff"), Color("#c2b3ff")],
-		[Color("#ff6a8e"), Color("#ffa3a3")],
-	],
-	[
-		[Color("#33b8c4"), Color("#7fe0d2")],
-		[Color("#ff9c3f"), Color("#ffd166")],
-	],
-]
+# One Cytus-style ball for every note: same size, same cool colour on both halves.
+const NOTE_RADIUS := 38.0
+const COLOR_NOTE := Color("#7fe3ff")
+const COLOR_NOTE_LIGHT := Color("#d6f8ff")
+const COLOR_NOTE_EDGE := Color("#0c0a1a")
 
 enum ScreenState { MENU, PLAYING, PAUSED, RESULT }
 
@@ -439,7 +430,7 @@ func _draw_menu() -> void:
 		_draw_centered_text("%+d ms" % int(round(_offset_ms)), 737.0, 27, Color.WHITE)
 		_draw_panel(OFFSET_PLUS_BUTTON, Color("#341943"), COLOR_GOLD.darkened(0.15), 12)
 		_draw_text_in_rect(OFFSET_PLUS_BUTTON, "+", 28, COLOR_GOLD)
-		_draw_centered_text("UP-SCAN NOTES = WARM SHADES     DOWN-SCAN NOTES = COOL SHADES", 778.0, 17, Color(1.0, 0.88, 0.94, 0.62))
+		_draw_centered_text("TAP EACH BIG BALL WHEN THE SCAN LINE CROSSES IT", 778.0, 17, Color(1.0, 0.88, 0.94, 0.62))
 		if not _error_message.is_empty():
 			_draw_centered_text("ERROR: " + _error_message, 808.0, 18, COLOR_MISS)
 
@@ -477,14 +468,12 @@ func _draw_gameplay() -> void:
 func _draw_field() -> void:
 	var timeline: ScanTimeline = _session.timeline
 	var current_pass: int = timeline.pass_index_for_time(_song_time_sec)
-	var next_pass: int = current_pass + 1
 	var field_left: float = FIELD_RECT.position.x
 	var field_top: float = FIELD_RECT.position.y
 	var field_bottom: float = FIELD_RECT.end.y
 	var field_right: float = FIELD_RECT.end.x
 	var mid_x: float = field_left + HALF_WIDTH
 	var next_group: Dictionary = _next_pending_group()
-	var next_ids: Dictionary = _group_id_set(next_group)
 	var next_lanes: Array[bool] = _group_lane_flags(next_group)
 	var next_pulse: float = 0.5 + 0.5 * sin(_anim_time * 7.0)
 
@@ -515,72 +504,58 @@ func _draw_field() -> void:
 			var half_x := field_left + float(lane) * HALF_WIDTH
 			draw_rect(Rect2(half_x + 7.0, field_top + 7.0, HALF_WIDTH - 14.0, FIELD_RECT.size.y - 14.0), Color(SIDE_COLORS[lane], 0.05), true)
 
-	# The next pass is shown as dim outlines and always behind current-pass notes.
-	for note: Dictionary in _session.notes:
-		if String(note["state"]) != "pending" or int(note["pass_index"]) != next_pass:
-			continue
-		var ghost_pos := _note_screen_position(note, timeline)
-		var ghost_color := _note_color(note)
-		draw_arc(ghost_pos, 18.0, 0.0, TAU, 30, Color(ghost_color, 0.34), 3.0, true)
-		draw_circle(ghost_pos, 4.0, Color(ghost_color, 0.36))
-
-	# Every approaching note keeps its own global timer: the ring uses
-	# note.time_sec - current song time, never the gap from the previous note.
+	# Cytus-style notes: one big cool ball per note, same colour on both halves.
+	# A note fades in only ~NOTE_APPEAR_SECONDS before the scan line reaches it;
+	# notes of later passes stay hidden until their pass begins.
 	for note: Dictionary in _session.notes:
 		var note_state := String(note["state"])
 		if note_state != "pending" and note_state != "holding":
 			continue
 		var pass_index := int(note["pass_index"])
 		var note_time := float(note["time_sec"])
+		var remaining := maxf(0.0, note_time - _song_time_sec)
 		var carryover := (
 			pass_index < current_pass
 			and _song_time_sec <= note_time + Rules.HIT_WINDOW_MS / 1000.0 + 0.025
 		)
-		var is_next_target := next_ids.has(String(note["id"]))
-		var remaining := maxf(0.0, note_time - _song_time_sec)
-		var is_approaching := remaining <= Settings.NOTE_APPROACH_SECONDS + 0.001
-		if pass_index != current_pass and not carryover and not is_next_target and not is_approaching and note_state != "holding":
+		if pass_index != current_pass and not carryover and note_state != "holding":
+			continue
+		if note_state == "pending" and remaining > Settings.NOTE_APPEAR_SECONDS + 0.001:
 			continue
 		var note_pos := _note_screen_position(note, timeline)
-		var note_color := _note_color(note)
 		var is_hold := String(note["type"]) == "hold"
-		if is_hold:
-			_draw_hold_rail(note, timeline, note_color, note_state)
+		var appear_alpha := 1.0
+		if note_state == "pending":
+			appear_alpha = clampf(
+				(Settings.NOTE_APPEAR_SECONDS - remaining) / maxf(Settings.NOTE_FADE_IN_SECONDS, 0.001),
+				0.0,
+				1.0
+			)
 		var time_distance := absf(note_time - _song_time_sec)
 		var near_line := time_distance <= Rules.HIT_WINDOW_MS / 1000.0 + 0.015
-		var reveal := clampf(1.0 - maxf(0.0, remaining - 0.45) / 3.2, 0.28, 1.0)
-		if is_next_target or is_approaching or note_state == "holding":
-			reveal = 1.0
-		if note_state == "pending" and is_approaching:
-			var approach_progress := Rules.approach_progress(note_time, _song_time_sec, Settings.NOTE_APPROACH_SECONDS)
-			var approach_radius := lerpf(90.0, 42.0, approach_progress)
-			var approach_alpha := 0.60 + 0.32 * approach_progress if is_next_target else 0.42 + 0.42 * approach_progress
-			if is_next_target:
-				approach_alpha = maxf(approach_alpha, 0.74 + 0.20 * (0.5 + 0.5 * sin(_anim_time * 9.0)))
+		if is_hold:
+			_draw_hold_rail(note, timeline, note_state, appear_alpha)
+		# Soft outer halo, dark rim and the big cyan body.
+		draw_circle(note_pos, NOTE_RADIUS + 17.0, Color(COLOR_NOTE, 0.10 * appear_alpha))
+		draw_circle(note_pos, NOTE_RADIUS + 6.0, Color(COLOR_NOTE_EDGE, 0.94 * appear_alpha))
+		draw_circle(note_pos, NOTE_RADIUS, Color(COLOR_NOTE, 0.96 * appear_alpha))
+		draw_circle(note_pos, NOTE_RADIUS * 0.50, Color(COLOR_NOTE_LIGHT, 0.70 * appear_alpha))
+		draw_arc(note_pos, NOTE_RADIUS, 0.0, TAU, 56, Color(1.0, 0.99, 1.0, 0.96 * appear_alpha), 5.5, true)
+		if is_hold:
+			draw_arc(note_pos, NOTE_RADIUS * 0.76, 0.0, TAU, 44, Color(1.0, 1.0, 1.0, 0.55 * appear_alpha), 2.6, true)
+		# The outer ring brightens as the scan line closes in, peaking at the centre.
+		if near_line:
+			var closeness := 1.0 - time_distance / (Rules.HIT_WINDOW_MS / 1000.0 + 0.015)
 			draw_arc(
 				note_pos,
-				approach_radius,
+				NOTE_RADIUS + 12.0,
 				0.0,
 				TAU,
 				56,
-				Color(note_color.lightened(0.32), approach_alpha),
-				6.0 if is_next_target else 4.5,
+				Color(1.0, 1.0, 1.0, (0.30 + 0.60 * closeness) * appear_alpha),
+				4.0,
 				true
 			)
-		var core_radius := 29.0 if is_next_target else (25.0 if near_line else 22.0)
-		var core_alpha := 0.58 + 0.42 * reveal
-		draw_circle(note_pos, core_radius + 15.0, Color(note_color, 0.14 * core_alpha))
-		draw_circle(note_pos, core_radius + 7.0, Color(note_color, 0.26 * core_alpha))
-		draw_circle(note_pos, core_radius + 3.0, Color(0.05, 0.02, 0.09, 0.92 * core_alpha))
-		draw_circle(note_pos, core_radius, Color(note_color, core_alpha))
-		draw_circle(note_pos, core_radius * 0.42, Color(1.0, 1.0, 1.0, 0.34 * core_alpha))
-		draw_arc(note_pos, core_radius, 0.0, TAU, 38, Color(1.0, 0.97, 0.99, 0.96 * core_alpha), 3.8, true)
-		if is_hold:
-			draw_arc(note_pos, core_radius - 8.0, 0.0, TAU, 28, Color(1.0, 1.0, 1.0, 0.74 * core_alpha), 2.2, true)
-		if near_line:
-			draw_arc(note_pos, core_radius + 9.0, 0.0, TAU, 36, Color(1.0, 1.0, 1.0, 0.58), 2.0, true)
-		if not is_hold and _note_is_chord(note):
-			draw_arc(note_pos, core_radius + 14.0, 0.0, TAU, 38, Color(COLOR_GOLD, 0.82 * core_alpha), 2.6, true)
 
 	# Short hit/miss rings are drawn under the scan line so the line stays unobscured.
 	for note: Dictionary in _session.notes:
@@ -600,8 +575,8 @@ func _draw_field() -> void:
 			)
 			note_pos = _note_position_at_time(note, timeline, effect_time)
 		var color := COLOR_MISS if state == "miss" else _grade_color(String(note["grade"]))
-		var ring_radius := lerpf(27.0, 52.0, age)
-		draw_arc(note_pos, ring_radius, 0.0, TAU, 36, Color(color, (1.0 - age) * 0.9), 4.0 * (1.0 - age) + 1.5, true)
+		var ring_radius := lerpf(NOTE_RADIUS + 4.0, NOTE_RADIUS + 36.0, age)
+		draw_arc(note_pos, ring_radius, 0.0, TAU, 48, Color(color, (1.0 - age) * 0.9), 5.0 * (1.0 - age) + 2.0, true)
 
 	# High-contrast scan line across both halves.
 	var line_y: float = timeline.line_y(_song_time_sec, field_top, field_bottom)
@@ -700,14 +675,6 @@ func _note_x_for(note: Dictionary) -> float:
 	return half_left + HALF_WIDTH * (NOTE_X_MARGIN_RATIO + span * offset)
 
 
-func _note_color(note: Dictionary) -> Color:
-	var lane := clampi(int(note.get("lane", 0)), 0, Rules.LANE_COUNT - 1)
-	var pass_index := int(note.get("pass_index", 0))
-	var temperature := 1 if Rules.is_warm_pass(pass_index) else 0
-	var variant := clampi(int(note.get("shade_variant", 0)), 0, 1)
-	return NOTE_PALETTE[lane][temperature][variant]
-
-
 func _note_screen_position(note: Dictionary, timeline: ScanTimeline) -> Vector2:
 	var x := _note_x_for(note)
 	var y := timeline.note_y(note, FIELD_RECT.position.y, FIELD_RECT.end.y)
@@ -725,37 +692,25 @@ func _note_position_at_time(note: Dictionary, timeline: ScanTimeline, time_sec: 
 	return Vector2(x, y)
 
 
-func _draw_hold_rail(note: Dictionary, timeline: ScanTimeline, note_color: Color, note_state: String) -> void:
+func _draw_hold_rail(note: Dictionary, timeline: ScanTimeline, note_state: String, alpha: float) -> void:
 	var start_time := float(note["time_sec"])
 	var end_time := start_time + float(note["duration_sec"])
 	var start_pos := _note_position_at_time(note, timeline, start_time)
 	var end_pos := _note_position_at_time(note, timeline, end_time)
-	var remaining := maxf(0.0, start_time - _song_time_sec)
-	var visibility := 1.0 if remaining <= Settings.NOTE_APPROACH_SECONDS else 0.48
-	draw_line(start_pos, end_pos, Color(0.05, 0.02, 0.08, 0.72 * visibility), 32.0, true)
-	draw_line(start_pos, end_pos, Color(note_color, 0.24 * visibility), 24.0, true)
-	draw_line(start_pos, end_pos, Color(note_color, 0.72 * visibility), 13.0, true)
-	draw_line(start_pos, end_pos, Color(1.0, 0.96, 0.99, 0.44 * visibility), 3.0, true)
-	draw_circle(end_pos, 16.0, Color(note_color, 0.88 * visibility))
-	draw_arc(end_pos, 16.0, 0.0, TAU, 30, Color(1.0, 0.96, 0.99, 0.9 * visibility), 2.8, true)
+	draw_line(start_pos, end_pos, Color(COLOR_NOTE_EDGE, 0.76 * alpha), 38.0, true)
+	draw_line(start_pos, end_pos, Color(COLOR_NOTE, 0.34 * alpha), 30.0, true)
+	draw_line(start_pos, end_pos, Color(COLOR_NOTE, 0.86 * alpha), 18.0, true)
+	draw_line(start_pos, end_pos, Color(1.0, 0.99, 1.0, 0.48 * alpha), 3.5, true)
+	draw_circle(end_pos, 20.0, Color(COLOR_NOTE_EDGE, 0.92 * alpha))
+	draw_circle(end_pos, 15.0, Color(COLOR_NOTE, 0.92 * alpha))
+	draw_arc(end_pos, 15.0, 0.0, TAU, 30, Color(1.0, 0.99, 1.0, 0.92 * alpha), 3.0, true)
 	if note_state == "holding":
 		var progress := clampf((_song_time_sec - start_time) / maxf(float(note["duration_sec"]), 0.001), 0.0, 1.0)
 		var cursor_pos := start_pos.lerp(end_pos, progress)
-		draw_line(start_pos, cursor_pos, Color(note_color.lightened(0.32), 0.96), 12.0, true)
-		draw_circle(cursor_pos, 22.0, Color(note_color, 0.28))
-		draw_circle(cursor_pos, 13.0, Color(1.0, 0.96, 0.99, 0.96))
-		draw_arc(cursor_pos, 18.0, 0.0, TAU, 34, Color(note_color.lightened(0.36), 0.96), 3.4, true)
-
-func _note_is_chord(note: Dictionary) -> bool:
-	if _session == null:
-		return false
-	var note_time := float(note["time_sec"])
-	for other: Dictionary in _session.notes:
-		if other == note:
-			continue
-		if absf(float(other["time_sec"]) - note_time) < 0.0015:
-			return true
-	return false
+		draw_line(start_pos, cursor_pos, Color(COLOR_NOTE_LIGHT, 0.96), 14.0, true)
+		draw_circle(cursor_pos, 24.0, Color(COLOR_NOTE, 0.28))
+		draw_circle(cursor_pos, 14.0, Color(1.0, 0.99, 1.0, 0.96))
+		draw_arc(cursor_pos, 19.0, 0.0, TAU, 34, Color(COLOR_NOTE_LIGHT, 0.96), 3.6, true)
 
 
 func _next_pending_group() -> Dictionary:
@@ -773,14 +728,6 @@ func _next_pending_group() -> Dictionary:
 			elif note_time > group_time + 0.0015:
 				break
 	return {"time_sec": group_time, "notes": group}
-
-
-func _group_id_set(group: Dictionary) -> Dictionary:
-	var ids: Dictionary = {}
-	var notes: Array = group.get("notes", [])
-	for note: Variant in notes:
-		ids[String((note as Dictionary)["id"])] = true
-	return ids
 
 
 func _group_lane_flags(group: Dictionary) -> Array[bool]:
@@ -876,7 +823,7 @@ func _draw_pause_overlay() -> void:
 	_draw_centered_text("ESC / P  RESUME       R  RESTART       Q  MENU", 492.0, 26, COLOR_GOLD)
 	_draw_centered_text("Audio clock and note states are frozen until you resume.", 562.0, 20, Color(1.0, 0.86, 0.93, 0.68))
 	_draw_centered_text("F = LEFT HALF     J = RIGHT HALF", 612.0, 21, Color(1.0, 0.9, 0.95, 0.78))
-	_draw_centered_text("UP-SCAN = WARM SHADES     DOWN-SCAN = COOL SHADES", 646.0, 21, Color(1.0, 0.9, 0.95, 0.78))
+	_draw_centered_text("TAP EACH BIG BALL WHEN THE SCAN LINE CROSSES IT", 646.0, 21, Color(1.0, 0.9, 0.95, 0.78))
 	_draw_centered_text("Score %07d    Combo %d    %.2f%%" % [int(_session.score), int(_session.combo), float(_session.accuracy())], 700.0, 27, COLOR_CYAN)
 
 

@@ -128,12 +128,6 @@ static func validate(raw: Variant) -> Dictionary:
 			if x_offset_value == null or float(x_offset_value) < 0.0 or float(x_offset_value) > 1.0:
 				return _failure("Note %s has invalid x_offset; expected 0..1." % note_id)
 			x_offset = float(x_offset_value)
-		var shade_variant := 0
-		if input_note.has("shade_variant"):
-			var shade_value: Variant = _as_int(input_note["shade_variant"])
-			if shade_value == null or int(shade_value) < 0 or int(shade_value) > 1:
-				return _failure("Note %s has invalid shade_variant; expected 0 or 1." % note_id)
-			shade_variant = int(shade_value)
 
 		var clean_note := {
 			"id": note_id,
@@ -142,7 +136,6 @@ static func validate(raw: Variant) -> Dictionary:
 			"type": note_type,
 			"duration_sec": note_duration_sec,
 			"x_offset": x_offset,
-			"shade_variant": shade_variant,
 		}
 		for metadata_key in ["strength", "energy", "low_ratio", "high_ratio", "raw_flux", "source_event_index", "sustain_score"]:
 			if input_note.has(metadata_key):

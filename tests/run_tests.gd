@@ -63,11 +63,7 @@ func _test_rules() -> void:
 	_check(Rules.judge_delta(-140.0) == "hit", "hit negative boundary")
 	_check(Rules.judge_delta(140.0) == "hit", "hit positive boundary")
 	_check(Rules.judge_delta(140.01) == "miss", "outside hit is miss")
-	var early_progress := Rules.approach_progress(1.2, 1.0, 1.8)
-	var later_progress := Rules.approach_progress(2.0, 1.0, 1.8)
-	_check(is_equal_approx(early_progress, 1.0 - 0.2 / 1.8), "approach progress uses global remaining time")
-	_check(is_equal_approx(later_progress, 1.0 - 1.0 / 1.8), "later note keeps its own independent timer")
-	_check(early_progress > later_progress, "earlier note ring closes ahead of later note")
+	_check(Settings.NOTE_APPEAR_SECONDS > 0.5 and Settings.NOTE_APPEAR_SECONDS < 1.5, "notes pop in shortly before the scan line arrives")
 	_check(Rules.score_for_grade("perfect") == 1000, "perfect score")
 	_check(Rules.score_for_grade("good") == 700, "good score")
 	_check(Rules.score_for_grade("hit") == 400, "hit score")
@@ -77,8 +73,6 @@ func _test_rules() -> void:
 	_check(Rules.rank_for_accuracy(90.0) == "A", "A rank boundary")
 	_check(Rules.rank_for_accuracy(80.0) == "B", "B rank boundary")
 	_check(Rules.rank_for_accuracy(69.99) == "D", "D rank")
-	_check(not Rules.is_warm_pass(0), "even passes are cold (scan travels down)")
-	_check(Rules.is_warm_pass(1), "odd passes are warm (scan travels up)")
 
 
 func _test_input_map() -> void:
@@ -119,7 +113,6 @@ func _test_chart_loader() -> void:
 		_check(String(chart["format"]) == "2k_active_scan", "chart identifies 2-Key Active Scan")
 		var first_note: Dictionary = (chart["notes"] as Array)[0]
 		_check(float(first_note.get("x_offset", -1.0)) >= 0.0 and float(first_note.get("x_offset", 2.0)) <= 1.0, "prototype notes carry x_offset in range")
-		_check(int(first_note.get("shade_variant", -1)) >= 0 and int(first_note.get("shade_variant", 2)) <= 1, "prototype notes carry shade_variant")
 
 	var legacy := _raw_chart([{"id": "a", "time_sec": 0.5, "lane": 0, "type": "tap"}])
 	legacy["version"] = 1
@@ -131,9 +124,6 @@ func _test_chart_loader() -> void:
 
 	var bad_x_offset := _raw_chart([{"id": "a", "time_sec": 0.5, "lane": 0, "type": "tap", "x_offset": 1.2}])
 	_check(not bool(Loader.validate(bad_x_offset)["ok"]), "reject x_offset outside 0..1")
-
-	var bad_shade := _raw_chart([{"id": "a", "time_sec": 0.5, "lane": 0, "type": "tap", "shade_variant": 2}])
-	_check(not bool(Loader.validate(bad_shade)["ok"]), "reject shade_variant outside 0..1")
 
 	var tap_with_duration := _raw_chart([{"id": "a", "time_sec": 0.5, "lane": 0, "type": "tap", "duration_sec": 0.25}])
 	_check(not bool(Loader.validate(tap_with_duration)["ok"]), "reject hold duration on tap note")
@@ -400,16 +390,11 @@ func _test_generator_contrast() -> void:
 		_fixture_charts[key] = chart
 		_check(bool(Loader.validate(chart)["ok"]), "%s generated chart passes loader validation" % key)
 		var x_offsets_ok := true
-		var shades_ok := true
 		for note: Dictionary in chart["notes"]:
 			var x_offset := float(note.get("x_offset", -1.0))
-			var shade_variant := int(note.get("shade_variant", -1))
 			if x_offset < 0.0 or x_offset > 1.0:
 				x_offsets_ok = false
-			if shade_variant < 0 or shade_variant > 1:
-				shades_ok = false
 		_check(x_offsets_ok, "%s notes keep x_offset inside their half" % key)
-		_check(shades_ok, "%s notes keep shade_variant in 0..1" % key)
 	_check(not _fixture_charts.has("calm") or int(_fixture_charts["calm"]["stats"]["note_count"]) == 11, "calm chart keeps sparse event count")
 	if _fixture_charts.has("calm") and _fixture_charts.has("regular") and _fixture_charts.has("dense"):
 		var calm_chart: Dictionary = _fixture_charts["calm"]
@@ -651,8 +636,6 @@ func _raw_chart(notes: Array) -> Dictionary:
 		}
 		if input.has("x_offset"):
 			note["x_offset"] = float(input["x_offset"])
-		if input.has("shade_variant"):
-			note["shade_variant"] = int(input["shade_variant"])
 		normalized.append(note)
 	return {
 		"version": 2,
