@@ -91,10 +91,10 @@ func _test_chart_loader() -> void:
 	if bool(result["ok"]):
 		var chart: Dictionary = result["chart"]
 		var stats: Dictionary = chart["stats"]
-		_check(int(stats["note_count"]) == 45, "prototype chart has 45 notes")
-		_check(int(stats["chord_count"]) == 8, "prototype chart has 8 chords")
+		_check(int(stats["note_count"]) == 25, "easy prototype chart has 25 notes")
+		_check(int(stats["chord_count"]) == 5, "easy prototype chart has 5 chords")
 		_check(int(stats["max_chord_size"]) == 2, "prototype chord size is two")
-		_check(int(stats["pass_count"]) == 8, "prototype chart has 8 scan passes")
+		_check(int(stats["pass_count"]) == 4, "prototype chart has 4 slow scan passes")
 		_check(String(chart["format"]) == "4k_active_scan", "chart identifies 4K Active Scan")
 
 	var legacy := _raw_chart([{"id": "a", "time_sec": 0.5, "lane": 0, "type": "tap"}])
@@ -133,17 +133,17 @@ func _test_scan_timeline() -> void:
 	var chart: Dictionary = loaded["chart"]
 	var timeline: RefCounted = Timeline.new(chart)
 	_check(timeline.pass_index_for_time(0.0) == 0, "time zero belongs to first pass")
-	_check(timeline.pass_index_for_time(1.999) == 0, "before boundary belongs to previous pass")
-	_check(timeline.pass_index_for_time(2.0) == 1, "exact boundary belongs to next pass")
-	_check(timeline.pass_index_for_time(3.999) == 1, "inside second pass belongs to second pass")
-	_check(timeline.pass_index_for_time(4.0) == 2, "second boundary belongs to third pass")
+	_check(timeline.pass_index_for_time(3.999) == 0, "before boundary belongs to previous pass")
+	_check(timeline.pass_index_for_time(4.0) == 1, "exact boundary belongs to next pass")
+	_check(timeline.pass_index_for_time(7.999) == 1, "inside second pass belongs to second pass")
+	_check(timeline.pass_index_for_time(8.0) == 2, "second boundary belongs to third pass")
 	_check(timeline.is_downward(0) and not timeline.is_downward(1), "passes alternate down and up")
 	_check(is_equal_approx(timeline.line_y(0.0, 100.0, 900.0), 100.0), "first pass starts at top")
-	_check(is_equal_approx(timeline.line_y(1.0, 100.0, 900.0), 500.0), "even pass midpoint is center")
-	_check(is_equal_approx(timeline.line_y(2.0, 100.0, 900.0), 900.0), "boundary line is continuous at bottom")
-	_check(is_equal_approx(timeline.line_y(2.5, 100.0, 900.0), 700.0), "odd pass travels upward")
-	_check(is_equal_approx(timeline.line_y(4.0, 100.0, 900.0), 100.0), "boundary line is continuous at top")
-	var boundary_note := {"time_sec": 2.0, "lane": 1}
+	_check(is_equal_approx(timeline.line_y(2.0, 100.0, 900.0), 500.0), "even pass midpoint is center")
+	_check(is_equal_approx(timeline.line_y(4.0, 100.0, 900.0), 900.0), "boundary line is continuous at bottom")
+	_check(is_equal_approx(timeline.line_y(5.0, 100.0, 900.0), 700.0), "odd pass travels upward")
+	_check(is_equal_approx(timeline.line_y(8.0, 100.0, 900.0), 100.0), "boundary line is continuous at top")
+	var boundary_note := {"time_sec": 4.0, "lane": 1}
 	_check(timeline.pass_index_for_note(boundary_note) == 1, "boundary note is assigned to next pass")
 	_check(is_equal_approx(timeline.note_y(boundary_note, 100.0, 900.0), 900.0), "boundary note uses same line function")
 

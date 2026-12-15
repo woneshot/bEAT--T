@@ -47,12 +47,36 @@ var _finish_timer := 0.0
 
 
 func _ready() -> void:
+	_configure_startup_window()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_offset_ms = Settings.load_audio_offset_ms()
 	_audio = AudioStreamPlayer.new()
 	add_child(_audio)
 	_load_chart()
 	queue_redraw()
+
+
+func _configure_startup_window() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var args := OS.get_cmdline_args()
+	if args.has("--write-movie") or OS.get_cmdline_user_args().has("--windowed"):
+		return
+	var window := get_window()
+	if window != null:
+		window.mode = Window.MODE_FULLSCREEN
+
+
+func _toggle_fullscreen() -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	var window := get_window()
+	if window == null:
+		return
+	if window.mode == Window.MODE_FULLSCREEN or window.mode == Window.MODE_EXCLUSIVE_FULLSCREEN:
+		window.mode = Window.MODE_WINDOWED
+	else:
+		window.mode = Window.MODE_FULLSCREEN
 
 
 func _load_chart() -> void:
@@ -175,6 +199,9 @@ func _input(event: InputEvent) -> void:
 		return
 	var key := event as InputEventKey
 	if key.echo:
+		return
+	if key.keycode == KEY_F11 and key.pressed:
+		_toggle_fullscreen()
 		return
 
 	if _screen == ScreenState.PLAYING and _session != null:
@@ -302,7 +329,7 @@ func _draw_menu() -> void:
 		_draw_text_in_rect(OFFSET_PLUS_BUTTON, "+", 28, COLOR_GOLD)
 		_draw_panel(PLAY_BUTTON, COLOR_PINK.darkened(0.08), COLOR_PINK_LIGHT, 26)
 		_draw_text_in_rect(PLAY_BUTTON, "PLAY", 40, Color.WHITE)
-		_draw_centered_text("ENTER TO START    [ / ] OR +/- ADJUST OFFSET", 938.0, 18, Color(1.0, 0.84, 0.93, 0.56))
+		_draw_centered_text("ENTER TO START    [ / ] OFFSET    F11 WINDOW", 938.0, 18, Color(1.0, 0.84, 0.93, 0.56))
 
 
 func _draw_gameplay() -> void:
@@ -320,6 +347,10 @@ func _draw_field() -> void:
 	var field_top: float = FIELD_RECT.position.y
 	var field_bottom: float = FIELD_RECT.end.y
 	var field_right: float = FIELD_RECT.end.x
+	var next_group: Dictionary = _next_pending_group()
+	var next_ids: Dictionary = _group_id_set(next_group)
+	var next_lanes: Array[bool] = _group_lane_flags(next_group)
+	var next_pulse: float = 0.5 + 0.5 * sin(_anim_time * 7.0)
 
 	_draw_panel(FIELD_RECT, Color(0.025, 0.012, 0.055, 0.82), Color(1.0, 0.42, 0.75, 0.28), 18)
 	for lane in Rules.LANE_COUNT:
@@ -327,14 +358,22 @@ func _draw_field() -> void:
 		var lane_rectangle := Rect2(lane_left + 5.0, field_top + 5.0, LANE_WIDTH - 10.0, FIELD_RECT.size.y - 10.0)
 		var lane_alpha := 0.035 + (0.055 if lane % 2 == 0 else 0.0)
 		var press_glow := clampf((_lane_flash_until[lane] - _anim_time) / 0.16, 0.0, 1.0)
-		draw_rect(lane_rectangle, Color(LANE_COLORS[lane], lane_alpha + press_glow * 0.12), true)
+		var next_lane := bool(next_lanes[lane])
+		draw_rect(
+			lane_rectangle,
+			Color(LANE_COLORS[lane], lane_alpha + press_glow * 0.12 + (0.045 + 0.025 * next_pulse if next_lane else 0.0)),
+			true
+		)
 		if lane > 0:
 			draw_line(Vector2(lane_left, field_top + 12.0), Vector2(lane_left, field_bottom - 12.0), Color(1.0, 0.82, 0.94, 0.14), 2.0)
 		var key_box := Rect2(lane_left + 54.0, field_bottom + 24.0, LANE_WIDTH - 108.0, 56.0)
+		var key_glow := press_glow
+		if next_lane:
+			key_glow = maxf(key_glow, 0.45 + 0.25 * next_pulse)
 		_draw_panel(
 			key_box,
-			Color(LANE_COLORS[lane].darkened(0.68).lerp(LANE_COLORS[lane].darkened(0.22), press_glow), 0.96),
-			LANE_COLORS[lane].lightened(0.12 * press_glow),
+			Color(LANE_COLORS[lane].darkened(0.72).lerp(LANE_COLORS[lane].darkened(0.16), key_glow), 0.98),
+			LANE_COLORS[lane].lightened(0.2 * key_glow),
 			16
 		)
 		_draw_text_in_rect(key_box, String(Rules.LANE_KEYS[lane]), 30, Color.WHITE)
@@ -345,8 +384,8 @@ func _draw_field() -> void:
 			continue
 		var ghost_pos := _note_screen_position(note, timeline)
 		var ghost_color: Color = LANE_COLORS[int(note["lane"])]
-		draw_arc(ghost_pos, 16.0, 0.0, TAU, 28, Color(ghost_color, 0.24), 2.5, true)
-		draw_circle(ghost_pos, 4.0, Color(ghost_color, 0.25))
+		draw_arc(ghost_pos, 18.0, 0.0, TAU, 30, Color(ghost_color, 0.36), 3.0, true)
+		draw_circle(ghost_pos, 4.0, Color(ghost_color, 0.38))
 
 	# Immediate lane response while a key is physically held.
 	for lane in Rules.LANE_COUNT:
@@ -371,22 +410,42 @@ func _draw_field() -> void:
 			pass_index < current_pass
 			and _song_time_sec <= note_time + Rules.HIT_WINDOW_MS / 1000.0 + 0.025
 		)
-		if pass_index != current_pass and not carryover:
+		var is_next_target := next_ids.has(String(note["id"]))
+		if pass_index != current_pass and not carryover and not is_next_target:
 			continue
 		var note_pos := _note_screen_position(note, timeline)
 		var lane := int(note["lane"])
 		var lane_color: Color = LANE_COLORS[lane]
 		var time_distance := absf(note_time - _song_time_sec)
 		var near_line := time_distance <= Rules.HIT_WINDOW_MS / 1000.0 + 0.015
-		var core_radius := 25.0 if near_line else 21.0
-		draw_circle(note_pos, core_radius + 12.0, Color(lane_color, 0.11))
-		draw_circle(note_pos, core_radius + 5.0, Color(lane_color, 0.22))
-		draw_circle(note_pos, core_radius, lane_color.lightened(0.12 if near_line else 0.0))
-		draw_arc(note_pos, core_radius, 0.0, TAU, 32, Color(1.0, 0.95, 0.98, 0.95), 3.2, true)
+		var remaining := maxf(0.0, note_time - _song_time_sec)
+		var reveal := clampf(1.0 - maxf(0.0, remaining - 0.45) / 3.2, 0.28, 1.0)
+		if is_next_target:
+			reveal = 1.0
+			var approach_seconds := 1.35
+			var approach_progress := clampf(1.0 - remaining / approach_seconds, 0.0, 1.0)
+			var approach_radius := lerpf(82.0, 39.0, approach_progress)
+			var approach_alpha := 0.72 + 0.24 * (0.5 + 0.5 * sin(_anim_time * 9.0))
+			draw_arc(
+				note_pos,
+				approach_radius,
+				0.0,
+				TAU,
+				56,
+				Color(lane_color.lightened(0.38), approach_alpha),
+				5.0,
+				true
+			)
+		var core_radius := 28.0 if is_next_target else (24.0 if near_line else 21.0)
+		var core_alpha := 0.42 + 0.58 * reveal
+		draw_circle(note_pos, core_radius + 13.0, Color(lane_color, 0.13 * core_alpha))
+		draw_circle(note_pos, core_radius + 5.0, Color(lane_color, 0.25 * core_alpha))
+		draw_circle(note_pos, core_radius, Color(lane_color.lightened(0.18 if is_next_target else 0.06), core_alpha))
+		draw_arc(note_pos, core_radius, 0.0, TAU, 36, Color(1.0, 0.96, 0.99, 0.96 * core_alpha), 3.6, true)
 		if near_line:
 			draw_arc(note_pos, core_radius + 9.0, 0.0, TAU, 36, Color(1.0, 1.0, 1.0, 0.55), 2.0, true)
 		if _note_is_chord(note):
-			draw_arc(note_pos, core_radius + 15.0, 0.0, TAU, 36, Color(COLOR_GOLD, 0.64), 2.0, true)
+			draw_arc(note_pos, core_radius + 15.0, 0.0, TAU, 36, Color(COLOR_GOLD, 0.76 * core_alpha), 2.4, true)
 
 	# Short hit/miss rings are drawn under the scan line so the line stays unobscured.
 	for note: Dictionary in _session.notes:
@@ -438,6 +497,72 @@ func _note_is_chord(note: Dictionary) -> bool:
 	return false
 
 
+func _next_pending_group() -> Dictionary:
+	var group: Array[Dictionary] = []
+	var group_time := -1.0
+	if _session != null:
+		for note: Dictionary in _session.notes:
+			if String(note["state"]) != "pending":
+				continue
+			var note_time := float(note["time_sec"])
+			if group_time < 0.0:
+				group_time = note_time
+			if absf(note_time - group_time) < 0.0015:
+				group.append(note)
+			elif note_time > group_time + 0.0015:
+				break
+	return {"time_sec": group_time, "notes": group}
+
+
+func _group_id_set(group: Dictionary) -> Dictionary:
+	var ids: Dictionary = {}
+	var notes: Array = group.get("notes", [])
+	for note: Variant in notes:
+		ids[String((note as Dictionary)["id"])] = true
+	return ids
+
+
+func _group_lane_flags(group: Dictionary) -> Array[bool]:
+	var flags: Array[bool] = [false, false, false, false]
+	var notes: Array = group.get("notes", [])
+	for note: Variant in notes:
+		flags[int((note as Dictionary)["lane"])] = true
+	return flags
+
+
+func _format_group_keys(group: Dictionary) -> String:
+	var flags := _group_lane_flags(group)
+	var keys: Array[String] = []
+	for lane in Rules.LANE_COUNT:
+		if flags[lane]:
+			keys.append(String(Rules.LANE_KEYS[lane]))
+	return " + ".join(keys)
+
+
+func _upcoming_group_labels(after_time: float, limit: int) -> Array[String]:
+	var labels: Array[String] = []
+	if _session == null or limit <= 0:
+		return labels
+	var previous_group_time := after_time + 0.0015
+	for note: Dictionary in _session.notes:
+		if String(note["state"]) != "pending":
+			continue
+		var note_time := float(note["time_sec"])
+		if note_time < previous_group_time:
+			continue
+		var group: Array[Dictionary] = []
+		var group_time := note_time
+		for other: Dictionary in _session.notes:
+			if String(other["state"]) == "pending" and absf(float(other["time_sec"]) - group_time) < 0.0015:
+				group.append(other)
+		if not group.is_empty():
+			labels.append(_format_group_keys({"notes": group}))
+			if labels.size() >= limit:
+				break
+			previous_group_time = group_time + 0.0015
+	return labels
+
+
 func _draw_hud() -> void:
 	if _session == null:
 		return
@@ -453,6 +578,14 @@ func _draw_hud() -> void:
 	_draw_text(Vector2(1702.0, 55.0), "ACC", 16, Color(1.0, 0.82, 0.92, 0.64))
 	_draw_text(Vector2(1702.0, 96.0), "%.2f%%" % float(_session.accuracy()), 31, COLOR_CYAN)
 
+	var next_group := _next_pending_group()
+	var next_notes: Array = next_group.get("notes", [])
+	if not next_notes.is_empty():
+		_draw_centered_text("NEXT   " + _format_group_keys(next_group), 82.0, 33, Color.WHITE)
+		var following := _upcoming_group_labels(float(next_group["time_sec"]), 3)
+		if not following.is_empty():
+			_draw_centered_text("THEN   " + "   ·   ".join(following), 116.0, 18, Color(1.0, 0.88, 0.95, 0.68))
+
 	var last: Dictionary = _session.last_judgment()
 	if not last.is_empty():
 		var judged_at := float(last.get("time_sec", -10.0))
@@ -460,7 +593,7 @@ func _draw_hud() -> void:
 			var grade := String(last["grade"]).to_upper()
 			var grade_color := _grade_color(String(last["grade"]))
 			var alpha := clampf(1.0 - (_song_time_sec - judged_at - 0.24) / 0.14, 0.0, 1.0)
-			_draw_centered_text(grade, 139.0, 31, Color(grade_color, alpha))
+			_draw_centered_text(grade, 151.0, 27, Color(grade_color, alpha))
 
 	var duration := maxf(float(_chart["duration_sec"]), 0.1)
 	var progress := clampf(_song_time_sec / duration, 0.0, 1.0)
