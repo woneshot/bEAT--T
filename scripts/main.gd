@@ -27,7 +27,7 @@ const COLOR_CYAN := Color("#75e6ff")
 const COLOR_MISS := Color("#ff667d")
 const COLOR_GOOD := Color("#fff0b8")
 const COLOR_LEFT := Color("#ff4fa3")
-const COLOR_RIGHT := Color("#e2a25a")
+const COLOR_RIGHT := Color("#b88a67")
 const SIDE_COLORS := [COLOR_LEFT, COLOR_RIGHT]
 const SIDE_NAMES := ["LEFT", "RIGHT"]
 
@@ -423,7 +423,7 @@ func _draw_menu() -> void:
 			19,
 			COLOR_GOLD
 		)
-		_draw_centered_text("F  LEFT HALF  /  PINK       J  RIGHT HALF  /  AMBER", 676.0, 19, COLOR_CYAN)
+		_draw_centered_text("F  LEFT HALF  /  PINK       J  RIGHT HALF  /  MILKY BROWN", 676.0, 19, COLOR_CYAN)
 		_draw_centered_text("AUDIO OFFSET", 700.0, 15, Color(1.0, 0.84, 0.92, 0.62))
 		_draw_panel(OFFSET_MINUS_BUTTON, Color("#341943"), COLOR_GOLD.darkened(0.15), 12)
 		_draw_text_in_rect(OFFSET_MINUS_BUTTON, "-", 28, COLOR_GOLD)

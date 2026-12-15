@@ -134,7 +134,7 @@ static func _analyze_samples(
 	var env: PackedFloat32Array = features["flux_norm"]
 	var frame_rate: float = features["frame_rate"]
 	var primary_peaks := _detect_peaks(env, frame_rate)
-	var tempo := _estimate_tempo(env, primary_peaks, frame_rate, duration_sec, float(features["time_offset_sec"]))
+	var tempo := _estimate_tempo(features, duration_sec)
 	var high_peaks := _detect_peaks(features["flux_high_norm"], frame_rate)
 	var peaks := _merge_secondary_peaks(primary_peaks, high_peaks, frame_rate)
 	var events := _build_events(peaks, features, duration_sec)
@@ -155,6 +155,10 @@ static func _analyze_samples(
 		"energy_frame_rate": frame_rate,
 		"energy_time_offset_sec": float(features["time_offset_sec"]),
 		"energy_curve": features["energy_curve"],
+		"flux_curve": features["flux_norm"],
+		"kick_curve": features["kick_curve"],
+		"mid_curve": features["mid_curve"],
+		"high_curve": features["high_curve"],
 		"events": events,
 	}
 
@@ -275,37 +279,51 @@ static func _extract_features(samples: PackedFloat32Array, analysis_rate: float)
 	var frame_rate := analysis_rate / float(hop)
 	var rms_total := PackedFloat32Array()
 	var rms_low := PackedFloat32Array()
+	var rms_mid := PackedFloat32Array()
 	var rms_high := PackedFloat32Array()
 	rms_total.resize(frame_count)
 	rms_low.resize(frame_count)
+	rms_mid.resize(frame_count)
 	rms_high.resize(frame_count)
 
-	var low_cutoff := 160.0
+	# Three-band split: kick/sub (<=150 Hz), body/melody (150-1800 Hz), air/hats (>1800 Hz).
+	var low_cutoff := 150.0
+	var high_split := 1800.0
 	var low_alpha := 1.0 - exp(-TAU * low_cutoff / analysis_rate)
+	var high_split_alpha := 1.0 - exp(-TAU * high_split / analysis_rate)
 	var low_state := 0.0
+	var midhigh_state := 0.0
 	var ring_total := PackedFloat32Array()
 	var ring_low := PackedFloat32Array()
+	var ring_mid := PackedFloat32Array()
 	var ring_high := PackedFloat32Array()
 	ring_total.resize(window_samples)
 	ring_low.resize(window_samples)
+	ring_mid.resize(window_samples)
 	ring_high.resize(window_samples)
 	var full_sq := 0.0
 	var low_sq := 0.0
+	var mid_sq := 0.0
 	var high_sq := 0.0
 	var frame_index := 0
 	for sample_index in samples.size():
 		var x := samples[sample_index]
 		low_state += low_alpha * (x - low_state)
-		var high := x - low_state
-		var ring_index := sample_index % window_samples
+		midhigh_state += high_split_alpha * (x - midhigh_state)
+		var mid := midhigh_state - low_state
+		var high := x - midhigh_state
 		var total_power := x * x
 		var low_power := low_state * low_state
+		var mid_power := mid * mid
 		var high_power := high * high
+		var ring_index := sample_index % window_samples
 		full_sq += total_power - ring_total[ring_index]
 		low_sq += low_power - ring_low[ring_index]
+		mid_sq += mid_power - ring_mid[ring_index]
 		high_sq += high_power - ring_high[ring_index]
 		ring_total[ring_index] = total_power
 		ring_low[ring_index] = low_power
+		ring_mid[ring_index] = mid_power
 		ring_high[ring_index] = high_power
 		if sample_index + 1 >= window_samples:
 			var elapsed := sample_index + 1 - window_samples
@@ -313,6 +331,7 @@ static func _extract_features(samples: PackedFloat32Array, analysis_rate: float)
 				var divisor := float(window_samples)
 				rms_total[frame_index] = sqrt(maxf(0.0, full_sq) / divisor)
 				rms_low[frame_index] = sqrt(maxf(0.0, low_sq) / divisor)
+				rms_mid[frame_index] = sqrt(maxf(0.0, mid_sq) / divisor)
 				rms_high[frame_index] = sqrt(maxf(0.0, high_sq) / divisor)
 				frame_index += 1
 
@@ -321,60 +340,82 @@ static func _extract_features(samples: PackedFloat32Array, analysis_rate: float)
 		return {"ok": false, "error": "Audio is silent."}
 	var flux := PackedFloat32Array()
 	var flux_low := PackedFloat32Array()
+	var flux_mid := PackedFloat32Array()
 	var flux_high := PackedFloat32Array()
 	flux.resize(frame_count)
 	flux_low.resize(frame_count)
+	flux_mid.resize(frame_count)
 	flux_high.resize(frame_count)
 	for frame in frame_count:
 		var history_start := maxi(0, frame - 4)
 		var baseline_total := 0.0
 		var baseline_low := 0.0
+		var baseline_mid := 0.0
 		var baseline_high := 0.0
 		var history_count := 0
 		for history_frame in range(history_start, frame):
 			baseline_total += rms_total[history_frame]
 			baseline_low += rms_low[history_frame]
+			baseline_mid += rms_mid[history_frame]
 			baseline_high += rms_high[history_frame]
 			history_count += 1
 		if history_count > 0:
 			baseline_total /= float(history_count)
 			baseline_low /= float(history_count)
+			baseline_mid /= float(history_count)
 			baseline_high /= float(history_count)
 		# Compare the new attack against a short preceding RMS window. This rejects
 		# oscillation ripple inside sustained tones while preserving real onsets.
 		var rise_total := maxf(0.0, rms_total[frame] - baseline_total * 1.12)
 		var rise_low := maxf(0.0, rms_low[frame] - baseline_low * 1.12)
+		var rise_mid := maxf(0.0, rms_mid[frame] - baseline_mid * 1.12)
 		var rise_high := maxf(0.0, rms_high[frame] - baseline_high * 1.12)
-		flux[frame] = rise_total + 0.32 * rise_low + 0.38 * rise_high
+		flux[frame] = rise_total + 0.35 * rise_low + 0.35 * rise_mid + 0.30 * rise_high
 		flux_low[frame] = rise_low
+		flux_mid[frame] = rise_mid
 		flux_high[frame] = rise_high
 
 	var flux_reference := maxf(_percentile(flux, 0.99), 1e-7)
+	var low_reference := maxf(_percentile(flux_low, 0.99), 1e-7)
+	var mid_reference := maxf(_percentile(flux_mid, 0.99), 1e-7)
 	var high_reference := maxf(_percentile(flux_high, 0.99), 1e-7)
+	var band_gate := flux_reference * 0.02
+	var low_active := low_reference >= band_gate
+	var mid_active := mid_reference >= band_gate
+	var high_active := high_reference >= band_gate
 	var flux_norm := PackedFloat32Array()
-	var flux_high_norm := PackedFloat32Array()
-	flux_norm.resize(frame_count)
-	flux_high_norm.resize(frame_count)
+	var kick_curve := PackedFloat32Array()
+	var mid_curve := PackedFloat32Array()
+	var high_curve := PackedFloat32Array()
 	var energy_curve := PackedFloat32Array()
+	flux_norm.resize(frame_count)
+	kick_curve.resize(frame_count)
+	mid_curve.resize(frame_count)
+	high_curve.resize(frame_count)
 	energy_curve.resize(frame_count)
 	for frame in frame_count:
 		flux_norm[frame] = clampf(flux[frame] / flux_reference, 0.0, 2.5)
-		flux_high_norm[frame] = clampf(flux_high[frame] / high_reference, 0.0, 2.5)
+		kick_curve[frame] = clampf(flux_low[frame] / low_reference, 0.0, 2.5) if low_active else 0.0
+		mid_curve[frame] = clampf(flux_mid[frame] / mid_reference, 0.0, 2.5) if mid_active else 0.0
+		high_curve[frame] = clampf(flux_high[frame] / high_reference, 0.0, 2.5) if high_active else 0.0
 		energy_curve[frame] = clampf(rms_total[frame] / max_rms, 0.0, 1.0)
 	return {
 		"ok": true,
 		"frame_rate": frame_rate,
 		"rms_total": rms_total,
 		"rms_low": rms_low,
+		"rms_mid": rms_mid,
 		"rms_high": rms_high,
 		"flux_norm": flux_norm,
-		"flux_high_norm": flux_high_norm,
+		"flux_high_norm": high_curve,
+		"kick_curve": kick_curve,
+		"mid_curve": mid_curve,
+		"high_curve": high_curve,
 		"energy_curve": energy_curve,
 		"reference_rms": max_rms,
 		"track_level": clampf(max_rms / 0.28, 0.0, 1.0),
 		"time_offset_sec": float(window_samples) / analysis_rate,
 	}
-
 
 static func _detect_peaks(flux_norm: PackedFloat32Array, frame_rate: float) -> Array[Dictionary]:
 	var frame_count := flux_norm.size()
@@ -451,77 +492,218 @@ static func _merge_secondary_peaks(
 	return merged
 
 
-static func _estimate_tempo(
-	flux_norm: PackedFloat32Array,
-	peaks: Array[Dictionary],
-	frame_rate: float,
-	duration_sec: float,
-	time_offset_sec: float
-) -> Dictionary:
-	if peaks.size() < 4:
+static func _estimate_tempo(features: Dictionary, duration_sec: float) -> Dictionary:
+	var flux: PackedFloat32Array = features["flux_norm"]
+	var frame_rate: float = float(features["frame_rate"])
+	var time_offset_sec: float = float(features["time_offset_sec"])
+	if flux.size() < 64:
 		return {"bpm": 120.0, "beat_zero_sec": 0.0, "confidence": 0.0}
-
-	var chosen_bpm := _bpm_from_peak_spacing(peaks, frame_rate)
-	if chosen_bpm <= 0.0:
-		var candidates: Array[Dictionary] = []
-		var bpm := MIN_BPM
-		while bpm <= MAX_BPM + 0.001:
-			candidates.append({"bpm": bpm, "score": _tempo_score(flux_norm, peaks, frame_rate, bpm)})
-			bpm += 1.0
-		var best_score := 0.0
-		for candidate in candidates:
-			best_score = maxf(best_score, float(candidate["score"]))
-		if best_score <= 1e-8:
-			return {"bpm": 120.0, "beat_zero_sec": 0.0, "confidence": 0.0}
-		chosen_bpm = MIN_BPM
-		for candidate in candidates:
-			if float(candidate["score"]) >= best_score * 0.98:
-				chosen_bpm = maxf(chosen_bpm, float(candidate["bpm"]))
-
-	var refined_bpm := chosen_bpm
-	var refined_score := -1.0
-	var best_phase := 0.0
-	var trial_bpm := maxf(MIN_BPM, chosen_bpm - 1.5)
-	while trial_bpm <= minf(MAX_BPM, chosen_bpm + 1.5) + 0.001:
-		var period_frames := 60.0 * frame_rate / trial_bpm
-		var phase_result := _best_phase(flux_norm, period_frames, duration_sec * frame_rate)
-		if float(phase_result["score"]) > refined_score:
-			refined_score = float(phase_result["score"])
-			refined_bpm = trial_bpm
-			best_phase = float(phase_result["phase"])
-		trial_bpm += 0.25
-
-	var confidence := clampf(refined_score / maxf(float(peaks.size()), 1.0), 0.0, 1.0)
+	var bpm := _estimate_bpm_from_autocorrelation(flux, frame_rate)
+	var beat_period := 60.0 / bpm
+	var period_frames := beat_period * frame_rate
+	var phase_result := _best_phase(flux, period_frames, float(flux.size()))
+	var phase_frames := float(phase_result["phase"])
+	var beat_phase_sec := fposmod(phase_frames / frame_rate + time_offset_sec, beat_period)
+	var kick_curve: PackedFloat32Array = features["kick_curve"]
+	var bar_offset := _best_bar_offset(flux, kick_curve, frame_rate, time_offset_sec, beat_phase_sec, beat_period, duration_sec)
+	var beat_zero_sec := fposmod(beat_phase_sec + float(bar_offset) * beat_period, 4.0 * beat_period)
+	var beats := maxf(duration_sec / beat_period, 1.0)
+	var confidence := clampf(float(phase_result["score"]) / beats, 0.0, 1.0)
 	return {
-		"bpm": refined_bpm,
-		"beat_zero_sec": fposmod(best_phase / frame_rate + time_offset_sec, 60.0 / refined_bpm),
+		"bpm": bpm,
+		"beat_zero_sec": beat_zero_sec,
 		"confidence": confidence,
 	}
 
 
-static func _bpm_from_peak_spacing(peaks: Array[Dictionary], frame_rate: float) -> float:
-	if peaks.size() < 5:
-		return 0.0
-	var intervals: Array[float] = []
-	for index in range(1, peaks.size()):
-		var interval := float(int(peaks[index]["frame"]) - int(peaks[index - 1]["frame"])) / frame_rate
-		if interval >= 0.075 and interval <= 2.0:
-			intervals.append(interval)
-	if intervals.size() < 4:
-		return 0.0
-	intervals.sort()
-	var median_interval := intervals[intervals.size() / 2]
-	if median_interval <= 0.0:
-		return 0.0
-	var raw_bpm := 60.0 / median_interval
-	while raw_bpm < 70.0:
-		raw_bpm *= 2.0
-	while raw_bpm > MAX_BPM:
-		raw_bpm *= 0.5
-	if raw_bpm < MIN_BPM:
-		return 0.0
-	return raw_bpm
+# Tempo from the autocorrelation of the onset envelope: a harmonic comb checks
+# the beat and its 2x/3x/4x multiples, which keeps half/double-time octaves from
+# stealing the estimate and rejects noisy single-peak spacing guesses.
+static func _estimate_bpm_from_autocorrelation(flux: PackedFloat32Array, frame_rate: float) -> float:
+	var n := flux.size()
+	var m := int(n / 2)
+	if m < 64:
+		return 120.0
+	var ds := PackedFloat32Array()
+	ds.resize(m)
+	var mean := 0.0
+	for i in m:
+		ds[i] = maxf(flux[i * 2], flux[i * 2 + 1])
+		mean += ds[i]
+	mean /= float(m)
+	var energy := 0.0
+	for i in m:
+		ds[i] -= mean
+		energy += ds[i] * ds[i]
+	if energy <= 1e-9:
+		return 120.0
+	var fr2 := frame_rate * 0.5
+	var max_lag := mini(int(ceil(4.0 * 60.0 * fr2 / MIN_BPM)) + 2, m / 3)
+	var ac := PackedFloat32Array()
+	ac.resize(max_lag + 2)
+	for lag in range(1, max_lag + 2):
+		var total := 0.0
+		for i in range(0, m - lag):
+			total += ds[i] * ds[i + lag]
+		ac[lag] = total / energy
+	var best_bpm := 120.0
+	var best_score := -INF
+	var bpm := MIN_BPM
+	while bpm <= MAX_BPM + 0.001:
+		var lag := 60.0 * fr2 / bpm
+		var score := _comb_score(ac, lag)
+		if score > best_score:
+			best_score = score
+			best_bpm = bpm
+		bpm += 0.25
+	# Refine the period with fractional-lag autocorrelation on the downsampled
+	# envelope; two passes settle within hundredths of a BPM.
+	var fine_best := best_bpm
+	var fine_score := -INF
+	var center := best_bpm
+	var step := 0.02
+	for pass_index in 2:
+		var radius := 0.4 if pass_index == 0 else 0.03
+		var from_bpm := maxf(MIN_BPM, center - radius)
+		var to_bpm := minf(MAX_BPM, center + radius)
+		var trial := from_bpm
+		while trial <= to_bpm + 0.0001:
+			var lag := 60.0 * fr2 / trial
+			var score := _comb_score_direct(ds, lag, energy)
+			if score > fine_score:
+				fine_score = score
+				fine_best = trial
+			trial += step
+		center = fine_best
+		step = 0.002
+	return _refine_bpm_by_grid(flux, frame_rate, fine_best)
 
+
+# Refine the tempo by maximizing how much onset energy sits on the 16th-note
+# grid. Autocorrelation locates the beat family; this step locks the exact BPM
+# so the grid stays aligned over the whole track instead of slowly drifting.
+static func _refine_bpm_by_grid(flux: PackedFloat32Array, frame_rate: float, coarse_bpm: float) -> float:
+	var best_bpm := coarse_bpm
+	var best_score := -1.0
+	var step := 0.02
+	var radius := 0.45
+	for pass_index in 2:
+		var trial := maxf(MIN_BPM, best_bpm - radius)
+		var to_bpm := minf(MAX_BPM, best_bpm + radius)
+		while trial <= to_bpm + 0.0001:
+			var score := _grid_alignment_score(flux, frame_rate, trial)
+			if score > best_score:
+				best_score = score
+				best_bpm = trial
+			trial += step
+		radius = 0.04
+		step = 0.005
+	return best_bpm
+
+
+static func _grid_alignment_score(flux: PackedFloat32Array, frame_rate: float, bpm: float) -> float:
+	var n := flux.size()
+	if n < 32:
+		return 0.0
+	var slot_frames := 60.0 * frame_rate / bpm / 4.0
+	if slot_frames < 2.0:
+		return 0.0
+	const BINS := 48
+	var hist := PackedFloat32Array()
+	hist.resize(BINS)
+	var total := 0.0
+	for i in n:
+		var value := flux[i]
+		if value <= 0.05:
+			continue
+		var phase := fposmod(float(i), slot_frames) / slot_frames
+		var bin := clampi(int(phase * float(BINS)), 0, BINS - 1)
+		hist[bin] += value
+		total += value
+	if total <= 1e-6:
+		return 0.0
+	var best_bin := 0
+	var best_mass := -1.0
+	for b in BINS:
+		var mass := hist[b] + 0.6 * (hist[(b + BINS - 1) % BINS] + hist[(b + 1) % BINS])
+		if mass > best_mass:
+			best_mass = mass
+			best_bin = b
+	var phase_frames := (float(best_bin) + 0.5) / float(BINS) * slot_frames
+	var sum := 0.0
+	var slots := 0
+	var pos := phase_frames
+	var last := n - 1
+	while pos < float(last):
+		var center := int(round(pos))
+		for offset in range(-2, 3):
+			var index := center + offset
+			if index >= 0 and index < n:
+				sum += flux[index]
+		slots += 1
+		pos += slot_frames
+	return sum / maxf(float(slots * 5), 1.0)
+
+
+static func _comb_score(ac: PackedFloat32Array, lag: float) -> float:
+	return _interp_ac(ac, lag) + 0.5 * _interp_ac(ac, lag * 2.0) + 0.33 * _interp_ac(ac, lag * 3.0) + 0.15 * _interp_ac(ac, lag * 4.0)
+
+
+static func _interp_ac(ac: PackedFloat32Array, lag: float) -> float:
+	var index := int(floor(lag))
+	if index < 0 or index + 1 >= ac.size():
+		return 0.0
+	var fraction := lag - float(index)
+	return ac[index] * (1.0 - fraction) + ac[index + 1] * fraction
+
+
+static func _comb_score_direct(ds: PackedFloat32Array, beat_frames: float, energy: float) -> float:
+	return _direct_ac(ds, beat_frames, energy) + 0.5 * _direct_ac(ds, beat_frames * 2.0, energy) + 0.33 * _direct_ac(ds, beat_frames * 3.0, energy) + 0.15 * _direct_ac(ds, beat_frames * 4.0, energy)
+
+
+static func _direct_ac(ds: PackedFloat32Array, lag: float, energy: float) -> float:
+	var index := int(floor(lag))
+	if index < 0 or index + 2 >= ds.size():
+		return 0.0
+	var fraction := lag - float(index)
+	var total := 0.0
+	var limit := ds.size() - index - 1
+	for i in limit:
+		var b := ds[i + index] + (ds[i + index + 1] - ds[i + index]) * fraction
+		total += ds[i] * b
+	return total / energy
+
+
+static func _best_bar_offset(
+	flux: PackedFloat32Array,
+	kick_curve: PackedFloat32Array,
+	frame_rate: float,
+	time_offset_sec: float,
+	beat_phase_sec: float,
+	beat_period: float,
+	duration_sec: float
+) -> int:
+	var sums := [0.0, 0.0, 0.0, 0.0]
+	var counts := [0, 0, 0, 0]
+	var beat_count := int(floor((duration_sec - beat_phase_sec) / beat_period))
+	for beat_index in maxi(beat_count, 0):
+		var t := beat_phase_sec + float(beat_index) * beat_period
+		if t < 0.0 or t > duration_sec - 0.05:
+			continue
+		var frame := clampi(int(round((t - time_offset_sec) * frame_rate)), 0, flux.size() - 1)
+		var strength := 0.0
+		for k in range(maxi(0, frame - 2), mini(flux.size(), frame + 4)):
+			strength = maxf(strength, flux[k] + 0.8 * kick_curve[k])
+		sums[beat_index % 4] += strength
+		counts[beat_index % 4] += 1
+	var best_offset := 0
+	var best_average := -INF
+	for r in 4:
+		var average := float(sums[r]) / maxf(float(counts[r]), 1.0)
+		if average > best_average:
+			best_average = average
+			best_offset = r
+	return best_offset
 
 static func _best_phase(flux_norm: PackedFloat32Array, period_frames: float, total_frames: float) -> Dictionary:
 	var local_best := 0.0
@@ -534,34 +716,6 @@ static func _best_phase(flux_norm: PackedFloat32Array, period_frames: float, tot
 			local_best = phase
 		phase += 0.5
 	return {"phase": local_best, "score": maxf(local_score, 0.0)}
-
-
-static func _tempo_score(
-	flux_norm: PackedFloat32Array,
-	peaks: Array[Dictionary],
-	frame_rate: float,
-	bpm: float
-) -> float:
-	var lag := 60.0 * frame_rate / bpm
-	var total := 0.0
-	var weight_sum := 0.0
-	var frame_count := flux_norm.size()
-	for peak in peaks:
-		var frame := float(peak["frame"])
-		var weight := float(peak["strength"])
-		if weight <= 0.0:
-			continue
-		var forward := frame + lag
-		var backward := frame - lag
-		if forward < frame_count - 2.0:
-			total += weight * _sample_peak(flux_norm, forward)
-			weight_sum += weight
-		if backward > 1.0:
-			total += weight * _sample_peak(flux_norm, backward)
-			weight_sum += weight
-	if weight_sum <= 1e-6:
-		return 0.0
-	return total / weight_sum
 
 
 static func _phase_score(flux_norm: PackedFloat32Array, phase: float, period: float, total_frames: float) -> float:
@@ -591,8 +745,12 @@ static func _build_events(peaks: Array[Dictionary], features: Dictionary, durati
 	var events: Array[Dictionary] = []
 	var frame_rate: float = features["frame_rate"]
 	var flux_norm: PackedFloat32Array = features["flux_norm"]
+	var kick_curve: PackedFloat32Array = features["kick_curve"]
+	var mid_curve: PackedFloat32Array = features["mid_curve"]
+	var high_curve: PackedFloat32Array = features["high_curve"]
 	var rms_total: PackedFloat32Array = features["rms_total"]
 	var rms_low: PackedFloat32Array = features["rms_low"]
+	var rms_mid: PackedFloat32Array = features["rms_mid"]
 	var rms_high: PackedFloat32Array = features["rms_high"]
 	var reference_rms: float = features["reference_rms"]
 	var absolute_factor := clampf(reference_rms / 0.28, 0.0, 1.0)
@@ -605,32 +763,45 @@ static func _build_events(peaks: Array[Dictionary], features: Dictionary, durati
 			continue
 		var local_total := 0.0
 		var local_low := 0.0
+		var local_mid := 0.0
 		var local_high := 0.0
 		var local_count := 0
 		for sample_index in range(maxi(0, frame - 1), mini(rms_total.size(), frame + 4)):
 			local_total = maxf(local_total, rms_total[sample_index])
 			local_low += rms_low[sample_index]
+			local_mid += rms_mid[sample_index]
 			local_high += rms_high[sample_index]
 			local_count += 1
 		if local_count == 0:
 			continue
 		local_low /= float(local_count)
+		local_mid /= float(local_count)
 		local_high /= float(local_count)
 		var relative_energy := clampf(local_total / reference_rms, 0.0, 1.0)
 		var energy := clampf(relative_energy * (0.56 + 0.44 * absolute_factor), 0.0, 1.0)
-		var denominator := maxf(local_low + local_high, 1e-6)
+		var denominator := maxf(local_low + local_mid + local_high, 1e-6)
+		var kick_strength := 0.0
+		var mid_strength := 0.0
+		var high_strength := 0.0
+		for curve_index in range(maxi(0, frame - 1), mini(flux_norm.size(), frame + 3)):
+			kick_strength = maxf(kick_strength, kick_curve[curve_index])
+			mid_strength = maxf(mid_strength, mid_curve[curve_index])
+			high_strength = maxf(high_strength, high_curve[curve_index])
 		events.append({
 			"time_sec": time_sec,
 			"strength": float(peak["strength"]),
 			"energy": energy,
 			"low_ratio": clampf(local_low / denominator, 0.0, 1.0),
+			"mid_ratio": clampf(local_mid / denominator, 0.0, 1.0),
 			"high_ratio": clampf(local_high / denominator, 0.0, 1.0),
+			"kick_strength": kick_strength,
+			"mid_strength": mid_strength,
+			"high_strength": high_strength,
 			"source": String(peak.get("source", "primary")),
 			"frame": frame,
 			"raw_flux": flux_norm[frame],
 		})
 	return events
-
 
 static func _percentile(values: PackedFloat32Array, ratio: float) -> float:
 	if values.is_empty():

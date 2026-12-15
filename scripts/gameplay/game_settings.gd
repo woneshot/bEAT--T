@@ -36,18 +36,19 @@ const SETTINGS_PATH := "user://beat_settings.cfg"
 const PATTERN_OPTIONS := {
 	"seed": 20261215,
 	"beats_per_pass": SCAN_BEATS_PER_PASS,
+	"grid_divisions": 4,
 	"min_same_lane_interval_ms": 205.0,
 	"min_global_gap_ms": 84.0,
 	"max_consecutive_same_lane": 1,
 	"max_chord_size": 2,
-	"chord_cooldown_beats": 4.0,
-	"max_chord_ratio": 0.24,
+	"chord_cooldown_beats": 8.0,
+	"max_chord_ratio": 0.16,
 	"max_burst_notes": 4,
-	"hold_duration_beats": 1.5,
+	"hold_duration_beats": 2.0,
 	"hold_min_duration_ms": 550.0,
 	"hold_cooldown_beats": 8.0,
-	"max_hold_ratio": 0.12,
-	"hold_sustain_threshold": 0.30,
+	"max_hold_ratio": 0.16,
+	"hold_sustain_threshold": 0.62,
 }
 
 

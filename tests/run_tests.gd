@@ -33,6 +33,7 @@ func _initialize() -> void:
 	_test_generator_determinism()
 	_test_generator_overrides()
 	_test_real_track_pipeline()
+	_test_generator_rhythm()
 	if _failed == 0:
 		print("ALL TESTS PASSED (%d checks)" % _passed)
 		quit(0)
@@ -361,6 +362,12 @@ func _test_audio_formats() -> void:
 	_check((calm["events"] as Array).size() < (regular["events"] as Array).size(), "calm audio has fewer events than regular")
 	_check((regular["events"] as Array).size() < (dense["events"] as Array).size(), "dense audio has more events than regular")
 	_check(bool(dense["ok"]) and float(dense["bpm"]) >= 160.0 and float(dense["bpm"]) <= 180.0, "dense fixture analyzes near 170 BPM")
+	_check(
+		regular.has("flux_curve")
+		and (regular["flux_curve"] as PackedFloat32Array).size() == (regular["energy_curve"] as PackedFloat32Array).size()
+		and (regular["kick_curve"] as PackedFloat32Array).size() == (regular["flux_curve"] as PackedFloat32Array).size(),
+		"analysis returns kick/mid/high onset curves on the feature frames"
+	)
 	if bool(regular["ok"]) and bool(regular_mp3["ok"]):
 		_check(absf(float(regular_mp3["bpm"]) - float(regular["bpm"])) < 1.0, "MP3 and WAV agree on tempo")
 		_check(absf(float(regular_mp3["beat_zero_sec"]) - float(regular["beat_zero_sec"])) < 0.06, "MP3 and WAV agree on beat phase")
@@ -480,6 +487,74 @@ func _test_real_track_pipeline() -> void:
 	_check_pattern_constraints(_real_chart, "real-track chart", Settings.PATTERN_OPTIONS)
 	var histogram := _lane_histogram(_real_chart)
 	_check(histogram.min() > notes_count / 3 and histogram.max() < notes_count * 2 / 3, "real-track halves are balanced")
+
+
+func _test_generator_rhythm() -> void:
+	var charts := {}
+	for key: String in _fixture_charts.keys():
+		charts[key] = _fixture_charts[key]
+	if not _real_chart.is_empty():
+		charts["real"] = _real_chart
+	_check(not charts.is_empty(), "rhythm checks have generated charts")
+	var max_burst := int(Settings.PATTERN_OPTIONS["max_burst_notes"])
+	for key: String in charts.keys():
+		var chart: Dictionary = charts[key]
+		var notes: Array = chart["notes"]
+		var scan: Dictionary = chart["scan"]
+		var beat := 60.0 / float(scan["bpm"])
+		var step := beat / 4.0
+		var beat_zero := float(scan["beat_zero_sec"])
+		var on_grid := true
+		var chord_beats_ok := true
+		var hold_beats_ok := true
+		var time_counts := {}
+		var intervals: Array = []
+		var times: Array[float] = []
+		for note: Dictionary in notes:
+			var t := float(note["time_sec"])
+			var pos := (t - beat_zero) / step
+			if absf(pos - round(pos)) > 0.02:
+				on_grid = false
+			var slot := int(round(pos))
+			if String(note["type"]) == "hold":
+				if posmod(slot, 4) != 0:
+					hold_beats_ok = false
+				var beats := float(note["duration_sec"]) / beat
+				if absf(beats - round(beats)) > 0.05 or beats < 0.9:
+					hold_beats_ok = false
+			var snapped_time := snappedf(t, 0.0001)
+			time_counts[snapped_time] = int(time_counts.get(snapped_time, 0)) + 1
+			intervals.append([t, t + float(note["duration_sec"])])
+			times.append(t)
+		for snapped_time: Variant in time_counts.keys():
+			if int(time_counts[snapped_time]) > 1:
+				var chord_slot := int(round((float(snapped_time) - beat_zero) / step))
+				if posmod(chord_slot, 4) != 0:
+					chord_beats_ok = false
+		_check(on_grid, key + ": all notes sit on the 16th-note grid")
+		_check(chord_beats_ok, key + ": chords land on beats")
+		_check(hold_beats_ok, key + ": holds start on beats and last whole beats")
+		intervals.sort_custom(func(a: Array, b: Array) -> bool:
+			return float(a[0]) < float(b[0])
+		)
+		var max_gap := 0.0
+		var covered_until := 0.0
+		for iv: Array in intervals:
+			var start := float(iv[0])
+			if start - covered_until > max_gap:
+				max_gap = start - covered_until
+			covered_until = maxf(covered_until, float(iv[1]))
+		_check(max_gap <= 4.5, key + ": no silent gap over 4.5 s (%.2f s)" % max_gap)
+		times.sort()
+		var max_run := 1
+		var run := 1
+		for i in range(1, times.size()):
+			if times[i] - times[i - 1] <= step * 1.2:
+				run += 1
+			else:
+				run = 1
+			max_run = maxi(max_run, run)
+		_check(max_run <= max_burst, key + ": 16th-note runs respect max_burst_notes (%d)" % max_run)
 
 
 func _check_pattern_constraints(chart: Dictionary, label: String, options: Dictionary) -> void:
