@@ -18,6 +18,7 @@ const SCAN_BEATS_PER_PASS := 4.0
 # over this window, reaching full size exactly at the hit moment.
 const NOTE_APPEAR_SECONDS := 1.5
 const NOTE_START_SCALE := 0.30
+const START_COUNTDOWN_SECONDS := 3.0
 
 # Calibration sign: positive offset delays the scan line and notes relative to
 # the audible audio output. AudioServer's output latency is subtracted separately.

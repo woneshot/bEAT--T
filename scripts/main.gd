@@ -45,7 +45,7 @@ const COLOR_NOTE_DOWN := Color("#4e7dff")
 const COLOR_NOTE_DOWN_LIGHT := Color("#a9c2ff")
 const COLOR_NOTE_EDGE := Color("#0c0a1a")
 
-enum ScreenState { MENU, PLAYING, PAUSED, RESULT }
+enum ScreenState { MENU, PLAYING, PAUSED, RESULT, COUNTDOWN }
 
 var _screen := ScreenState.MENU
 var _chart: Dictionary = {}
@@ -63,6 +63,9 @@ var _speed := "mid"
 var _option_row := 0
 var _song_time_sec := 0.0
 var _paused_song_time_sec := 0.0
+var _countdown_remaining := 0.0
+var _paused_screen := ScreenState.PLAYING
+var _paused_countdown_remaining := 0.0
 var _offset_ms := Settings.DEFAULT_AUDIO_OFFSET_MS
 var _lane_down: Array[bool] = [false, false]
 var _lane_flash_until: Array[float] = [0.0, 0.0]
@@ -128,14 +131,14 @@ func _open_track_dialog() -> void:
 
 
 func _on_track_file_selected(path: String) -> void:
-	_load_track_file(path, true, "", "")
+	_load_track_file(path, false, "", "")
 
 
 func _load_default_track() -> void:
 	if FileAccess.file_exists(Settings.LOCAL_SNAKE_EYES_AUDIO):
 		if _load_track_file(
 			Settings.LOCAL_SNAKE_EYES_AUDIO,
-			true,
+			false,
 			Settings.SNAKE_EYES_TITLE,
 			Settings.SNAKE_EYES_ARTIST
 		):
@@ -143,7 +146,7 @@ func _load_default_track() -> void:
 	if FileAccess.file_exists(Settings.DEFAULT_FALLBACK_AUDIO):
 		_load_track_file(
 			Settings.DEFAULT_FALLBACK_AUDIO,
-			true,
+			false,
 			"Monkeys Spinning Monkeys",
 			"Kevin MacLeod"
 		)
@@ -250,10 +253,23 @@ func _start_game() -> void:
 	_session = SessionScript.new(_chart)
 	_song_time_sec = 0.0
 	_paused_song_time_sec = 0.0
+	_countdown_remaining = Settings.START_COUNTDOWN_SECONDS
+	_paused_countdown_remaining = 0.0
 	_finish_timer = 0.0
 	for lane in Rules.LANE_COUNT:
 		_lane_down[lane] = false
 		_lane_flash_until[lane] = 0.0
+	_screen = ScreenState.COUNTDOWN
+	_audio.stop()
+	_audio.stream_paused = false
+
+
+func _begin_playback() -> void:
+	if _session == null or _audio.stream == null:
+		return
+	_countdown_remaining = 0.0
+	_song_time_sec = 0.0
+	_finish_timer = 0.0
 	_screen = ScreenState.PLAYING
 	_audio.stop()
 	_audio.stream_paused = false
@@ -261,10 +277,13 @@ func _start_game() -> void:
 
 
 func _pause_game() -> void:
-	if _screen != ScreenState.PLAYING:
+	if _screen != ScreenState.PLAYING and _screen != ScreenState.COUNTDOWN:
 		return
+	_paused_screen = _screen
 	_paused_song_time_sec = _song_time_sec
-	_audio.stream_paused = true
+	_paused_countdown_remaining = _countdown_remaining
+	if _audio.playing:
+		_audio.stream_paused = true
 	_screen = ScreenState.PAUSED
 	for lane in Rules.LANE_COUNT:
 		_lane_down[lane] = false
@@ -274,7 +293,12 @@ func _resume_game() -> void:
 	if _screen != ScreenState.PAUSED:
 		return
 	for lane in Rules.LANE_COUNT:
-		_lane_down[lane] = Input.is_action_pressed(String(Rules.LANE_ACTIONS[lane]))
+		var lane_key: Key = KEY_F if lane == 0 else KEY_J
+		_lane_down[lane] = Input.is_action_pressed(String(Rules.LANE_ACTIONS[lane])) or Input.is_physical_key_pressed(lane_key)
+	if _paused_screen == ScreenState.COUNTDOWN:
+		_countdown_remaining = _paused_countdown_remaining
+		_screen = ScreenState.COUNTDOWN
+		return
 	_audio.stream_paused = false
 	_screen = ScreenState.PLAYING
 
@@ -282,19 +306,22 @@ func _resume_game() -> void:
 func _finish_game() -> void:
 	_audio.stop()
 	_audio.stream_paused = false
+	_countdown_remaining = 0.0
 	_screen = ScreenState.RESULT
 	for lane in Rules.LANE_COUNT:
 		_lane_down[lane] = false
+		_lane_flash_until[lane] = 0.0
 
 
 func _go_to_menu() -> void:
 	_audio.stop()
 	_audio.stream_paused = false
 	_session = null
+	_countdown_remaining = 0.0
+	_paused_screen = ScreenState.PLAYING
 	_screen = ScreenState.MENU
 	for lane in Rules.LANE_COUNT:
 		_lane_down[lane] = false
-
 
 func _adjust_offset(delta_ms: float) -> void:
 	_offset_ms = clampf(
@@ -370,24 +397,32 @@ func _input(event: InputEvent) -> void:
 	var key := event as InputEventKey
 	if key.echo:
 		return
-	if key.keycode == KEY_F11 and key.pressed:
+	if _key_matches(key, KEY_F11) and key.pressed:
 		_toggle_fullscreen()
 		return
 	if _is_analyzing:
 		return
 
+	if _screen == ScreenState.COUNTDOWN:
+		if key.pressed and (_key_matches(key, KEY_ESCAPE) or _key_matches(key, KEY_P)):
+			_pause_game()
+		return
+
 	if _screen == ScreenState.PLAYING and _session != null:
-		# Every lane action is checked independently, so simultaneous chord keys are
-		# all processed without an if/elif chain and without waiting for a frame tick.
-		for lane in Rules.LANE_COUNT:
-			var action: String = Rules.LANE_ACTIONS[lane]
-			if key.is_action_pressed(action):
+		if key.pressed and (_key_matches(key, KEY_ESCAPE) or _key_matches(key, KEY_P)):
+			_pause_game()
+			return
+		# Detect lanes by action OR by physical key / Cyrillic unicode so F and J
+		# work under any keyboard layout (English, Russian, etc.).
+		var lane := _event_lane(key)
+		if lane >= 0:
+			if key.pressed:
 				_lane_down[lane] = true
 				_lane_flash_until[lane] = _anim_time + 0.16
 				var press_time := _timeline_time_now()
 				_session.advance(press_time, _lane_down)
 				_session.press_lane(lane, press_time, _lane_down)
-			elif key.is_action_released(action):
+			else:
 				_lane_down[lane] = false
 				_session.advance(_timeline_time_now(), _lane_down)
 		return
@@ -396,39 +431,64 @@ func _input(event: InputEvent) -> void:
 		return
 
 	if _screen == ScreenState.MENU:
-		if key.keycode == KEY_ENTER or key.keycode == KEY_KP_ENTER or key.keycode == KEY_SPACE:
+		if _key_matches(key, KEY_ENTER) or _key_matches(key, KEY_KP_ENTER) or _key_matches(key, KEY_SPACE):
 			_start_game()
-		elif key.keycode == KEY_TAB:
+		elif _key_matches(key, KEY_TAB):
 			_option_row = 1 - _option_row
-		elif key.keycode == KEY_LEFT:
+		elif _key_matches(key, KEY_LEFT):
 			_cycle_option(_option_row, -1)
-		elif key.keycode == KEY_RIGHT:
+		elif _key_matches(key, KEY_RIGHT):
 			_cycle_option(_option_row, 1)
-		elif key.keycode == KEY_O:
+		elif _key_matches(key, KEY_O):
 			_open_track_dialog()
-		elif key.keycode == KEY_BRACKETLEFT or key.keycode == KEY_MINUS:
+		elif _key_matches(key, KEY_BRACKETLEFT) or _key_matches(key, KEY_MINUS):
 			_adjust_offset(-Settings.AUDIO_OFFSET_STEP_MS)
-		elif key.keycode == KEY_BRACKETRIGHT or key.keycode == KEY_EQUAL:
+		elif _key_matches(key, KEY_BRACKETRIGHT) or _key_matches(key, KEY_EQUAL):
 			_adjust_offset(Settings.AUDIO_OFFSET_STEP_MS)
 	elif _screen == ScreenState.PAUSED:
-		if key.keycode == KEY_ESCAPE or key.keycode == KEY_P:
+		if _key_matches(key, KEY_ESCAPE) or _key_matches(key, KEY_P):
 			_resume_game()
-		elif key.keycode == KEY_R:
+		elif _key_matches(key, KEY_R):
 			_start_game()
-		elif key.keycode == KEY_Q:
+		elif _key_matches(key, KEY_Q):
 			_go_to_menu()
 	elif _screen == ScreenState.RESULT:
-		if key.keycode == KEY_ENTER or key.keycode == KEY_KP_ENTER or key.keycode == KEY_R:
+		if _key_matches(key, KEY_ENTER) or _key_matches(key, KEY_KP_ENTER) or _key_matches(key, KEY_R):
 			_start_game()
-		elif key.keycode == KEY_ESCAPE or key.keycode == KEY_Q:
+		elif _key_matches(key, KEY_ESCAPE) or _key_matches(key, KEY_Q):
 			_go_to_menu()
-	elif _screen == ScreenState.PLAYING and (key.keycode == KEY_ESCAPE or key.keycode == KEY_P):
-		_pause_game()
 
+
+func _key_matches(key: InputEventKey, code: Key) -> bool:
+	return key.keycode == code or key.physical_keycode == code
+
+
+func _event_lane(key: InputEventKey) -> int:
+	for lane in Rules.LANE_COUNT:
+		var action: String = Rules.LANE_ACTIONS[lane]
+		if key.is_action_pressed(action) or key.is_action_released(action):
+			return lane
+	var code: int = int(key.physical_keycode)
+	if code == 0:
+		code = int(key.keycode)
+	if code == KEY_F:
+		return 0
+	if code == KEY_J:
+		return 1
+	# Cyrillic layouts: physical F types "А"/"а", physical J types "О"/"о".
+	if key.unicode == 0x0430 or key.unicode == 0x0410:
+		return 0
+	if key.unicode == 0x043E or key.unicode == 0x041E:
+		return 1
+	return -1
 
 func _process(delta: float) -> void:
 	_anim_time += delta
-	if _screen == ScreenState.PLAYING and _session != null:
+	if _screen == ScreenState.COUNTDOWN and _session != null:
+		_countdown_remaining -= delta
+		if _countdown_remaining <= 0.0:
+			_begin_playback()
+	elif _screen == ScreenState.PLAYING and _session != null:
 		if _audio.playing:
 			_song_time_sec = maxf(_song_time_sec, _timeline_time_now())
 			_session.advance(_song_time_sec, _lane_down)
@@ -447,6 +507,9 @@ func _draw() -> void:
 	_draw_backdrop()
 	if _screen == ScreenState.MENU:
 		_draw_menu()
+	elif _screen == ScreenState.COUNTDOWN:
+		_draw_gameplay()
+		_draw_countdown_overlay()
 	elif _screen == ScreenState.PLAYING or _screen == ScreenState.PAUSED:
 		_draw_gameplay()
 		if _screen == ScreenState.PAUSED:
@@ -1037,6 +1100,18 @@ func _draw_hud() -> void:
 	_draw_centered_text(
 		"OFFSET %+d ms    ESC / P  PAUSE" % int(round(_offset_ms)), 1054.0, 17, Color(1.0, 0.85, 0.93, 0.58)
 	)
+
+
+func _draw_countdown_overlay() -> void:
+	draw_rect(Rect2(0.0, 0.0, 1920.0, 1080.0), Color(0.02, 0.008, 0.04, 0.42), true)
+	_draw_panel(Rect2(710.0, 356.0, 500.0, 350.0), Color(0.07, 0.025, 0.12, 0.94), Color(1.0, 0.34, 0.69, 0.72), 36)
+	var seconds := int(ceil(maxf(_countdown_remaining, 0.0)))
+	var pulse := 0.5 + 0.5 * sin(_anim_time * 8.0)
+	_draw_centered_text("GET READY", 430.0, 34, COLOR_PINK_LIGHT)
+	_draw_centered_text(str(seconds), 610.0, 168, Color(COLOR_PINK_LIGHT, 0.86 + 0.14 * pulse), Vector2(0.0, 6.0))
+	_draw_centered_text(str(seconds), 604.0, 168, Color(COLOR_PINK_LIGHT, 0.86 + 0.14 * pulse))
+	_draw_centered_text("F = LEFT HALF     J = RIGHT HALF", 654.0, 19, Color(1.0, 0.88, 0.94, 0.7))
+	_draw_centered_text("ESC / P  PAUSE", 682.0, 16, Color(1.0, 0.88, 0.94, 0.52))
 
 
 func _draw_pause_overlay() -> void:
