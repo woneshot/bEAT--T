@@ -7,6 +7,7 @@
 - `project.godot` — main scene, display, rendering, and physics settings.
 - `scenes/main/`, `scripts/` — main scene, visual harness, and gameplay logic.
 - `assets/charts/`, `assets/audio/` — prototype chart and generated click track.
+- `docs/dev-log.md` — dated record of completed work, verification, and open issues.
 - `concepts/ai-arts-prework-concepts/` — visual references and `.import` metadata.
 - `icon.svg` — application icon.
 - `.godot/` — generated cache; never edit or commit it.
@@ -30,7 +31,7 @@ godot --headless --path . --script res://tests/run_tests.gd
 
 - `--editor`: edit scenes and project settings.
 - `--headless --import`: refresh imported assets after changing source images.
-- `--path .`: run the main scene after one is configured.
+- `--path .`: run the current prototype main scene.
 - `--script`: runs the dependency-free headless test suite.
 
 No build or export profile is configured yet.
@@ -43,6 +44,10 @@ Use UTF-8 and LF endings as set in `.editorconfig` and `.gitattributes`. In GDSc
 
 The dependency-free runner lives in `tests/run_tests.gd` and covers grid geometry, chart validation, timing windows, hold/drag behavior, and scoring. Run it before every commit. Manually verify input, audio sync, pause/restart, and layout after visual changes.
 
+## Result Logging
+
+Whenever a feature, fix, research pass, or playtest produces a concrete result, append a dated entry to `docs/dev-log.md` before ending the turn. Record completed work, verification evidence, unresolved problems, and the next step. Commit the log update with the related result. Maintaining this log may be delegated without extra approval to a low-cost subagent such as DeepSeek low when available.
+
 ## Commit & Pull Request Guidelines
 
-No commit convention exists in the empty repository history. Use short imperative subjects such as `Add title screen scene`. Pull requests should summarize the change, list manual test results, and include screenshots or a short clip for visual, UI, or timing changes. Link related issues.
+Use short imperative commit subjects such as `Add title screen scene`. Pull requests should summarize the change, list manual test results, and include screenshots or a short clip for visual, UI, or timing changes. Link related issues.
