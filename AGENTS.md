@@ -1,6 +1,6 @@
 # Repository Guidelines
 
-`bEAT-!T` is an early-stage anime-styled rhythm game built with Godot 4.7, Forward+ rendering, and Jolt Physics. The current vertical slice implements keyboard-only 4K Active Scan with Tap, Chord, and Hold notes and automatically generates playable 4K charts from WAV, MP3, and OGG tracks.
+`bEAT-!T` is an early-stage anime-styled rhythm game built with Godot 4.7, Forward+ rendering, and Jolt Physics. The current vertical slice implements keyboard-only 2-key Active Scan (F — left half, J — right half) with Tap, Chord, and Hold notes and automatically generates playable 2-key charts from WAV, MP3, and OGG tracks.
 
 ## Project Structure & Module Organization
 

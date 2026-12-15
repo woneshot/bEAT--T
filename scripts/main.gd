@@ -5,8 +5,11 @@ const Settings = preload("res://scripts/gameplay/game_settings.gd")
 const SessionScript = preload("res://scripts/gameplay/game_session.gd")
 const Pipeline = preload("res://scripts/audio/track_pipeline.gd")
 
-const FIELD_RECT := Rect2(460.0, 170.0, 1000.0, 720.0)
-const LANE_WIDTH := 250.0
+const FIELD_RECT := Rect2(360.0, 166.0, 1200.0, 700.0)
+const HALF_WIDTH := 600.0
+const KEY_PAD_SIZE := Vector2(320.0, 84.0)
+const KEY_PAD_GAP := 18.0
+const NOTE_X_MARGIN_RATIO := 0.20
 
 const PLAY_BUTTON := Rect2(620.0, 812.0, 340.0, 82.0)
 const LOAD_TRACK_BUTTON := Rect2(980.0, 812.0, 320.0, 82.0)
@@ -23,11 +26,24 @@ const COLOR_GOLD := Color("#ffd166")
 const COLOR_CYAN := Color("#75e6ff")
 const COLOR_MISS := Color("#ff667d")
 const COLOR_GOOD := Color("#fff0b8")
-const LANE_COLORS := [
-	Color("#ff4fa3"),
-	Color("#b98cff"),
-	Color("#ffd166"),
-	Color("#75e6ff"),
+const COLOR_LEFT := Color("#ff4fa3")
+const COLOR_RIGHT := Color("#e2a25a")
+const SIDE_COLORS := [COLOR_LEFT, COLOR_RIGHT]
+const SIDE_NAMES := ["LEFT", "RIGHT"]
+
+# Note shades by half, scan direction and variant.
+# Temperature 0 = cold (line travels down, even passes),
+# temperature 1 = warm (line travels up, odd passes).
+# Each half has two variants per temperature: soft (0) and bright (1).
+const NOTE_PALETTE := [
+	[
+		[Color("#8b7dff"), Color("#c2b3ff")],
+		[Color("#ff6a8e"), Color("#ffa3a3")],
+	],
+	[
+		[Color("#33b8c4"), Color("#7fe0d2")],
+		[Color("#ff9c3f"), Color("#ffd166")],
+	],
 ]
 
 enum ScreenState { MENU, PLAYING, PAUSED, RESULT }
@@ -43,8 +59,8 @@ var _loaded_track_path := ""
 var _song_time_sec := 0.0
 var _paused_song_time_sec := 0.0
 var _offset_ms := Settings.DEFAULT_AUDIO_OFFSET_MS
-var _lane_down: Array[bool] = [false, false, false, false]
-var _lane_flash_until: Array[float] = [0.0, 0.0, 0.0, 0.0]
+var _lane_down: Array[bool] = [false, false]
+var _lane_flash_until: Array[float] = [0.0, 0.0]
 var _anim_time := 0.0
 var _finish_timer := 0.0
 
@@ -112,7 +128,7 @@ func _load_default_track() -> void:
 	if FileAccess.file_exists(Settings.LOCAL_SNAKE_EYES_AUDIO):
 		if _load_track_file(
 			Settings.LOCAL_SNAKE_EYES_AUDIO,
-			false,
+			true,
 			Settings.SNAKE_EYES_TITLE,
 			Settings.SNAKE_EYES_ARTIST
 		):
@@ -120,13 +136,13 @@ func _load_default_track() -> void:
 	if FileAccess.file_exists(Settings.DEFAULT_FALLBACK_AUDIO):
 		_load_track_file(
 			Settings.DEFAULT_FALLBACK_AUDIO,
-			false,
+			true,
 			"Monkeys Spinning Monkeys",
 			"Kevin MacLeod"
 		)
 		return
 	_is_analyzing = false
-	_error_message = "No playable MP3/WAV/OGG track found. Use LOAD TRACK."
+	_error_message = "No playable MP3/WAV/OGG track found. Use O to load a track."
 	queue_redraw()
 
 
@@ -374,18 +390,20 @@ func _draw_backdrop() -> void:
 func _draw_menu() -> void:
 	_draw_centered_text("bEAT-!T", 242.0, 132, Color(1.0, 0.08, 0.49, 0.32), Vector2(0.0, 7.0))
 	_draw_centered_text("bEAT-!T", 236.0, 132, COLOR_PINK_LIGHT)
-	_draw_centered_text("4K ACTIVE SCAN", 294.0, 34, COLOR_GOLD)
-	_draw_centered_text("FOUR LANES  /  BIDIRECTIONAL SCAN LINE  /  TAP + CHORD + HOLD", 342.0, 20, Color(1.0, 0.86, 0.93, 0.7))
+	_draw_centered_text("2-KEY ACTIVE SCAN", 294.0, 34, COLOR_GOLD)
+	_draw_centered_text("F LEFT HALF  /  J RIGHT HALF  /  BIDIRECTIONAL SCAN LINE  /  TAP + CHORD + HOLD", 342.0, 20, Color(1.0, 0.86, 0.93, 0.7))
 
 	for lane in Rules.LANE_COUNT:
-		var key_center := Vector2(770.0 + lane * 126.0, 414.0)
-		_draw_panel(Rect2(key_center - Vector2(44.0, 40.0), Vector2(88.0, 80.0)), Color("#261034"), LANE_COLORS[lane], 18)
-		_draw_centered_at(key_center + Vector2(0.0, 14.0), String(Rules.LANE_KEYS[lane]), 38, Color.WHITE)
+		var key_center := Vector2(840.0 + lane * 240.0, 414.0)
+		var key_rect := Rect2(key_center - Vector2(80.0, 44.0), Vector2(160.0, 88.0))
+		_draw_panel(key_rect, SIDE_COLORS[lane].darkened(0.74), SIDE_COLORS[lane].lightened(0.16), 20, 3)
+		_draw_centered_at(key_center + Vector2(0.0, 17.0), String(Rules.LANE_KEYS[lane]), 50, Color.WHITE)
+		_draw_centered_at(key_center + Vector2(0.0, 74.0), String(SIDE_NAMES[lane]) + " HALF", 16, Color(1.0, 0.94, 0.98, 0.7))
 
 	_draw_panel(Rect2(410.0, 508.0, 1100.0, 416.0), Color(0.055, 0.025, 0.09, 0.86), Color(1.0, 0.31, 0.68, 0.42), 30)
 	if _is_analyzing:
 		_draw_centered_text("ANALYZING MUSIC...", 606.0, 34, COLOR_PINK_LIGHT)
-		_draw_centered_text("DECODING AUDIO + DETECTING BEATS + BUILDING 4K PATTERN", 660.0, 20, Color(1.0, 0.86, 0.93, 0.76))
+		_draw_centered_text("DECODING AUDIO + DETECTING BEATS + BUILDING 2-KEY PATTERN", 660.0, 20, Color(1.0, 0.86, 0.93, 0.76))
 		if not _loaded_track_path.is_empty():
 			_draw_centered_text(_loaded_track_path.get_file().to_upper(), 708.0, 18, COLOR_CYAN)
 	elif _chart.is_empty():
@@ -414,15 +432,16 @@ func _draw_menu() -> void:
 			19,
 			COLOR_GOLD
 		)
-		_draw_centered_text("D / F  LEFT HAND       J / K  RIGHT HAND", 676.0, 19, COLOR_CYAN)
+		_draw_centered_text("F  LEFT HALF  /  PINK       J  RIGHT HALF  /  AMBER", 676.0, 19, COLOR_CYAN)
 		_draw_centered_text("AUDIO OFFSET", 700.0, 15, Color(1.0, 0.84, 0.92, 0.62))
 		_draw_panel(OFFSET_MINUS_BUTTON, Color("#341943"), COLOR_GOLD.darkened(0.15), 12)
 		_draw_text_in_rect(OFFSET_MINUS_BUTTON, "-", 28, COLOR_GOLD)
 		_draw_centered_text("%+d ms" % int(round(_offset_ms)), 737.0, 27, Color.WHITE)
 		_draw_panel(OFFSET_PLUS_BUTTON, Color("#341943"), COLOR_GOLD.darkened(0.15), 12)
 		_draw_text_in_rect(OFFSET_PLUS_BUTTON, "+", 28, COLOR_GOLD)
+		_draw_centered_text("UP-SCAN NOTES = WARM SHADES     DOWN-SCAN NOTES = COOL SHADES", 778.0, 17, Color(1.0, 0.88, 0.94, 0.62))
 		if not _error_message.is_empty():
-			_draw_centered_text("ERROR: " + _error_message, 790.0, 18, COLOR_MISS)
+			_draw_centered_text("ERROR: " + _error_message, 808.0, 18, COLOR_MISS)
 
 	var play_ready := not _is_analyzing and not _chart.is_empty() and _audio != null and _audio.stream != null
 	_draw_panel(
@@ -463,57 +482,47 @@ func _draw_field() -> void:
 	var field_top: float = FIELD_RECT.position.y
 	var field_bottom: float = FIELD_RECT.end.y
 	var field_right: float = FIELD_RECT.end.x
+	var mid_x: float = field_left + HALF_WIDTH
 	var next_group: Dictionary = _next_pending_group()
 	var next_ids: Dictionary = _group_id_set(next_group)
 	var next_lanes: Array[bool] = _group_lane_flags(next_group)
 	var next_pulse: float = 0.5 + 0.5 * sin(_anim_time * 7.0)
 
-	_draw_panel(FIELD_RECT, Color(0.025, 0.012, 0.055, 0.82), Color(1.0, 0.42, 0.75, 0.28), 18)
+	_draw_panel(FIELD_RECT, Color(0.025, 0.012, 0.055, 0.84), Color(1.0, 0.42, 0.75, 0.28), 18)
+
+	# Soft two-half tint: pink on the left (F), amber-bronze on the right (J).
+	# Both tints dissolve towards the middle so the split reads clearly without a wall.
+	var inset := 4.0
+	var half_height := FIELD_RECT.size.y - inset * 2.0
+	var left_press := clampf((_lane_flash_until[0] - _anim_time) / 0.16, 0.0, 1.0)
+	var right_press := clampf((_lane_flash_until[1] - _anim_time) / 0.16, 0.0, 1.0)
+	var left_alpha := 0.105 + 0.055 * left_press + (0.05 if _lane_down[0] else 0.0) + (0.035 * next_pulse if next_lanes[0] else 0.0)
+	var right_alpha := 0.105 + 0.055 * right_press + (0.05 if _lane_down[1] else 0.0) + (0.035 * next_pulse if next_lanes[1] else 0.0)
+	_draw_soft_half(Rect2(field_left + inset, field_top + inset, HALF_WIDTH - inset, half_height), SIDE_COLORS[0], left_alpha, true)
+	_draw_soft_half(Rect2(mid_x, field_top + inset, HALF_WIDTH - inset, half_height), SIDE_COLORS[1], right_alpha, false)
+
+	# Gentle central seam: soft glow fading to each side plus a thin translucent line.
+	_draw_center_glow(Vector2(mid_x, field_top + inset), Vector2(mid_x, field_bottom - inset), 34.0)
+	draw_line(Vector2(mid_x, field_top + 15.0), Vector2(mid_x, field_bottom - 15.0), Color(1.0, 0.88, 0.95, 0.16), 2.0, true)
+
+	# Small half labels in the top corners keep the mapping obvious.
+	_draw_text(Vector2(field_left + 20.0, field_top + 30.0), "F · LEFT", 17, Color(SIDE_COLORS[0].lightened(0.3), 0.42))
+	_draw_right_text(Vector2(field_right - 20.0, field_top + 30.0), "RIGHT · J", 17, Color(SIDE_COLORS[1].lightened(0.3), 0.42))
+
+	# Pressed half response while a key is physically held.
 	for lane in Rules.LANE_COUNT:
-		var lane_left := field_left + lane * LANE_WIDTH
-		var lane_rectangle := Rect2(lane_left + 5.0, field_top + 5.0, LANE_WIDTH - 10.0, FIELD_RECT.size.y - 10.0)
-		var lane_alpha := 0.035 + (0.055 if lane % 2 == 0 else 0.0)
-		var press_glow := clampf((_lane_flash_until[lane] - _anim_time) / 0.16, 0.0, 1.0)
-		var next_lane := bool(next_lanes[lane])
-		draw_rect(
-			lane_rectangle,
-			Color(LANE_COLORS[lane], lane_alpha + press_glow * 0.12 + (0.045 + 0.025 * next_pulse if next_lane else 0.0)),
-			true
-		)
-		if lane > 0:
-			draw_line(Vector2(lane_left, field_top + 12.0), Vector2(lane_left, field_bottom - 12.0), Color(1.0, 0.82, 0.94, 0.14), 2.0)
-		var key_box := Rect2(lane_left + 54.0, field_bottom + 24.0, LANE_WIDTH - 108.0, 56.0)
-		var key_glow := press_glow
-		if next_lane:
-			key_glow = maxf(key_glow, 0.45 + 0.25 * next_pulse)
-		_draw_panel(
-			key_box,
-			Color(LANE_COLORS[lane].darkened(0.72).lerp(LANE_COLORS[lane].darkened(0.16), key_glow), 0.98),
-			LANE_COLORS[lane].lightened(0.2 * key_glow),
-			16
-		)
-		_draw_text_in_rect(key_box, String(Rules.LANE_KEYS[lane]), 30, Color.WHITE)
+		if _lane_down[lane]:
+			var half_x := field_left + float(lane) * HALF_WIDTH
+			draw_rect(Rect2(half_x + 7.0, field_top + 7.0, HALF_WIDTH - 14.0, FIELD_RECT.size.y - 14.0), Color(SIDE_COLORS[lane], 0.05), true)
 
 	# The next pass is shown as dim outlines and always behind current-pass notes.
 	for note: Dictionary in _session.notes:
 		if String(note["state"]) != "pending" or int(note["pass_index"]) != next_pass:
 			continue
 		var ghost_pos := _note_screen_position(note, timeline)
-		var ghost_color: Color = LANE_COLORS[int(note["lane"])]
-		draw_arc(ghost_pos, 18.0, 0.0, TAU, 30, Color(ghost_color, 0.36), 3.0, true)
-		draw_circle(ghost_pos, 4.0, Color(ghost_color, 0.38))
-
-	# Immediate lane response while a key is physically held.
-	for lane in Rules.LANE_COUNT:
-		if _lane_down[lane]:
-			var center_x := field_left + (float(lane) + 0.5) * LANE_WIDTH
-			draw_line(
-				Vector2(center_x, field_top + 14.0),
-				Vector2(center_x, field_bottom - 14.0),
-				Color(LANE_COLORS[lane], 0.18),
-				8.0,
-				true
-			)
+		var ghost_color := _note_color(note)
+		draw_arc(ghost_pos, 18.0, 0.0, TAU, 30, Color(ghost_color, 0.34), 3.0, true)
+		draw_circle(ghost_pos, 4.0, Color(ghost_color, 0.36))
 
 	# Every approaching note keeps its own global timer: the ring uses
 	# note.time_sec - current song time, never the gap from the previous note.
@@ -533,11 +542,10 @@ func _draw_field() -> void:
 		if pass_index != current_pass and not carryover and not is_next_target and not is_approaching and note_state != "holding":
 			continue
 		var note_pos := _note_screen_position(note, timeline)
-		var lane := int(note["lane"])
-		var lane_color: Color = LANE_COLORS[lane]
+		var note_color := _note_color(note)
 		var is_hold := String(note["type"]) == "hold"
 		if is_hold:
-			_draw_hold_rail(note, timeline, lane_color, note_state)
+			_draw_hold_rail(note, timeline, note_color, note_state)
 		var time_distance := absf(note_time - _song_time_sec)
 		var near_line := time_distance <= Rules.HIT_WINDOW_MS / 1000.0 + 0.015
 		var reveal := clampf(1.0 - maxf(0.0, remaining - 0.45) / 3.2, 0.28, 1.0)
@@ -545,32 +553,34 @@ func _draw_field() -> void:
 			reveal = 1.0
 		if note_state == "pending" and is_approaching:
 			var approach_progress := Rules.approach_progress(note_time, _song_time_sec, Settings.NOTE_APPROACH_SECONDS)
-			var approach_radius := lerpf(88.0, 41.0, approach_progress)
-			var approach_alpha := 0.55 + 0.35 * approach_progress if is_next_target else 0.38 + 0.42 * approach_progress
+			var approach_radius := lerpf(90.0, 42.0, approach_progress)
+			var approach_alpha := 0.60 + 0.32 * approach_progress if is_next_target else 0.42 + 0.42 * approach_progress
 			if is_next_target:
-				approach_alpha = maxf(approach_alpha, 0.72 + 0.20 * (0.5 + 0.5 * sin(_anim_time * 9.0)))
+				approach_alpha = maxf(approach_alpha, 0.74 + 0.20 * (0.5 + 0.5 * sin(_anim_time * 9.0)))
 			draw_arc(
 				note_pos,
 				approach_radius,
 				0.0,
 				TAU,
 				56,
-				Color(lane_color.lightened(0.38), approach_alpha),
-				5.5 if is_next_target else 4.0,
+				Color(note_color.lightened(0.32), approach_alpha),
+				6.0 if is_next_target else 4.5,
 				true
 			)
-		var core_radius := 28.0 if is_next_target else (24.0 if near_line else 21.0)
-		var core_alpha := 0.42 + 0.58 * reveal
-		draw_circle(note_pos, core_radius + 13.0, Color(lane_color, 0.13 * core_alpha))
-		draw_circle(note_pos, core_radius + 5.0, Color(lane_color, 0.25 * core_alpha))
-		draw_circle(note_pos, core_radius, Color(lane_color.lightened(0.18 if is_next_target else 0.06), core_alpha))
-		draw_arc(note_pos, core_radius, 0.0, TAU, 36, Color(1.0, 0.96, 0.99, 0.96 * core_alpha), 3.6, true)
+		var core_radius := 29.0 if is_next_target else (25.0 if near_line else 22.0)
+		var core_alpha := 0.58 + 0.42 * reveal
+		draw_circle(note_pos, core_radius + 15.0, Color(note_color, 0.14 * core_alpha))
+		draw_circle(note_pos, core_radius + 7.0, Color(note_color, 0.26 * core_alpha))
+		draw_circle(note_pos, core_radius + 3.0, Color(0.05, 0.02, 0.09, 0.92 * core_alpha))
+		draw_circle(note_pos, core_radius, Color(note_color, core_alpha))
+		draw_circle(note_pos, core_radius * 0.42, Color(1.0, 1.0, 1.0, 0.34 * core_alpha))
+		draw_arc(note_pos, core_radius, 0.0, TAU, 38, Color(1.0, 0.97, 0.99, 0.96 * core_alpha), 3.8, true)
 		if is_hold:
-			draw_arc(note_pos, core_radius - 8.0, 0.0, TAU, 28, Color(1.0, 1.0, 1.0, 0.72 * core_alpha), 2.2, true)
+			draw_arc(note_pos, core_radius - 8.0, 0.0, TAU, 28, Color(1.0, 1.0, 1.0, 0.74 * core_alpha), 2.2, true)
 		if near_line:
-			draw_arc(note_pos, core_radius + 9.0, 0.0, TAU, 36, Color(1.0, 1.0, 1.0, 0.55), 2.0, true)
+			draw_arc(note_pos, core_radius + 9.0, 0.0, TAU, 36, Color(1.0, 1.0, 1.0, 0.58), 2.0, true)
 		if not is_hold and _note_is_chord(note):
-			draw_arc(note_pos, core_radius + 15.0, 0.0, TAU, 36, Color(COLOR_GOLD, 0.76 * core_alpha), 2.4, true)
+			draw_arc(note_pos, core_radius + 14.0, 0.0, TAU, 38, Color(COLOR_GOLD, 0.82 * core_alpha), 2.6, true)
 
 	# Short hit/miss rings are drawn under the scan line so the line stays unobscured.
 	for note: Dictionary in _session.notes:
@@ -593,7 +603,7 @@ func _draw_field() -> void:
 		var ring_radius := lerpf(27.0, 52.0, age)
 		draw_arc(note_pos, ring_radius, 0.0, TAU, 36, Color(color, (1.0 - age) * 0.9), 4.0 * (1.0 - age) + 1.5, true)
 
-	# High-contrast scan line across all four channels.
+	# High-contrast scan line across both halves.
 	var line_y: float = timeline.line_y(_song_time_sec, field_top, field_bottom)
 	var line_color := Color(1.0, 0.92, 0.97, 0.98)
 	draw_rect(Rect2(field_left - 24.0, line_y - 9.0, (field_right - field_left) + 48.0, 18.0), Color(COLOR_PINK, 0.15), true)
@@ -609,17 +619,103 @@ func _draw_field() -> void:
 	])
 	draw_colored_polygon(arrow_points, COLOR_PINK_LIGHT)
 
+	# Big F / J pads under each half.
+	for lane in Rules.LANE_COUNT:
+		_draw_key_pad(lane, bool(next_lanes[lane]), next_pulse)
+
+
+func _draw_soft_half(rect: Rect2, color: Color, outer_alpha: float, outer_on_left: bool) -> void:
+	var outer := Color(color, outer_alpha)
+	var center := Color(color, outer_alpha * 0.16)
+	var points := PackedVector2Array([
+		rect.position,
+		Vector2(rect.end.x, rect.position.y),
+		rect.end,
+		Vector2(rect.position.x, rect.end.y),
+	])
+	if outer_on_left:
+		draw_polygon(points, PackedColorArray([outer, center, center, outer]))
+	else:
+		draw_polygon(points, PackedColorArray([center, outer, outer, center]))
+
+
+func _draw_center_glow(top: Vector2, bottom: Vector2, half_width: float) -> void:
+	var glow := Color(1.0, 0.9, 0.97, 0.06)
+	var clear := Color(1.0, 0.9, 0.97, 0.0)
+	draw_polygon(
+		PackedVector2Array([
+			Vector2(top.x - half_width, top.y),
+			top,
+			bottom,
+			Vector2(bottom.x - half_width, bottom.y),
+		]),
+		PackedColorArray([clear, glow, glow, clear])
+	)
+	draw_polygon(
+		PackedVector2Array([
+			top,
+			Vector2(top.x + half_width, top.y),
+			Vector2(bottom.x + half_width, bottom.y),
+			bottom,
+		]),
+		PackedColorArray([glow, clear, clear, glow])
+	)
+
+
+func _draw_key_pad(lane: int, next_lane: bool, next_pulse: float) -> void:
+	var half_center_x: float = FIELD_RECT.position.x + (float(lane) + 0.5) * HALF_WIDTH
+	var rect := Rect2(
+		half_center_x - KEY_PAD_SIZE.x * 0.5,
+		FIELD_RECT.end.y + KEY_PAD_GAP,
+		KEY_PAD_SIZE.x,
+		KEY_PAD_SIZE.y
+	)
+	var press_glow := clampf((_lane_flash_until[lane] - _anim_time) / 0.16, 0.0, 1.0)
+	var held := _lane_down[lane]
+	var glow := maxf(press_glow, 0.72 if held else 0.0)
+	if next_lane:
+		glow = maxf(glow, 0.34 + 0.24 * next_pulse)
+	var base: Color = SIDE_COLORS[lane]
+	var background := base.darkened(0.8).lerp(base.darkened(0.24), clampf(glow, 0.0, 1.0))
+	var border := base.lightened(0.10 + 0.30 * glow)
+	_draw_panel(rect, Color(background, 0.98), border, 20, 4)
+	if next_lane:
+		_draw_panel(rect.grow(-7.0), Color(0.0, 0.0, 0.0, 0.0), Color(1.0, 0.96, 0.99, 0.30 + 0.30 * next_pulse), 15, 2)
+	var key_text := String(Rules.LANE_KEYS[lane])
+	var center := Vector2(rect.position.x + rect.size.x * 0.5, rect.position.y + 63.0)
+	_draw_centered_at(center + Vector2(0.0, 3.0), key_text, 58, Color(0.03, 0.01, 0.06, 0.55))
+	_draw_centered_at(center, key_text, 58, Color(1.0, 0.97, 0.99, 0.98))
+	_draw_text(Vector2(rect.position.x + 20.0, rect.position.y + 27.0), String(SIDE_NAMES[lane]), 15, Color(1.0, 0.95, 0.98, 0.68))
+	if next_lane:
+		var tag := "NEXT"
+		var tag_width: float = ThemeDB.fallback_font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 15).x
+		_draw_text(Vector2(rect.end.x - 20.0 - tag_width, rect.position.y + 27.0), tag, 15, Color(1.0, 0.98, 0.99, 0.86))
+
+
+func _note_x_for(note: Dictionary) -> float:
+	var lane := clampi(int(note.get("lane", 0)), 0, Rules.LANE_COUNT - 1)
+	var half_left := FIELD_RECT.position.x + float(lane) * HALF_WIDTH
+	var offset := clampf(float(note.get("x_offset", 0.5)), 0.0, 1.0)
+	var span := 1.0 - 2.0 * NOTE_X_MARGIN_RATIO
+	return half_left + HALF_WIDTH * (NOTE_X_MARGIN_RATIO + span * offset)
+
+
+func _note_color(note: Dictionary) -> Color:
+	var lane := clampi(int(note.get("lane", 0)), 0, Rules.LANE_COUNT - 1)
+	var pass_index := int(note.get("pass_index", 0))
+	var temperature := 1 if Rules.is_warm_pass(pass_index) else 0
+	var variant := clampi(int(note.get("shade_variant", 0)), 0, 1)
+	return NOTE_PALETTE[lane][temperature][variant]
+
 
 func _note_screen_position(note: Dictionary, timeline: ScanTimeline) -> Vector2:
-	var lane := int(note["lane"])
-	var x := FIELD_RECT.position.x + (float(lane) + 0.5) * LANE_WIDTH
+	var x := _note_x_for(note)
 	var y := timeline.note_y(note, FIELD_RECT.position.y, FIELD_RECT.end.y)
 	return Vector2(x, y)
 
 
 func _note_position_at_time(note: Dictionary, timeline: ScanTimeline, time_sec: float) -> Vector2:
-	var lane := int(note["lane"])
-	var x := FIELD_RECT.position.x + (float(lane) + 0.5) * LANE_WIDTH
+	var x := _note_x_for(note)
 	var y := timeline.y_for_time_in_pass(
 		time_sec,
 		int(note["pass_index"]),
@@ -629,26 +725,26 @@ func _note_position_at_time(note: Dictionary, timeline: ScanTimeline, time_sec: 
 	return Vector2(x, y)
 
 
-func _draw_hold_rail(note: Dictionary, timeline: ScanTimeline, lane_color: Color, note_state: String) -> void:
+func _draw_hold_rail(note: Dictionary, timeline: ScanTimeline, note_color: Color, note_state: String) -> void:
 	var start_time := float(note["time_sec"])
 	var end_time := start_time + float(note["duration_sec"])
 	var start_pos := _note_position_at_time(note, timeline, start_time)
 	var end_pos := _note_position_at_time(note, timeline, end_time)
 	var remaining := maxf(0.0, start_time - _song_time_sec)
 	var visibility := 1.0 if remaining <= Settings.NOTE_APPROACH_SECONDS else 0.48
-	draw_line(start_pos, end_pos, Color(lane_color, 0.13 * visibility), 26.0, true)
-	draw_line(start_pos, end_pos, Color(lane_color, 0.44 * visibility), 14.0, true)
-	draw_line(start_pos, end_pos, Color(1.0, 0.96, 0.99, 0.38 * visibility), 3.0, true)
-	draw_circle(end_pos, 15.0, Color(lane_color, 0.72 * visibility))
-	draw_arc(end_pos, 15.0, 0.0, TAU, 30, Color(1.0, 0.96, 0.99, 0.85 * visibility), 2.6, true)
+	draw_line(start_pos, end_pos, Color(0.05, 0.02, 0.08, 0.72 * visibility), 32.0, true)
+	draw_line(start_pos, end_pos, Color(note_color, 0.24 * visibility), 24.0, true)
+	draw_line(start_pos, end_pos, Color(note_color, 0.72 * visibility), 13.0, true)
+	draw_line(start_pos, end_pos, Color(1.0, 0.96, 0.99, 0.44 * visibility), 3.0, true)
+	draw_circle(end_pos, 16.0, Color(note_color, 0.88 * visibility))
+	draw_arc(end_pos, 16.0, 0.0, TAU, 30, Color(1.0, 0.96, 0.99, 0.9 * visibility), 2.8, true)
 	if note_state == "holding":
 		var progress := clampf((_song_time_sec - start_time) / maxf(float(note["duration_sec"]), 0.001), 0.0, 1.0)
 		var cursor_pos := start_pos.lerp(end_pos, progress)
-		draw_line(start_pos, cursor_pos, Color(lane_color.lightened(0.32), 0.96), 12.0, true)
-		draw_circle(cursor_pos, 22.0, Color(lane_color, 0.24))
+		draw_line(start_pos, cursor_pos, Color(note_color.lightened(0.32), 0.96), 12.0, true)
+		draw_circle(cursor_pos, 22.0, Color(note_color, 0.28))
 		draw_circle(cursor_pos, 13.0, Color(1.0, 0.96, 0.99, 0.96))
-		draw_arc(cursor_pos, 18.0, 0.0, TAU, 34, Color(lane_color.lightened(0.36), 0.96), 3.4, true)
-
+		draw_arc(cursor_pos, 18.0, 0.0, TAU, 34, Color(note_color.lightened(0.36), 0.96), 3.4, true)
 
 func _note_is_chord(note: Dictionary) -> bool:
 	if _session == null:
@@ -688,10 +784,13 @@ func _group_id_set(group: Dictionary) -> Dictionary:
 
 
 func _group_lane_flags(group: Dictionary) -> Array[bool]:
-	var flags: Array[bool] = [false, false, false, false]
+	var flags: Array[bool] = []
+	for lane in Rules.LANE_COUNT:
+		flags.append(false)
 	var notes: Array = group.get("notes", [])
 	for note: Variant in notes:
-		flags[int((note as Dictionary)["lane"])] = true
+		var lane := clampi(int((note as Dictionary)["lane"]), 0, Rules.LANE_COUNT - 1)
+		flags[lane] = true
 	return flags
 
 
@@ -734,7 +833,7 @@ func _draw_hud() -> void:
 	var title := String(_chart.get("title", "Untitled Track")).to_upper()
 	_draw_text(Vector2(54.0, 58.0), title, 29, COLOR_PINK_LIGHT)
 	_draw_text(
-		Vector2(55.0, 91.0), "4K ACTIVE SCAN  /  %.1f BPM" % float(_chart["scan"]["bpm"]), 18, Color(1.0, 0.82, 0.91, 0.62)
+		Vector2(55.0, 91.0), "2-KEY ACTIVE SCAN  /  %.1f BPM" % float(_chart["scan"]["bpm"]), 18, Color(1.0, 0.82, 0.91, 0.62)
 	)
 	_draw_text(Vector2(1236.0, 55.0), "SCORE", 16, Color(1.0, 0.82, 0.92, 0.64))
 	_draw_text(Vector2(1236.0, 96.0), "%07d" % int(_session.score), 39, Color.WHITE)
@@ -776,7 +875,9 @@ func _draw_pause_overlay() -> void:
 	_draw_centered_text("PAUSED", 398.0, 70, COLOR_PINK_LIGHT)
 	_draw_centered_text("ESC / P  RESUME       R  RESTART       Q  MENU", 492.0, 26, COLOR_GOLD)
 	_draw_centered_text("Audio clock and note states are frozen until you resume.", 562.0, 20, Color(1.0, 0.86, 0.93, 0.68))
-	_draw_centered_text("Score %07d    Combo %d    %.2f%%" % [int(_session.score), int(_session.combo), float(_session.accuracy())], 660.0, 27, COLOR_CYAN)
+	_draw_centered_text("F = LEFT HALF     J = RIGHT HALF", 612.0, 21, Color(1.0, 0.9, 0.95, 0.78))
+	_draw_centered_text("UP-SCAN = WARM SHADES     DOWN-SCAN = COOL SHADES", 646.0, 21, Color(1.0, 0.9, 0.95, 0.78))
+	_draw_centered_text("Score %07d    Combo %d    %.2f%%" % [int(_session.score), int(_session.combo), float(_session.accuracy())], 700.0, 27, COLOR_CYAN)
 
 
 func _draw_result_overlay() -> void:
@@ -823,17 +924,23 @@ func _grade_color(grade: String) -> Color:
 			return Color.WHITE
 
 
-func _draw_panel(rect: Rect2, background: Color, border: Color, radius: int) -> void:
+func _draw_panel(rect: Rect2, background: Color, border: Color, radius: int, border_width: int = 2) -> void:
 	var style := StyleBoxFlat.new()
 	style.bg_color = background
 	style.border_color = border
-	style.set_border_width_all(2)
+	style.set_border_width_all(border_width)
 	style.set_corner_radius_all(radius)
 	draw_style_box(style, rect)
 
 
 func _draw_text(position: Vector2, text: String, size: int, color: Color) -> void:
 	draw_string(ThemeDB.fallback_font, position, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size, color)
+
+
+func _draw_right_text(position: Vector2, text: String, size: int, color: Color) -> void:
+	var font := ThemeDB.fallback_font
+	var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size).x
+	draw_string(font, Vector2(position.x - width, position.y), text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size, color)
 
 
 func _draw_centered_text(text: String, baseline_y: float, size: int, color: Color, offset: Vector2 = Vector2.ZERO) -> void:

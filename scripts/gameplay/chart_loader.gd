@@ -4,7 +4,7 @@ extends RefCounted
 const Settings = preload("res://scripts/gameplay/game_settings.gd")
 
 const SUPPORTED_VERSION := 2
-const FORMAT_NAME := "4k_active_scan"
+const FORMAT_NAME := "2k_active_scan"
 
 
 static func load_file(path: String) -> Dictionary:
@@ -26,7 +26,7 @@ static func validate(raw: Variant) -> Dictionary:
 	var input: Dictionary = raw
 	var version := int(input.get("version", 0))
 	if version == 1:
-		return _failure("Legacy v1 charts are not supported. Regenerate or migrate them to 4K Active Scan v2.")
+		return _failure("Legacy v1 charts are not supported. Regenerate or migrate them to 2-Key Active Scan v2.")
 	if version != SUPPORTED_VERSION:
 		return _failure("Unsupported chart version: %s." % str(version))
 	if String(input.get("format", "")) != FORMAT_NAME:
@@ -122,6 +122,18 @@ static func validate(raw: Variant) -> Dictionary:
 		if last_time_by_lane.has(lane) and absf(time_sec - float(last_time_by_lane[lane])) < 0.0005:
 			return _failure("Lane %d contains a duplicate note at %.3f seconds." % [lane, time_sec])
 		last_time_by_lane[lane] = time_sec
+		var x_offset := 0.5
+		if input_note.has("x_offset"):
+			var x_offset_value: Variant = _as_float(input_note["x_offset"])
+			if x_offset_value == null or float(x_offset_value) < 0.0 or float(x_offset_value) > 1.0:
+				return _failure("Note %s has invalid x_offset; expected 0..1." % note_id)
+			x_offset = float(x_offset_value)
+		var shade_variant := 0
+		if input_note.has("shade_variant"):
+			var shade_value: Variant = _as_int(input_note["shade_variant"])
+			if shade_value == null or int(shade_value) < 0 or int(shade_value) > 1:
+				return _failure("Note %s has invalid shade_variant; expected 0 or 1." % note_id)
+			shade_variant = int(shade_value)
 
 		var clean_note := {
 			"id": note_id,
@@ -129,6 +141,8 @@ static func validate(raw: Variant) -> Dictionary:
 			"lane": lane,
 			"type": note_type,
 			"duration_sec": note_duration_sec,
+			"x_offset": x_offset,
+			"shade_variant": shade_variant,
 		}
 		for metadata_key in ["strength", "energy", "low_ratio", "high_ratio", "raw_flux", "source_event_index", "sustain_score"]:
 			if input_note.has(metadata_key):

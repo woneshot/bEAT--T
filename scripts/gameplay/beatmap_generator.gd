@@ -51,17 +51,15 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	var hold_count := 0
 	var max_generated_chord := 1
 	var last_lane := -1
-	var last_hand := -1
 	var last_event_time := -10.0
 	var last_chord_time := -100.0
 	var last_hold_time := -100.0
-	var last_lane_time: Array[float] = [-100.0, -100.0, -100.0, -100.0]
-	var lane_busy_until: Array[float] = [-100.0, -100.0, -100.0, -100.0]
-	var last_lane_in_hand: Array[int] = [-1, -1]
+	var last_lane_time: Array[float] = [-100.0, -100.0]
+	var lane_busy_until: Array[float] = [-100.0, -100.0]
 	var same_lane_streak := 0
 	var current_motif := -1
 	var current_pass := -1
-	var pass_lane_bias: Array[float] = [0.0, 0.0, 0.0, 0.0]
+	var pass_lane_bias: Array[float] = [0.0, 0.0]
 
 	var min_same_lane_sec := float(options["min_same_lane_interval_ms"]) / 1000.0
 	var max_same_run := maxi(1, int(options["max_consecutive_same_lane"]))
@@ -81,14 +79,11 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		var pass_index := _pass_index_for_time(passes, event_time)
 		if pass_index != current_pass:
 			current_pass = pass_index
-			current_motif = rng.randi_range(0, 2)
-			match current_motif:
-				0:
-					pass_lane_bias = [0.0, 0.55, 0.55, 0.0]
-				1:
-					pass_lane_bias = [0.55, 0.0, 0.0, 0.55]
-				_:
-					pass_lane_bias = [0.18, 0.28, 0.28, 0.18]
+			current_motif = rng.randi_range(0, 1)
+			if current_motif == 0:
+				pass_lane_bias = [0.55, 0.0]
+			else:
+				pass_lane_bias = [0.0, 0.55]
 
 		var next_time := duration_sec
 		if event_index + 1 < selected.size():
@@ -132,28 +127,21 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		var lanes: Array[int] = []
 		if wants_chord:
 			lanes = _choose_chord_lanes(
-				max_chord_size,
 				event_time,
 				last_lane_time,
 				lane_busy_until,
-				min_same_lane_sec,
-				rng
+				min_same_lane_sec
 			)
 		if lanes.is_empty():
 			var chosen_lane := _choose_single_lane(
 				event_time,
-				previous_gap,
 				last_lane,
-				last_hand,
 				last_lane_time,
 				lane_busy_until,
-				last_lane_in_hand,
 				same_lane_streak,
 				pass_lane_bias,
 				min_same_lane_sec,
 				max_same_run,
-				accent,
-				event,
 				rng
 			)
 			if chosen_lane < 0:
@@ -171,12 +159,23 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 			hold_count += 1
 			last_hold_time = event_time
 
+		var shade_variant := 1 if (accent or bool(event["on_beat"])) else 0
 		for lane in lanes:
+			var x_offset := 0.5
+			if is_chord:
+				# Chords meet near the centre so the two-hand hit reads clearly.
+				x_offset = 0.72 if lane == 0 else 0.28
+			elif is_hold:
+				x_offset = rng.randf_range(0.24, 0.76)
+			else:
+				x_offset = rng.randf_range(0.18, 0.82)
 			var note := {
 				"time_sec": snappedf(event_time, 0.001),
 				"lane": lane,
 				"type": "hold" if is_hold else "tap",
 				"duration_sec": snappedf(available_hold_duration, 0.001) if is_hold else 0.0,
+				"x_offset": snappedf(x_offset, 0.001),
+				"shade_variant": shade_variant,
 				"accent": accent,
 				"strength": float(event["strength"]),
 				"energy": float(event["energy"]),
@@ -197,11 +196,9 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 			same_lane_streak = 1
 		for lane in lanes:
 			last_lane_time[lane] = event_time
-			last_lane_in_hand[_hand_for_lane(lane)] = lane
 			if is_hold:
 				lane_busy_until[lane] = event_time + available_hold_duration
 		last_lane = ending_lane
-		last_hand = _hand_for_lane(ending_lane)
 		last_event_time = event_time
 
 	notes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
@@ -216,8 +213,9 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 
 	var density_class := "calm" if intensity < 0.45 else ("standard" if intensity < 0.90 else "dense")
 	var generation_metadata := {
-		"engine": "music_events_to_4k_v2_holds",
+		"engine": "music_events_to_2k_v2_holds",
 		"seed": seed_value,
+		"key_count": GameRules.LANE_COUNT,
 		"intensity": intensity,
 		"density_class": density_class,
 		"source_event_count": raw_events.size(),
@@ -373,95 +371,58 @@ static func _select_events(annotated: Array[Dictionary], options: Dictionary, in
 
 
 static func _choose_chord_lanes(
-	max_chord_size: int,
 	event_time: float,
 	last_lane_time: Array[float],
 	lane_busy_until: Array[float],
-	min_same_lane_sec: float,
-	rng: RandomNumberGenerator
+	min_same_lane_sec: float
 ) -> Array[int]:
-	if max_chord_size < 2:
+	if GameRules.LANE_COUNT < 2:
 		return []
-	# Two-note cross-hand chords are intentional in the base preset.
-	var pairs := [[1, 2], [0, 2], [1, 3], [0, 3]]
-	var weights := [0.38, 0.24, 0.24, 0.14]
-	var roll := rng.randf()
-	var start_index := 0
-	var cumulative := 0.0
-	for index in weights.size():
-		cumulative += float(weights[index])
-		if roll <= cumulative:
-			start_index = index
-			break
-	for offset in pairs.size():
-		var pair: Array = pairs[(start_index + offset) % pairs.size()]
-		var first: int = int(pair[0])
-		var second: int = int(pair[1])
-		if (
-			event_time - last_lane_time[first] >= min_same_lane_sec
-			and event_time - last_lane_time[second] >= min_same_lane_sec
-			and event_time - lane_busy_until[first] >= min_same_lane_sec
-			and event_time - lane_busy_until[second] >= min_same_lane_sec
-		):
-			return [first, second]
-	return []
+	# With two halves a chord always means both keys: F + J.
+	for lane in GameRules.LANES:
+		if event_time - last_lane_time[lane] < min_same_lane_sec:
+			return []
+		if event_time - lane_busy_until[lane] < min_same_lane_sec:
+			return []
+	var both_lanes: Array[int] = [0, 1]
+	return both_lanes
 
 
 static func _choose_single_lane(
 	event_time: float,
-	previous_gap: float,
 	last_lane: int,
-	last_hand: int,
 	last_lane_time: Array[float],
 	lane_busy_until: Array[float],
-	last_lane_in_hand: Array[int],
 	same_lane_streak: int,
 	pass_lane_bias: Array[float],
 	min_same_lane_sec: float,
 	max_same_run: int,
-	accent: bool,
-	event: Dictionary,
 	rng: RandomNumberGenerator
 ) -> int:
-	var fast_stream := previous_gap < 0.22
-	var medium_gap := previous_gap < 0.62
+	var other_lane_busy := false
+	for other in GameRules.LANES:
+		if other != last_lane and float(lane_busy_until[other]) > event_time + 0.001:
+			other_lane_busy = true
 	var best_lane := -1
 	var best_score := -INF
-	var low_ratio := float(event.get("low_ratio", 0.0))
 	for lane in GameRules.LANES:
 		if event_time - last_lane_time[lane] < min_same_lane_sec:
 			continue
 		if event_time - lane_busy_until[lane] < min_same_lane_sec:
 			continue
-		var hand := _hand_for_lane(lane)
 		var run_length := same_lane_streak + 1 if lane == last_lane else 1
-		if lane == last_lane and run_length > max_same_run:
+		# While one half holds, the free half may keep tapping with one hand.
+		if lane == last_lane and run_length > max_same_run and not other_lane_busy:
 			continue
 		var score := float(pass_lane_bias[lane])
-		if lane != last_lane:
-			score += 0.85
-		if hand == last_hand:
-			score += (-0.25 if fast_stream else (-0.05 if medium_gap else 0.38))
-		else:
-			score += (2.55 if fast_stream else (1.25 if medium_gap else 0.72))
-		if hand >= 0 and lane == last_lane_in_hand[hand]:
-			score -= 0.55 if previous_gap < 0.62 else 0.08
-		elif hand >= 0 and last_lane_in_hand[hand] >= 0:
-			score += 0.42
-		if lane == 1 or lane == 2:
-			score += 0.22
-		if accent and low_ratio > 0.58 and (lane == 0 or lane == 3):
-			score += 0.12
-		# Small deterministic variance prevents the same cycle across every phrase.
-		score += rng.randf_range(0.0, 0.52)
+		if last_lane >= 0:
+			score += 1.2 if lane != last_lane else -0.4
+		# Small deterministic variance breaks ties on the first note of a phrase.
+		score += rng.randf_range(0.0, 0.45)
 		if score > best_score:
 			best_score = score
 			best_lane = lane
 	return best_lane
-
-
-static func _hand_for_lane(lane: int) -> int:
-	return 0 if lane <= 1 else 1
 
 
 static func _pass_index_for_time(passes: Array[Dictionary], time_sec: float) -> int:
