@@ -504,51 +504,44 @@ func _draw_field() -> void:
 			var half_x := field_left + float(lane) * HALF_WIDTH
 			draw_rect(Rect2(half_x + 7.0, field_top + 7.0, HALF_WIDTH - 14.0, FIELD_RECT.size.y - 14.0), Color(SIDE_COLORS[lane], 0.05), true)
 
-	# Cytus-style notes: one big cool ball per note, same colour on both halves.
-	# A note fades in only ~NOTE_APPEAR_SECONDS before the scan line reaches it;
-	# notes of later passes stay hidden until their pass begins.
+	# Cytus-style notes: one cool ball per note, same colour on both halves.
+	# A ball starts as a small dot and grows with the remaining time; it reaches
+	# full size exactly when the scan line crosses its centre.
 	for note: Dictionary in _session.notes:
 		var note_state := String(note["state"])
 		if note_state != "pending" and note_state != "holding":
 			continue
-		var pass_index := int(note["pass_index"])
 		var note_time := float(note["time_sec"])
 		var remaining := maxf(0.0, note_time - _song_time_sec)
-		var carryover := (
-			pass_index < current_pass
-			and _song_time_sec <= note_time + Rules.HIT_WINDOW_MS / 1000.0 + 0.025
-		)
-		if pass_index != current_pass and not carryover and note_state != "holding":
-			continue
 		if note_state == "pending" and remaining > Settings.NOTE_APPEAR_SECONDS + 0.001:
 			continue
 		var note_pos := _note_screen_position(note, timeline)
 		var is_hold := String(note["type"]) == "hold"
 		var appear_alpha := 1.0
+		var scale := 1.0
 		if note_state == "pending":
-			appear_alpha = clampf(
-				(Settings.NOTE_APPEAR_SECONDS - remaining) / maxf(Settings.NOTE_FADE_IN_SECONDS, 0.001),
-				0.0,
-				1.0
-			)
+			var grow := clampf(1.0 - remaining / maxf(Settings.NOTE_APPEAR_SECONDS, 0.001), 0.0, 1.0)
+			appear_alpha = clampf(grow / 0.15, 0.0, 1.0)
+			scale = lerpf(Settings.NOTE_START_SCALE, 1.0, grow)
+		var radius := NOTE_RADIUS * scale
 		var time_distance := absf(note_time - _song_time_sec)
 		var near_line := time_distance <= Rules.HIT_WINDOW_MS / 1000.0 + 0.015
 		if is_hold:
-			_draw_hold_rail(note, timeline, note_state, appear_alpha)
-		# Soft outer halo, dark rim and the big cyan body.
-		draw_circle(note_pos, NOTE_RADIUS + 17.0, Color(COLOR_NOTE, 0.10 * appear_alpha))
-		draw_circle(note_pos, NOTE_RADIUS + 6.0, Color(COLOR_NOTE_EDGE, 0.94 * appear_alpha))
-		draw_circle(note_pos, NOTE_RADIUS, Color(COLOR_NOTE, 0.96 * appear_alpha))
-		draw_circle(note_pos, NOTE_RADIUS * 0.50, Color(COLOR_NOTE_LIGHT, 0.70 * appear_alpha))
-		draw_arc(note_pos, NOTE_RADIUS, 0.0, TAU, 56, Color(1.0, 0.99, 1.0, 0.96 * appear_alpha), 5.5, true)
+			_draw_hold_rail(note, timeline, note_state, appear_alpha, scale)
+		# Soft outer halo, dark rim and the growing cyan body.
+		draw_circle(note_pos, radius + 17.0 * scale, Color(COLOR_NOTE, 0.10 * appear_alpha))
+		draw_circle(note_pos, radius + 6.0 * scale, Color(COLOR_NOTE_EDGE, 0.94 * appear_alpha))
+		draw_circle(note_pos, radius, Color(COLOR_NOTE, 0.96 * appear_alpha))
+		draw_circle(note_pos, radius * 0.50, Color(COLOR_NOTE_LIGHT, 0.70 * appear_alpha))
+		draw_arc(note_pos, radius, 0.0, TAU, 56, Color(1.0, 0.99, 1.0, 0.96 * appear_alpha), maxf(2.0, 5.5 * scale), true)
 		if is_hold:
-			draw_arc(note_pos, NOTE_RADIUS * 0.76, 0.0, TAU, 44, Color(1.0, 1.0, 1.0, 0.55 * appear_alpha), 2.6, true)
+			draw_arc(note_pos, radius * 0.76, 0.0, TAU, 44, Color(1.0, 1.0, 1.0, 0.55 * appear_alpha), maxf(1.4, 2.6 * scale), true)
 		# The outer ring brightens as the scan line closes in, peaking at the centre.
 		if near_line:
 			var closeness := 1.0 - time_distance / (Rules.HIT_WINDOW_MS / 1000.0 + 0.015)
 			draw_arc(
 				note_pos,
-				NOTE_RADIUS + 12.0,
+				radius + 12.0,
 				0.0,
 				TAU,
 				56,
@@ -556,7 +549,6 @@ func _draw_field() -> void:
 				4.0,
 				true
 			)
-
 	# Short hit/miss rings are drawn under the scan line so the line stays unobscured.
 	for note: Dictionary in _session.notes:
 		var state := String(note["state"])
@@ -692,18 +684,18 @@ func _note_position_at_time(note: Dictionary, timeline: ScanTimeline, time_sec: 
 	return Vector2(x, y)
 
 
-func _draw_hold_rail(note: Dictionary, timeline: ScanTimeline, note_state: String, alpha: float) -> void:
+func _draw_hold_rail(note: Dictionary, timeline: ScanTimeline, note_state: String, alpha: float, scale: float) -> void:
 	var start_time := float(note["time_sec"])
 	var end_time := start_time + float(note["duration_sec"])
 	var start_pos := _note_position_at_time(note, timeline, start_time)
 	var end_pos := _note_position_at_time(note, timeline, end_time)
-	draw_line(start_pos, end_pos, Color(COLOR_NOTE_EDGE, 0.76 * alpha), 38.0, true)
-	draw_line(start_pos, end_pos, Color(COLOR_NOTE, 0.34 * alpha), 30.0, true)
-	draw_line(start_pos, end_pos, Color(COLOR_NOTE, 0.86 * alpha), 18.0, true)
-	draw_line(start_pos, end_pos, Color(1.0, 0.99, 1.0, 0.48 * alpha), 3.5, true)
-	draw_circle(end_pos, 20.0, Color(COLOR_NOTE_EDGE, 0.92 * alpha))
-	draw_circle(end_pos, 15.0, Color(COLOR_NOTE, 0.92 * alpha))
-	draw_arc(end_pos, 15.0, 0.0, TAU, 30, Color(1.0, 0.99, 1.0, 0.92 * alpha), 3.0, true)
+	draw_line(start_pos, end_pos, Color(COLOR_NOTE_EDGE, 0.76 * alpha), 38.0 * scale, true)
+	draw_line(start_pos, end_pos, Color(COLOR_NOTE, 0.34 * alpha), 30.0 * scale, true)
+	draw_line(start_pos, end_pos, Color(COLOR_NOTE, 0.86 * alpha), 18.0 * scale, true)
+	draw_line(start_pos, end_pos, Color(1.0, 0.99, 1.0, 0.48 * alpha), 3.5 * scale, true)
+	draw_circle(end_pos, 20.0 * scale, Color(COLOR_NOTE_EDGE, 0.92 * alpha))
+	draw_circle(end_pos, 15.0 * scale, Color(COLOR_NOTE, 0.92 * alpha))
+	draw_arc(end_pos, 15.0 * scale, 0.0, TAU, 30, Color(1.0, 0.99, 1.0, 0.92 * alpha), 3.0 * scale, true)
 	if note_state == "holding":
 		var progress := clampf((_song_time_sec - start_time) / maxf(float(note["duration_sec"]), 0.001), 0.0, 1.0)
 		var cursor_pos := start_pos.lerp(end_pos, progress)

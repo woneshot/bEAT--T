@@ -14,10 +14,10 @@ const SCORE_MISS := 0
 # One scan pass spans this many beats. Analysis currently assumes a stable tempo;
 # explicit pass boundaries in chart data leave room for future variable-tempo charts.
 const SCAN_BEATS_PER_PASS := 4.0
-# Cytus-style visibility: a note pops in shortly before the scan line reaches
-# it. Notes of later passes stay hidden until their pass begins.
-const NOTE_APPEAR_SECONDS := 1.0
-const NOTE_FADE_IN_SECONDS := 0.18
+# Cytus-style appearance: a ball starts as a small dot and grows to full size
+# over this window, reaching full size exactly at the hit moment.
+const NOTE_APPEAR_SECONDS := 1.5
+const NOTE_START_SCALE := 0.30
 
 # Calibration sign: positive offset delays the scan line and notes relative to
 # the audible audio output. AudioServer's output latency is subtracted separately.
