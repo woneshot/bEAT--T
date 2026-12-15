@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "audio": "res://assets/audio/placeholder/click_120bpm.wav",
+  "bpm": 120,
+  "offset_ms": 0,
+  "approach_ms": 1100,
+  "notes": [
+    {"id": "s01", "type": "space_tap", "time_ms": 2000, "cell": [7, 7]},
+    {"id": "m01", "type": "mouse_tap", "time_ms": 2500, "cell": [7, 4]},
+    {"id": "m02", "type": "mouse_tap", "time_ms": 3000, "cell": [9, 3]},
+    {"id": "s02", "type": "space_tap", "time_ms": 3500, "cell": [4, 5]},
+    {"id": "m03", "type": "mouse_tap", "time_ms": 4000, "cell": [11, 6]},
+    {"id": "s03", "type": "space_tap", "time_ms": 4500, "cell": [5, 7]},
+    {"id": "s04", "type": "space_tap", "time_ms": 5000, "cell": [7, 7]},
+    {"id": "mh01", "type": "mouse_hold", "time_ms": 5500, "end_ms": 6500, "cell": [10, 2]},
+    {"id": "s05", "type": "space_tap", "time_ms": 6000, "cell": [6, 4]},
+    {"id": "s06", "type": "space_tap", "time_ms": 6500, "cell": [5, 5]},
+    {
+      "id": "d01",
+      "type": "drag",
+      "time_ms": 7000,
+      "cell": [4, 3],
+      "points": [
+        {"time_ms": 7000, "cell": [4, 3]},
+        {"time_ms": 7250, "cell": [5, 4]},
+        {"time_ms": 7500, "cell": [6, 5]},
+        {"time_ms": 7750, "cell": [7, 6]}
+      ]
+    },
+    {"id": "m04", "type": "mouse_tap", "time_ms": 8250, "cell": [9, 4]},
+    {"id": "sh01", "type": "space_hold", "time_ms": 8500, "end_ms": 9250, "cell": [8, 6]},
+    {"id": "m05", "type": "mouse_tap", "time_ms": 8750, "cell": [11, 5]},
+    {"id": "m06", "type": "mouse_tap", "time_ms": 9000, "cell": [10, 4]},
+    {"id": "m07", "type": "mouse_tap", "time_ms": 9500, "cell": [6, 3]},
+    {"id": "s07", "type": "space_tap", "time_ms": 10000, "cell": [7, 5]},
+    {"id": "m08", "type": "mouse_tap", "time_ms": 10500, "cell": [8, 6]},
+    {"id": "mh02", "type": "mouse_hold", "time_ms": 11000, "end_ms": 12000, "cell": [8, 3]},
+    {"id": "s08", "type": "space_tap", "time_ms": 11500, "cell": [4, 6]},
+    {"id": "sh02", "type": "space_hold", "time_ms": 12000, "end_ms": 13000, "cell": [9, 3]},
+    {"id": "m09", "type": "mouse_tap", "time_ms": 12500, "cell": [5, 5]},
+    {"id": "m10", "type": "mouse_tap", "time_ms": 13000, "cell": [7, 6]},
+    {
+      "id": "d02",
+      "type": "drag",
+      "time_ms": 13500,
+      "cell": [8, 5],
+      "points": [
+        {"time_ms": 13500, "cell": [8, 5]},
+        {"time_ms": 13750, "cell": [8, 4]},
+        {"time_ms": 14000, "cell": [9, 3]}
+      ]
+    },
+    {"id": "s09", "type": "space_tap", "time_ms": 14500, "cell": [6, 3]},
+    {"id": "m11", "type": "mouse_tap", "time_ms": 15000, "cell": [7, 4]}
+  ]
+}
