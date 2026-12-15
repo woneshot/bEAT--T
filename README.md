@@ -1,34 +1,38 @@
 # bEAT-!T
 
-Prototype rhythm-game harness in Godot 4.7. Notes appear at centers of a
-16 x 9 grid inside the central 75% of a 1920 x 1080 logical playfield.
+Прототип ритм-игры на Godot 4.7. **Текущий рабочий этап 1 — 4K Active Scan** с заранее заданной тестовой картой. Автоматическая загрузка песен и генерация битмапов готовятся отдельным следующим этапом и пока не подключены к игровому экрану.
 
-## Run
-
-Open `project.godot` in Godot 4.7 or run:
+## Запуск
 
 ```sh
 godot --path . --editor
 godot --path .
 ```
 
-The current `prototype.json` chart uses a generated 120 BPM click track and
-exercises all core note types.
+Главное меню открывает `assets/charts/prototype.json` и синтетический клик-трек 120 BPM. В тестовой карте 16 секунд, 45 нот, 8 аккордов и 8 проходов сканирующей линии.
 
-## Controls
+## Управление
 
-- `Space`: pink heart taps and holds; no cursor aiming is required.
-- `Mouse + LMB`: aim and tap or hold gold notes inside the hit radius.
-- `Mouse + LMB` held: trace gold drag chains through their star nodes.
-- `Esc` / `P`: pause; `R`: restart; `Q`: return to the menu.
+- `D`, `F`, `J`, `K` — четыре независимых канала слева направо.
+- Ноты неподвижны; линия проходит сверху вниз, затем снизу вверх.
+- Одновременные ноты в разных каналах образуют аккорд и оцениваются отдельно.
+- Приглушённые контурные ноты — предварительный показ следующего прохода.
+- `Esc` или `P` — пауза/продолжить, `R` — рестарт, `Q` — выход в меню.
+- В меню `[` / `]`, `-` / `=` или кнопки `-` / `+` меняют аудио-offset шагом 5 мс.
 
-## Tests
+Мышь работает только в меню и на экране результата. В игровом вводе участвуют только клавиатурные действия `scan_lane_0..3`.
+
+## Настраиваемые параметры
+
+- Окна оценки и очки: `scripts/gameplay/game_settings.gd` (`PERFECT_WINDOW_MS = 45`, `GOOD_WINDOW_MS = 90`, `HIT_WINDOW_MS = 140`).
+- Число долей на проход и границы проходов: `beats_per_pass` и `scan.passes` в карте.
+- Калибровка: пользовательский offset хранится в `user://beat_settings.cfg`. Положительное значение задерживает ноты относительно слышимого звука. Задержка аудиовыхода Godot вычитается отдельно.
+
+## Проверка
 
 ```sh
 godot --headless --path . --import
 godot --headless --path . --script res://tests/run_tests.gd
 ```
 
-The prototype chart notifies only the structure and mechanics. Licensed music
-goes into the ignored `assets/audio/local/` directory on each developer's
-machine and is never committed.
+Тесты не требуют внешних дополнений и проверяют InputMap, формат карты, проходы, границы, Tap/Chord, частичный аккорд, Miss, повторное нажатие и независимость оценки от FPS.

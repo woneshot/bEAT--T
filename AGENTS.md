@@ -1,12 +1,12 @@
 # Repository Guidelines
 
-`bEAT-!T` is an early-stage anime-styled rhythm game built with Godot 4.7, Forward+ rendering, and Jolt Physics. The current vertical slice is a procedural prototype harness with a generated metronome chart.
+`bEAT-!T` is an early-stage anime-styled rhythm game built with Godot 4.7, Forward+ rendering, and Jolt Physics. The current vertical slice implements the keyboard-only 4K Active Scan mechanism on a fixed prototype chart.
 
 ## Project Structure & Module Organization
 
 - `project.godot` — main scene, display, rendering, and physics settings.
 - `scenes/main/`, `scripts/` — main scene, visual harness, and gameplay logic.
-- `assets/charts/`, `assets/audio/` — prototype chart and generated click track.
+- `assets/charts/`, `assets/audio/` — v2 4K test chart and generated audio fixtures/tracks.
 - `docs/dev-log.md` — dated record of completed work, verification, and open issues.
 - `concepts/ai-arts-prework-concepts/` — visual references and `.import` metadata.
 - `icon.svg` — application icon.
@@ -42,11 +42,19 @@ Use UTF-8 and LF endings as set in `.editorconfig` and `.gitattributes`. In GDSc
 
 ## Testing Guidelines
 
-The dependency-free runner lives in `tests/run_tests.gd` and covers grid geometry, chart validation, timing windows, hold/drag behavior, and scoring. Run it before every commit. Manually verify input, audio sync, pause/restart, and layout after visual changes.
+The dependency-free runner lives in `tests/run_tests.gd` and covers InputMap bindings, v2 chart validation, bidirectional scan passes, Tap/Chord judgments, boundary notes, misses, restarts, and FPS independence. Run it before every commit. Manually verify finger comfort, audio sync, pause/restart, and layout after gameplay changes.
 
 ## Result Logging
 
 Whenever a feature, fix, research pass, or playtest produces a concrete result, append a dated entry to `docs/dev-log.md` before ending the turn. Record completed work, verification evidence, unresolved problems, and the next step. Commit the log update with the related result. Maintaining this log may be delegated without extra approval to a low-cost subagent such as DeepSeek low when available.
+
+## Intermediate Progress Updates
+
+The user wants to understand the work while it is happening, not only receive a final report. Send a concise commentary update in plain Russian before each major stage and after each meaningful verification. Explain what is being changed, why it matters to gameplay, what was verified, and any discrepancy or uncertainty that could let the user correct the direction. Avoid updates that only list tool calls or file names.
+
+## Staged Delivery
+
+For large reworks, deliver in short vertical stages rather than changing the whole game in one uninterrupted pass. Define the stage boundary in plain Russian, implement only that stage, verify it, update the log, and stop for owner review before starting the next stage. Keep unfinished later-stage modules out of the active game path and out of that stage's commit.
 
 ## Commit & Pull Request Guidelines
 

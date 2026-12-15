@@ -1,47 +1,35 @@
 class_name GameRules
 extends RefCounted
 
-const GRID_COLUMNS := 16
-const GRID_ROWS := 9
-const LOGICAL_SIZE := Vector2(1920.0, 1080.0)
-const PLAYFIELD_RECT := Rect2(240.0, 135.0, 1440.0, 810.0)
-const CELL_SIZE := 90.0
-const HIT_RADIUS := 45.0
+const Settings = preload("res://scripts/gameplay/game_settings.gd")
 
-const PERFECT_MS := 45.0
-const GOOD_MS := 90.0
-const HOLD_GRACE_MS := 120.0
+const LANE_COUNT := 4
+const LANES := [0, 1, 2, 3]
+const LANE_KEYS := ["D", "F", "J", "K"]
+const LANE_ACTIONS := ["scan_lane_0", "scan_lane_1", "scan_lane_2", "scan_lane_3"]
 
-const SCORE_PERFECT := 1000
-const SCORE_GOOD := 500
-const SCORE_MISS := 0
+const PERFECT_WINDOW_MS := Settings.PERFECT_WINDOW_MS
+const GOOD_WINDOW_MS := Settings.GOOD_WINDOW_MS
+const HIT_WINDOW_MS := Settings.HIT_WINDOW_MS
 
-const NOTE_TYPES := [
-	"space_tap",
-	"mouse_tap",
-	"space_hold",
-	"mouse_hold",
-	"drag",
-]
+const SCORE_PERFECT := Settings.SCORE_PERFECT
+const SCORE_GOOD := Settings.SCORE_GOOD
+const SCORE_HIT := Settings.SCORE_HIT
+const SCORE_MISS := Settings.SCORE_MISS
 
 
-static func cell_center(cell: Vector2i) -> Vector2:
-	return PLAYFIELD_RECT.position + Vector2(
-		(float(cell.x) + 0.5) * CELL_SIZE,
-		(float(cell.y) + 0.5) * CELL_SIZE
-	)
-
-
-static func is_valid_cell(cell: Vector2i) -> bool:
-	return cell.x >= 0 and cell.x < GRID_COLUMNS and cell.y >= 0 and cell.y < GRID_ROWS
+static func is_valid_lane(lane: int) -> bool:
+	return lane >= 0 and lane < LANE_COUNT
 
 
 static func judge_delta(delta_ms: float) -> String:
 	var absolute_delta := absf(delta_ms)
-	if absolute_delta <= PERFECT_MS:
+	if absolute_delta <= PERFECT_WINDOW_MS:
 		return "perfect"
-	if absolute_delta <= GOOD_MS:
+	if absolute_delta <= GOOD_WINDOW_MS:
 		return "good"
+	if absolute_delta <= HIT_WINDOW_MS:
+		return "hit"
 	return "miss"
 
 
@@ -51,12 +39,10 @@ static func score_for_grade(grade: String) -> int:
 			return SCORE_PERFECT
 		"good":
 			return SCORE_GOOD
+		"hit":
+			return SCORE_HIT
 		_:
 			return SCORE_MISS
-
-
-static func is_pointer_hit(center: Vector2, pointer: Vector2) -> bool:
-	return center.distance_to(pointer) <= HIT_RADIUS
 
 
 static func rank_for_accuracy(accuracy: float) -> String:
