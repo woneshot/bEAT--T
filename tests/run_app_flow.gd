@@ -50,14 +50,63 @@ func _run() -> void:
 			loaded_path == first_bundled or loaded_path == Settings.DEFAULT_FALLBACK_AUDIO,
 			"bundled licensed track is selected when local Snake Eyes is absent"
 		)
-	var parallax_before := bool(main.get("_parallax_enabled"))
+	var backdrop := main.get_node("ParallaxBackdrop") as CanvasLayer
+	_check(backdrop != null, "main scene instances the editable parallax backdrop scene")
+	var sky: CanvasItem = null
+	var frame: Control = null
+	var far_layer: Parallax2D = null
+	var mid_layer: Parallax2D = null
+	var near_layer: Parallax2D = null
+	var sparkle_layer: Parallax2D = null
+	if backdrop != null:
+		sky = backdrop.get_node_or_null("Sky") as CanvasItem
+		frame = backdrop.get_node_or_null("Frame") as Control
+		far_layer = backdrop.get_node_or_null("FarLayer") as Parallax2D
+		mid_layer = backdrop.get_node_or_null("MidLayer") as Parallax2D
+		near_layer = backdrop.get_node_or_null("NearLayer") as Parallax2D
+		sparkle_layer = backdrop.get_node_or_null("SparkleLayer") as Parallax2D
+	_check(
+		sky != null and frame != null and far_layer != null and mid_layer != null
+		and near_layer != null and sparkle_layer != null,
+		"backdrop uses real Sky/Frame controls and Parallax2D layers"
+	)
+	if backdrop != null:
+		var hearts := backdrop.get_node_or_null("MidLayer/Hearts")
+		var equalizer_left := backdrop.get_node_or_null("EqualizerLayer/EqualizerLeft")
+		_check(
+			backdrop.get_node_or_null("MidLayer/CardLeft") != null
+			and backdrop.get_node_or_null("MidLayer/CardRight") != null
+			and hearts != null and hearts.get_child_count() == 6,
+			"backdrop cards and hearts are editable scene nodes"
+		)
+		_check(
+			equalizer_left != null and equalizer_left.get_child_count() == 7,
+			"backdrop equalizer bars are editable Control nodes"
+		)
+		backdrop.call("_process", 0.1)
+		_check(
+			far_layer.scroll_offset.length() > 0.0 and mid_layer.scroll_offset.length() > 0.0,
+			"backdrop depth layers animate through Parallax2D scroll offsets"
+		)
+	var parallax_before := bool(backdrop.get("enabled")) if backdrop != null else false
 	var f2_toggle := InputEventKey.new()
 	f2_toggle.keycode = KEY_F2
 	f2_toggle.pressed = true
 	main.call("_input", f2_toggle)
-	_check(bool(main.get("_parallax_enabled")) != parallax_before, "F2 toggles the parallax backdrop")
+	_check(
+		backdrop != null and bool(backdrop.get("enabled")) != parallax_before,
+		"F2 toggles the parallax backdrop"
+	)
+	_check(
+		far_layer != null and far_layer.visible == bool(backdrop.get("enabled"))
+		and sky != null and sky.visible and frame != null and frame.visible,
+		"F2 hides only decorative layers while preserving the sky and frame"
+	)
 	main.call("_input", f2_toggle)
-	_check(bool(main.get("_parallax_enabled")) == parallax_before, "F2 restores the parallax backdrop")
+	_check(
+		backdrop != null and bool(backdrop.get("enabled")) == parallax_before,
+		"F2 restores the parallax backdrop"
+	)
 	main.call("_start_game")
 	_check(int(main.get("_screen")) == 0, "PLAY is ignored until a level is calculated")
 

@@ -1,0 +1,784 @@
+[gd_scene load_steps=15 format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/parallax_backdrop.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://scenes/ui/components/heart_shape.tscn" id="2_heart"]
+[ext_resource type="PackedScene" path="res://scenes/ui/components/sparkle_shape.tscn" id="3_sparkle"]
+[ext_resource type="PackedScene" path="res://scenes/ui/components/leopard_cluster.tscn" id="4_leopard"]
+
+[sub_resource type="Gradient" id="Gradient_sky"]
+offsets = PackedFloat32Array(0, 0.55, 1)
+colors = PackedColorArray(0.062745, 0.019608, 0.109804, 1, 0.141176, 0.043137, 0.147059, 1, 0.219608, 0.066667, 0.184314, 1)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_sky"]
+gradient = SubResource("Gradient_sky")
+width = 16
+height = 512
+fill_from = Vector2(0.5, 0)
+fill_to = Vector2(0.5, 1)
+
+[sub_resource type="Gradient" id="Gradient_bokeh0"]
+offsets = PackedFloat32Array(0, 0.55, 1)
+colors = PackedColorArray(1, 0.12, 0.55, 0.0625, 1, 0.12, 0.55, 0.0425, 1, 0.12, 0.55, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_bokeh0"]
+gradient = SubResource("Gradient_bokeh0")
+width = 256
+height = 256
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[sub_resource type="Gradient" id="Gradient_bokeh1"]
+offsets = PackedFloat32Array(0, 0.55, 1)
+colors = PackedColorArray(0.45, 0.54, 1, 0.05625, 0.45, 0.54, 1, 0.03825, 0.45, 0.54, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_bokeh1"]
+gradient = SubResource("Gradient_bokeh1")
+width = 256
+height = 256
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[sub_resource type="Gradient" id="Gradient_bokeh2"]
+offsets = PackedFloat32Array(0, 0.55, 1)
+colors = PackedColorArray(0.65, 0.2, 1, 0.06, 0.65, 0.2, 1, 0.0408, 0.65, 0.2, 1, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_bokeh2"]
+gradient = SubResource("Gradient_bokeh2")
+width = 256
+height = 256
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[sub_resource type="Gradient" id="Gradient_bokeh3"]
+offsets = PackedFloat32Array(0, 0.55, 1)
+colors = PackedColorArray(1, 0.55, 0.72, 0.05, 1, 0.55, 0.72, 0.034, 1, 0.55, 0.72, 0)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_bokeh3"]
+gradient = SubResource("Gradient_bokeh3")
+width = 256
+height = 256
+fill = 1
+fill_from = Vector2(0.5, 0.5)
+fill_to = Vector2(1, 0.5)
+
+[node name="ParallaxBackdrop" type="CanvasLayer"]
+layer = -10
+script = ExtResource("1_script")
+
+[node name="Sky" type="TextureRect" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+texture = SubResource("GradientTexture2D_sky")
+expand_mode = 1
+stretch_mode = 0
+
+[node name="FarLayer" type="Parallax2D" parent="."]
+
+[node name="BokehPink" type="TextureRect" parent="FarLayer"]
+offset_left = 910
+offset_top = -120
+offset_right = 1850
+offset_bottom = 820
+mouse_filter = 2
+texture = SubResource("GradientTexture2D_bokeh0")
+expand_mode = 1
+stretch_mode = 0
+
+[node name="BokehBlue" type="TextureRect" parent="FarLayer"]
+offset_left = 170
+offset_top = 50
+offset_right = 670
+offset_bottom = 550
+mouse_filter = 2
+texture = SubResource("GradientTexture2D_bokeh1")
+expand_mode = 1
+stretch_mode = 0
+
+[node name="BokehViolet" type="TextureRect" parent="FarLayer"]
+offset_left = 1300
+offset_top = 560
+offset_right = 1940
+offset_bottom = 1200
+mouse_filter = 2
+texture = SubResource("GradientTexture2D_bokeh2")
+expand_mode = 1
+stretch_mode = 0
+
+[node name="BokehRose" type="TextureRect" parent="FarLayer"]
+offset_left = -30
+offset_top = 630
+offset_right = 530
+offset_bottom = 1190
+mouse_filter = 2
+texture = SubResource("GradientTexture2D_bokeh3")
+expand_mode = 1
+stretch_mode = 0
+
+[node name="BeamPink" type="Polygon2D" parent="FarLayer"]
+polygon = PackedVector2Array(1090, 0, 1260, 0, 870, 970, 700, 970)
+vertex_colors = PackedColorArray(1, 0.35, 0.75, 0.036, 1, 0.35, 0.75, 0.0306, 1, 0.35, 0.75, 0, 1, 0.35, 0.75, 0)
+
+[node name="BeamGold" type="Polygon2D" parent="FarLayer"]
+polygon = PackedVector2Array(1400, 0, 1490, 0, 1190, 970, 1100, 970)
+vertex_colors = PackedColorArray(1, 0.82, 0.4, 0.03, 1, 0.82, 0.4, 0.0255, 1, 0.82, 0.4, 0, 1, 0.82, 0.4, 0)
+
+[node name="BeamBlue" type="Polygon2D" parent="FarLayer"]
+polygon = PackedVector2Array(720, 0, 840, 0, 580, 970, 460, 970)
+vertex_colors = PackedColorArray(0.5, 0.75, 1, 0.024, 0.5, 0.75, 1, 0.0204, 0.5, 0.75, 1, 0, 0.5, 0.75, 1, 0)
+
+[node name="SpeedLines" type="Node2D" parent="FarLayer"]
+
+[node name="SpeedLine1" type="Line2D" parent="FarLayer/SpeedLines"]
+points = PackedVector2Array(1110, 0, 610, 965)
+width = 12.0
+default_color = Color(1, 0.45, 0.78, 0.018)
+antialiased = true
+
+[node name="SpeedLine2" type="Line2D" parent="FarLayer/SpeedLines"]
+points = PackedVector2Array(1230, 0, 730, 965)
+width = 12.0
+default_color = Color(1, 0.45, 0.78, 0.018)
+antialiased = true
+
+[node name="SpeedLine3" type="Line2D" parent="FarLayer/SpeedLines"]
+points = PackedVector2Array(1350, 0, 850, 965)
+width = 12.0
+default_color = Color(1, 0.45, 0.78, 0.018)
+antialiased = true
+
+[node name="SpeedLine4" type="Line2D" parent="FarLayer/SpeedLines"]
+points = PackedVector2Array(1470, 0, 970, 965)
+width = 12.0
+default_color = Color(1, 0.45, 0.78, 0.018)
+antialiased = true
+
+[node name="SpeedLine5" type="Line2D" parent="FarLayer/SpeedLines"]
+points = PackedVector2Array(1590, 0, 1090, 965)
+width = 12.0
+default_color = Color(1, 0.45, 0.78, 0.018)
+antialiased = true
+
+[node name="SpeedLine6" type="Line2D" parent="FarLayer/SpeedLines"]
+points = PackedVector2Array(1710, 0, 1210, 965)
+width = 12.0
+default_color = Color(1, 0.45, 0.78, 0.018)
+antialiased = true
+
+[node name="SpeedLine7" type="Line2D" parent="FarLayer/SpeedLines"]
+points = PackedVector2Array(1830, 0, 1330, 965)
+width = 12.0
+default_color = Color(1, 0.45, 0.78, 0.018)
+antialiased = true
+
+[node name="MidLayer" type="Parallax2D" parent="."]
+
+[node name="CardLeft" type="Node2D" parent="MidLayer"]
+position = Vector2(210, 530)
+rotation = -0.14
+
+[node name="Body" type="Polygon2D" parent="MidLayer/CardLeft"]
+color = Color(0.055, 0.022, 0.095, 0.86)
+polygon = PackedVector2Array(-75, -96, 75, -96, 75, 96, -75, 96)
+
+[node name="Border" type="Line2D" parent="MidLayer/CardLeft"]
+points = PackedVector2Array(-75, -96, 75, -96, 75, 96, -75, 96, -75, -96)
+width = 3.0
+default_color = Color(1, 0.309804, 0.639216, 0.42)
+joint_mode = 2
+begin_cap_mode = 2
+end_cap_mode = 2
+antialiased = true
+
+[node name="InnerPhoto" type="Polygon2D" parent="MidLayer/CardLeft"]
+color = Color(0.290196, 0.090196, 0.305882, 0.74)
+polygon = PackedVector2Array(-62, -76, 62, -76, 62, 54, -62, 54)
+
+[node name="InnerGlow" type="Polygon2D" parent="MidLayer/CardLeft"]
+position = Vector2(-18, -16)
+color = Color(1, 0.309804, 0.639216, 0.11)
+polygon = PackedVector2Array(42, 0, 40.568885, 10.8704, 36.373067, 21, 29.698485, 29.698485, 21, 36.373067, 10.8704, 40.568885, 0, 42, -10.8704, 40.568885, -21, 36.373067, -29.698485, 29.698485, -36.373067, 21, -40.568885, 10.8704, -42, 0, -40.568885, -10.8704, -36.373067, -21, -29.698485, -29.698485, -21, -36.373067, -10.8704, -40.568885, 0, -42, 10.8704, -40.568885, 21, -36.373067, 29.698485, -29.698485, 36.373067, -21, 40.568885, -10.8704)
+
+[node name="Heart" parent="MidLayer/CardLeft" instance=ExtResource("2_heart")]
+position = Vector2(0, -7)
+scale = Vector2(24, 24)
+modulate = Color(1, 0.482353, 0.729412, 0.72)
+
+[node name="CaptionAccent" type="Line2D" parent="MidLayer/CardLeft"]
+points = PackedVector2Array(-57, 76, 41, 76)
+width = 3.0
+default_color = Color(1, 0.309804, 0.639216, 0.42)
+begin_cap_mode = 2
+end_cap_mode = 2
+antialiased = true
+
+[node name="CaptionLight" type="Line2D" parent="MidLayer/CardLeft"]
+points = PackedVector2Array(-57, 86, -21, 86)
+width = 2.0
+default_color = Color(1, 0.88, 0.94, 0.3)
+begin_cap_mode = 2
+end_cap_mode = 2
+antialiased = true
+
+[node name="CardRight" type="Node2D" parent="MidLayer"]
+position = Vector2(1715, 610)
+rotation = 0.12
+
+[node name="Body" type="Polygon2D" parent="MidLayer/CardRight"]
+color = Color(0.055, 0.022, 0.095, 0.86)
+polygon = PackedVector2Array(-81, -101, 81, -101, 81, 101, -81, 101)
+
+[node name="Border" type="Line2D" parent="MidLayer/CardRight"]
+points = PackedVector2Array(-81, -101, 81, -101, 81, 101, -81, 101, -81, -101)
+width = 3.0
+default_color = Color(1, 0.819608, 0.4, 0.42)
+joint_mode = 2
+begin_cap_mode = 2
+end_cap_mode = 2
+antialiased = true
+
+[node name="InnerPhoto" type="Polygon2D" parent="MidLayer/CardRight"]
+color = Color(0.164706, 0.172549, 0.431373, 0.74)
+polygon = PackedVector2Array(-68, -81, 68, -81, 68, 59, -68, 59)
+
+[node name="InnerGlow" type="Polygon2D" parent="MidLayer/CardRight"]
+position = Vector2(-18, -16)
+color = Color(1, 0.819608, 0.4, 0.11)
+polygon = PackedVector2Array(42, 0, 40.568885, 10.8704, 36.373067, 21, 29.698485, 29.698485, 21, 36.373067, 10.8704, 40.568885, 0, 42, -10.8704, 40.568885, -21, 36.373067, -29.698485, 29.698485, -36.373067, 21, -40.568885, 10.8704, -42, 0, -40.568885, -10.8704, -36.373067, -21, -29.698485, -29.698485, -21, -36.373067, -10.8704, -40.568885, 0, -42, 10.8704, -40.568885, 21, -36.373067, 29.698485, -29.698485, 36.373067, -21, 40.568885, -10.8704)
+
+[node name="Heart" parent="MidLayer/CardRight" instance=ExtResource("2_heart")]
+position = Vector2(0, -7)
+scale = Vector2(24, 24)
+modulate = Color(1, 0.864706, 0.55, 0.72)
+
+[node name="CaptionAccent" type="Line2D" parent="MidLayer/CardRight"]
+points = PackedVector2Array(-63, 81, 47, 81)
+width = 3.0
+default_color = Color(1, 0.819608, 0.4, 0.42)
+begin_cap_mode = 2
+end_cap_mode = 2
+antialiased = true
+
+[node name="CaptionLight" type="Line2D" parent="MidLayer/CardRight"]
+points = PackedVector2Array(-63, 91, -27, 91)
+width = 2.0
+default_color = Color(1, 0.88, 0.94, 0.3)
+begin_cap_mode = 2
+end_cap_mode = 2
+antialiased = true
+
+[node name="LeopardCluster1" parent="MidLayer" instance=ExtResource("4_leopard")]
+position = Vector2(235, 300)
+scale = Vector2(1, 1)
+
+[node name="LeopardCluster2" parent="MidLayer" instance=ExtResource("4_leopard")]
+position = Vector2(1685, 290)
+scale = Vector2(0.95, 0.95)
+
+[node name="LeopardCluster3" parent="MidLayer" instance=ExtResource("4_leopard")]
+position = Vector2(230, 790)
+scale = Vector2(0.85, 0.85)
+
+[node name="LeopardCluster4" parent="MidLayer" instance=ExtResource("4_leopard")]
+position = Vector2(1690, 805)
+scale = Vector2(0.95, 0.95)
+
+[node name="LeopardCluster5" parent="MidLayer" instance=ExtResource("4_leopard")]
+position = Vector2(84, 460)
+scale = Vector2(0.72, 0.72)
+
+[node name="LeopardCluster6" parent="MidLayer" instance=ExtResource("4_leopard")]
+position = Vector2(1836, 455)
+scale = Vector2(0.72, 0.72)
+
+[node name="Hearts" type="Node2D" parent="MidLayer"]
+
+[node name="Heart1" parent="MidLayer/Hearts" instance=ExtResource("2_heart")]
+position = Vector2(150, 180)
+scale = Vector2(38, 38)
+modulate = Color(1, 0.82, 0.4, 0.16)
+metadata/phase = 0
+
+[node name="Heart2" parent="MidLayer/Hearts" instance=ExtResource("2_heart")]
+position = Vector2(1770, 160)
+scale = Vector2(34, 34)
+modulate = Color(1, 0.31, 0.64, 0.18)
+metadata/phase = 1.4
+
+[node name="Heart3" parent="MidLayer/Hearts" instance=ExtResource("2_heart")]
+position = Vector2(320, 255)
+scale = Vector2(22, 22)
+modulate = Color(0.46, 0.9, 1, 0.1)
+metadata/phase = 2.5
+
+[node name="Heart4" parent="MidLayer/Hearts" instance=ExtResource("2_heart")]
+position = Vector2(1600, 255)
+scale = Vector2(24, 24)
+modulate = Color(1, 0.31, 0.64, 0.1)
+metadata/phase = 0.8
+
+[node name="Heart5" parent="MidLayer/Hearts" instance=ExtResource("2_heart")]
+position = Vector2(120, 880)
+scale = Vector2(40, 40)
+modulate = Color(1, 0.31, 0.64, 0.1)
+metadata/phase = 2
+
+[node name="Heart6" parent="MidLayer/Hearts" instance=ExtResource("2_heart")]
+position = Vector2(1800, 890)
+scale = Vector2(42, 42)
+modulate = Color(1, 0.82, 0.4, 0.13)
+metadata/phase = 3.1
+
+[node name="Frame" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="SidePanelLeft" type="ColorRect" parent="Frame"]
+offset_right = 130.0
+offset_bottom = 960.0
+mouse_filter = 2
+color = Color(0.035, 0.015, 0.065, 0.56)
+
+[node name="SidePanelRight" type="ColorRect" parent="Frame"]
+offset_left = 1790.0
+offset_right = 1920.0
+offset_bottom = 960.0
+mouse_filter = 2
+color = Color(0.035, 0.015, 0.065, 0.56)
+
+[node name="SideLineLeft" type="ColorRect" parent="Frame"]
+offset_left = 129.0
+offset_right = 131.0
+offset_bottom = 960.0
+mouse_filter = 2
+color = Color(1, 0.45, 0.78, 0.12)
+
+[node name="SideLineRight" type="ColorRect" parent="Frame"]
+offset_left = 1789.0
+offset_right = 1791.0
+offset_bottom = 960.0
+mouse_filter = 2
+color = Color(1, 0.45, 0.78, 0.12)
+
+[node name="BottomBar" type="ColorRect" parent="Frame"]
+offset_top = 970.0
+offset_right = 1920.0
+offset_bottom = 1080.0
+mouse_filter = 2
+color = Color(0.051, 0.024, 0.086, 0.96)
+
+[node name="BottomLine" type="ColorRect" parent="Frame"]
+offset_top = 969.0
+offset_right = 1920.0
+offset_bottom = 972.0
+mouse_filter = 2
+color = Color(1, 0.27, 0.65, 0.36)
+
+[node name="NearLayer" type="Parallax2D" parent="."]
+
+[node name="RibbonPink" type="Line2D" parent="NearLayer"]
+points = PackedVector2Array(19.279129, 750.65118, 36.297486, 750.020771, 53.325705, 750.269162, 70.318434, 751.39569, 87.230419, 753.397355, 104.016621, 756.268827, 120.632334, 760.002458, 137.033307, 764.588305, 153.175862, 770.014155, 169.017007, 776.265557, 184.514555, 783.325863, 199.627233, 791.176271, 214.314792, 799.795872, 228.538117, 809.161711, 242.259328, 819.248846, 255.441883, 830.030412, 268.050674, 841.477695, 280.052122, 853.56021, 291.414265, 866.245778, 302.106842, 879.500615, 312.101378, 893.289421, 321.371254, 907.575474, 329.891784, 922.320726, 337.640276, 937.48591, 344.596094, 953.030636, 350.740713, 968.913507, 356.05777, 985.092222, 360.533102, 1001.523695, 364.154793, 1018.164166)
+width = 32
+default_color = Color(1, 0.309804, 0.639216, 0.15)
+joint_mode = 2
+begin_cap_mode = 2
+end_cap_mode = 2
+antialiased = true
+
+[node name="RibbonGold" type="Line2D" parent="NearLayer"]
+points = PackedVector2Array(89.130628, 691.091037, 104.361244, 693.319731, 119.49262, 696.144658, 134.501424, 699.561462, 149.364514, 703.564875, 164.058971, 708.148724, 178.562139, 713.30594, 192.851654, 719.028572, 206.905482, 725.307795, 220.701955, 732.133929, 234.219798, 739.496446, 247.438168, 747.383996, 260.336684, 755.784415, 272.895457, 764.684751, 285.095121, 774.07128, 296.916867, 783.92953, 308.342466, 794.244298, 319.354299, 804.999681, 329.935389, 816.179095, 340.06942, 827.765301, 349.740765, 839.740435, 358.934512, 852.086032, 367.636486, 864.783055, 375.833267, 877.811928, 383.512219, 891.15256, 390.661499, 904.784381, 397.270084, 918.686371, 403.327785, 932.837096, 408.825261, 947.214735)
+width = 9
+default_color = Color(1, 0.819608, 0.4, 0.1)
+joint_mode = 2
+begin_cap_mode = 2
+end_cap_mode = 2
+antialiased = true
+
+[node name="RibbonGoldRight" type="Line2D" parent="NearLayer"]
+points = PackedVector2Array(1526.37659, 1012.542727, 1530.327525, 994.389486, 1535.209706, 976.464242, 1541.010131, 958.814734, 1547.713352, 941.487967, 1555.301517, 924.530084, 1563.754417, 907.986247, 1573.049541, 891.900517, 1583.162134, 876.315732, 1594.065263, 861.273398, 1605.729893, 846.813576, 1618.124958, 832.974774, 1631.217446, 819.793849, 1644.972492, 807.305904, 1659.353461, 795.544196, 1674.322055, 784.540049, 1689.838409, 774.322769, 1705.861201, 764.919568, 1722.347758, 756.355487, 1739.254174, 748.653335, 1756.535423, 741.833623, 1774.145483, 735.914515, 1792.037454, 730.911773, 1810.163686, 726.838721, 1828.475906, 723.706206, 1846.925345, 721.522571, 1865.462868, 720.293631, 1884.039106, 720.02266, 1902.604587, 720.710378)
+width = 24
+default_color = Color(1, 0.819608, 0.4, 0.12)
+joint_mode = 2
+begin_cap_mode = 2
+end_cap_mode = 2
+antialiased = true
+
+[node name="RibbonCyanRight" type="Line2D" parent="NearLayer"]
+points = PackedVector2Array(1478.65415, 949.594828, 1483.756492, 934.827404, 1489.40199, 920.258977, 1495.582904, 905.909516, 1502.290763, 891.798692, 1509.516371, 877.945848, 1517.249824, 864.369971, 1525.48052, 851.089672, 1534.197179, 838.123154, 1543.38785, 825.488191, 1553.039937, 813.202104, 1563.140208, 801.281733, 1573.674818, 789.743419, 1584.629327, 778.602976, 1595.988719, 767.875678, 1607.737423, 757.576227, 1619.859334, 747.718743, 1632.337835, 738.316737, 1645.155823, 729.383097, 1658.295725, 720.93007, 1671.739532, 712.969242, 1685.468814, 705.511525, 1699.464752, 698.567143, 1713.70816, 692.145615, 1728.179516, 686.255742, 1742.85898, 680.905599, 1757.726433, 676.102519, 1772.761493, 671.853087, 1787.943552, 668.163126)
+width = 8
+default_color = Color(0.458824, 0.901961, 1, 0.08)
+joint_mode = 2
+begin_cap_mode = 2
+end_cap_mode = 2
+antialiased = true
+
+[node name="EqualizerLayer" type="Control" parent="."]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="EqualizerLeft" type="Control" parent="EqualizerLayer"]
+offset_left = 18
+offset_top = 516.0
+offset_right = 126
+offset_bottom = 748.0
+mouse_filter = 2
+
+[node name="Bar1" type="ColorRect" parent="EqualizerLayer/EqualizerLeft"]
+offset_left = 0
+offset_top = 168.0
+offset_right = 9
+offset_bottom = 232.0
+mouse_filter = 2
+color = Color(1, 0.819608, 0.4, 1)
+
+[node name="Tip" type="ColorRect" parent="EqualizerLayer/EqualizerLeft/Bar1"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -5.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+color = Color(1, 0.95, 0.98, 1)
+
+[node name="Bar2" type="ColorRect" parent="EqualizerLayer/EqualizerLeft"]
+offset_left = 15
+offset_top = 168.0
+offset_right = 24
+offset_bottom = 232.0
+mouse_filter = 2
+color = Color(1, 0.309804, 0.639216, 1)
+
+[node name="Tip" type="ColorRect" parent="EqualizerLayer/EqualizerLeft/Bar2"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -5.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+color = Color(1, 0.95, 0.98, 1)
+
+[node name="Bar3" type="ColorRect" parent="EqualizerLayer/EqualizerLeft"]
+offset_left = 30
+offset_top = 168.0
+offset_right = 39
+offset_bottom = 232.0
+mouse_filter = 2
+color = Color(1, 0.309804, 0.639216, 1)
+
+[node name="Tip" type="ColorRect" parent="EqualizerLayer/EqualizerLeft/Bar3"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -5.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+color = Color(1, 0.95, 0.98, 1)
+
+[node name="Bar4" type="ColorRect" parent="EqualizerLayer/EqualizerLeft"]
+offset_left = 45
+offset_top = 168.0
+offset_right = 54
+offset_bottom = 232.0
+mouse_filter = 2
+color = Color(1, 0.819608, 0.4, 1)
+
+[node name="Tip" type="ColorRect" parent="EqualizerLayer/EqualizerLeft/Bar4"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -5.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+color = Color(1, 0.95, 0.98, 1)
+
+[node name="Bar5" type="ColorRect" parent="EqualizerLayer/EqualizerLeft"]
+offset_left = 60
+offset_top = 168.0
+offset_right = 69
+offset_bottom = 232.0
+mouse_filter = 2
+color = Color(1, 0.309804, 0.639216, 1)
+
+[node name="Tip" type="ColorRect" parent="EqualizerLayer/EqualizerLeft/Bar5"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -5.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+color = Color(1, 0.95, 0.98, 1)
+
+[node name="Bar6" type="ColorRect" parent="EqualizerLayer/EqualizerLeft"]
+offset_left = 75
+offset_top = 168.0
+offset_right = 84
+offset_bottom = 232.0
+mouse_filter = 2
+color = Color(1, 0.309804, 0.639216, 1)
+
+[node name="Tip" type="ColorRect" parent="EqualizerLayer/EqualizerLeft/Bar6"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -5.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+color = Color(1, 0.95, 0.98, 1)
+
+[node name="Bar7" type="ColorRect" parent="EqualizerLayer/EqualizerLeft"]
+offset_left = 90
+offset_top = 168.0
+offset_right = 99
+offset_bottom = 232.0
+mouse_filter = 2
+color = Color(1, 0.819608, 0.4, 1)
+
+[node name="Tip" type="ColorRect" parent="EqualizerLayer/EqualizerLeft/Bar7"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -5.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+color = Color(1, 0.95, 0.98, 1)
+
+[node name="EqualizerRight" type="Control" parent="EqualizerLayer"]
+offset_left = 1796
+offset_top = 516.0
+offset_right = 1904
+offset_bottom = 748.0
+mouse_filter = 2
+
+[node name="Bar1" type="ColorRect" parent="EqualizerLayer/EqualizerRight"]
+offset_left = 0
+offset_top = 168.0
+offset_right = 9
+offset_bottom = 232.0
+mouse_filter = 2
+color = Color(1, 0.309804, 0.639216, 1)
+
+[node name="Tip" type="ColorRect" parent="EqualizerLayer/EqualizerRight/Bar1"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -5.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+color = Color(1, 0.95, 0.98, 1)
+
+[node name="Bar2" type="ColorRect" parent="EqualizerLayer/EqualizerRight"]
+offset_left = 15
+offset_top = 168.0
+offset_right = 24
+offset_bottom = 232.0
+mouse_filter = 2
+color = Color(1, 0.309804, 0.639216, 1)
+
+[node name="Tip" type="ColorRect" parent="EqualizerLayer/EqualizerRight/Bar2"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -5.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+color = Color(1, 0.95, 0.98, 1)
+
+[node name="Bar3" type="ColorRect" parent="EqualizerLayer/EqualizerRight"]
+offset_left = 30
+offset_top = 168.0
+offset_right = 39
+offset_bottom = 232.0
+mouse_filter = 2
+color = Color(1, 0.819608, 0.4, 1)
+
+[node name="Tip" type="ColorRect" parent="EqualizerLayer/EqualizerRight/Bar3"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -5.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+color = Color(1, 0.95, 0.98, 1)
+
+[node name="Bar4" type="ColorRect" parent="EqualizerLayer/EqualizerRight"]
+offset_left = 45
+offset_top = 168.0
+offset_right = 54
+offset_bottom = 232.0
+mouse_filter = 2
+color = Color(1, 0.309804, 0.639216, 1)
+
+[node name="Tip" type="ColorRect" parent="EqualizerLayer/EqualizerRight/Bar4"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -5.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+color = Color(1, 0.95, 0.98, 1)
+
+[node name="Bar5" type="ColorRect" parent="EqualizerLayer/EqualizerRight"]
+offset_left = 60
+offset_top = 168.0
+offset_right = 69
+offset_bottom = 232.0
+mouse_filter = 2
+color = Color(1, 0.309804, 0.639216, 1)
+
+[node name="Tip" type="ColorRect" parent="EqualizerLayer/EqualizerRight/Bar5"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -5.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+color = Color(1, 0.95, 0.98, 1)
+
+[node name="Bar6" type="ColorRect" parent="EqualizerLayer/EqualizerRight"]
+offset_left = 75
+offset_top = 168.0
+offset_right = 84
+offset_bottom = 232.0
+mouse_filter = 2
+color = Color(1, 0.819608, 0.4, 1)
+
+[node name="Tip" type="ColorRect" parent="EqualizerLayer/EqualizerRight/Bar6"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -5.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+color = Color(1, 0.95, 0.98, 1)
+
+[node name="Bar7" type="ColorRect" parent="EqualizerLayer/EqualizerRight"]
+offset_left = 90
+offset_top = 168.0
+offset_right = 99
+offset_bottom = 232.0
+mouse_filter = 2
+color = Color(1, 0.309804, 0.639216, 1)
+
+[node name="Tip" type="ColorRect" parent="EqualizerLayer/EqualizerRight/Bar7"]
+layout_mode = 1
+anchors_preset = 12
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -5.0
+grow_horizontal = 2
+grow_vertical = 0
+mouse_filter = 2
+color = Color(1, 0.95, 0.98, 1)
+
+[node name="SparkleLayer" type="Parallax2D" parent="."]
+
+[node name="Sparkle1" parent="SparkleLayer" instance=ExtResource("3_sparkle")]
+position = Vector2(170, 115)
+scale = Vector2(16, 16)
+modulate = Color(1, 0.82, 0.4, 0.52)
+metadata/phase = 0
+
+[node name="Sparkle2" parent="SparkleLayer" instance=ExtResource("3_sparkle")]
+position = Vector2(600, 145)
+scale = Vector2(10, 10)
+modulate = Color(1, 0.55, 0.78, 0.42)
+metadata/phase = 1.2
+
+[node name="Sparkle3" parent="SparkleLayer" instance=ExtResource("3_sparkle")]
+position = Vector2(1320, 132)
+scale = Vector2(12, 12)
+modulate = Color(0.55, 0.92, 1, 0.42)
+metadata/phase = 2.4
+
+[node name="Sparkle4" parent="SparkleLayer" instance=ExtResource("3_sparkle")]
+position = Vector2(1745, 105)
+scale = Vector2(16, 16)
+modulate = Color(1, 0.82, 0.4, 0.5)
+metadata/phase = 0.8
+
+[node name="Sparkle5" parent="SparkleLayer" instance=ExtResource("3_sparkle")]
+position = Vector2(335, 430)
+scale = Vector2(10, 10)
+modulate = Color(1, 0.55, 0.78, 0.4)
+metadata/phase = 2.1
+
+[node name="Sparkle6" parent="SparkleLayer" instance=ExtResource("3_sparkle")]
+position = Vector2(1585, 430)
+scale = Vector2(10, 10)
+modulate = Color(0.55, 0.92, 1, 0.38)
+metadata/phase = 1.7
+
+[node name="Sparkle7" parent="SparkleLayer" instance=ExtResource("3_sparkle")]
+position = Vector2(260, 700)
+scale = Vector2(13, 13)
+modulate = Color(1, 0.82, 0.4, 0.4)
+metadata/phase = 2.8
+
+[node name="Sparkle8" parent="SparkleLayer" instance=ExtResource("3_sparkle")]
+position = Vector2(1665, 720)
+scale = Vector2(12, 12)
+modulate = Color(1, 0.55, 0.78, 0.4)
+metadata/phase = 0.4
+
+[node name="Sparkle9" parent="SparkleLayer" instance=ExtResource("3_sparkle")]
+position = Vector2(1100, 76)
+scale = Vector2(9, 9)
+modulate = Color(0.55, 0.92, 1, 0.36)
+metadata/phase = 3

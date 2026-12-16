@@ -4,6 +4,20 @@
 
 Запись добавляется после значимого этапа, механики или явного одобрения владельцем («да, топ, это заебись»). Формат: дата и этап; одобрение владельца; текущее состояние (что работает, ключевые файлы, параметры, решения и ограничения); проверка; открытые вопросы и следующий шаг.
 
+## 2026-12-16 — этап 20: фон переведён на сцены и узлы
+
+**Одобрение владельца:** пока нет; требование работать через сцены/узлы/слои движка вместо процедурного `_draw()`, плюс новые замечания по роллу и длине hold/transfer.
+
+**Что работает сейчас:**
+- `scenes/ui/parallax_backdrop.tscn`: `Sky` (`TextureRect` + `GradientTexture2D`), `Frame` (`ColorRect`), `FarLayer`/`MidLayer`/`NearLayer`/`SparkleLayer` (`Parallax2D`), `EqualizerLayer` (`Control` с `ColorRect`-барами), `MidLayer/CardLeft|CardRight`, `MidLayer/Hearts`. Компоненты: `scenes/ui/components/heart_shape.tscn`, `sparkle_shape.tscn`, `leopard_cluster.tscn`.
+- `scripts/ui/parallax_backdrop.gd` анимирует узлы и `scroll_offset`; `F2` скрывает только декоративные слои (`Sky`/`Frame` остаются). Меню обновляет декор с `PARALLAX_MENU_FPS`, игра — каждый кадр.
+- `scenes/main/main.tscn` инстанцирует фон на `CanvasLayer.layer = -10`; `scripts/main.gd` очищен от фоновых `PARALLAX_*` таблиц и painter-функций, оставлен `_sync_backdrop_driver()`.
+- `GameSettings`: `PARALLAX_ENABLED = true`, `PARALLAX_STRENGTH = 1.0`, `PARALLAX_MENU_FPS = 20.0`.
+
+**Проверка:** import чистый; `run_tests.gd` — **521**; `run_app_flow.gd` — **80** (структура сцены фона + `scroll_offset` + `F2`); визуально проверено меню 1920×1080 с фоном и `F2`-fallback.
+
+**Открытые вопросы / следующий шаг:** переделать визуал ролла в две параллельные дорожки удержания аккорда `F+J`; ограничить hold/transfer сегментами до 25% высоты поля; затем переводить меню/поле/HUD/оверлеи из `_draw()` в сцены. Локальная правка `project.godot` не коммитится; посторонние `AGENTS.md`/`.ai` не включать в коммиты этапа.
+
 ## 2026-12-16 — этап 19: многослойный параллакс-шаблон
 
 **Одобрение владельца:** пока нет; запрос на не сухой Y2K/gyaru-фон.

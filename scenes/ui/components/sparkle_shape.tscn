@@ -1,0 +1,12 @@
+[gd_scene format=3]
+
+[node name="SparkleShape" type="Node2D"]
+
+[node name="Horizontal" type="Polygon2D" parent="."]
+polygon = PackedVector2Array(-1, 0, 0, -0.28, 1, 0, 0, 0.28)
+
+[node name="Vertical" type="Polygon2D" parent="."]
+polygon = PackedVector2Array(0, -1, 0.28, 0, 0, 1, -0.28, 0)
+
+[node name="Core" type="Polygon2D" parent="."]
+polygon = PackedVector2Array(0.18, 0, 0.166298, 0.068883, 0.127279, 0.127279, 0.068883, 0.166298, 0, 0.18, -0.068883, 0.166298, -0.127279, 0.127279, -0.166298, 0.068883, -0.18, 0, -0.166298, -0.068883, -0.127279, -0.127279, -0.068883, -0.166298, 0, -0.18, 0.068883, -0.166298, 0.127279, -0.127279, 0.166298, -0.068883)

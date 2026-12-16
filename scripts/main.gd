@@ -7,6 +7,7 @@ const Analyzer = preload("res://scripts/audio/audio_analyzer.gd")
 const Pipeline = preload("res://scripts/audio/track_pipeline.gd")
 const Generator = preload("res://scripts/gameplay/beatmap_generator.gd")
 const Library = preload("res://scripts/audio/track_library.gd")
+const ParallaxBackdrop = preload("res://scripts/ui/parallax_backdrop.gd")
 
 const FIELD_RECT := Rect2(360.0, 166.0, 1200.0, 700.0)
 const HALF_WIDTH := 600.0
@@ -33,8 +34,6 @@ const TRACK_PREV_BUTTON := Rect2(468.0, 478.0, 54.0, 40.0)
 const TRACK_NEXT_BUTTON := Rect2(1398.0, 478.0, 54.0, 40.0)
 const TRACK_SELECTOR_RECT := Rect2(532.0, 478.0, 856.0, 40.0)
 
-const COLOR_BG_TOP := Color("#10051c")
-const COLOR_BG_BOTTOM := Color("#38112f")
 const COLOR_PINK := Color("#ff4fa3")
 const COLOR_PINK_LIGHT := Color("#ffd0e8")
 const COLOR_GOLD := Color("#ffd166")
@@ -45,65 +44,6 @@ const COLOR_LEFT := Color("#ff4fa3")
 const COLOR_RIGHT := Color("#b88a67")
 const SIDE_COLORS := [COLOR_LEFT, COLOR_RIGHT]
 const SIDE_NAMES := ["LEFT", "RIGHT"]
-
-# ---- Parallax backdrop template ---------------------------------------------
-# Simple primitive layers inspired by the Y2K gyaru concepts. Each table is a
-# drop-in slot for future hand-drawn art: replace positions/colors or swap a
-# layer painter without touching gameplay drawing.
-const PARALLAX_BOKEH := [
-	{"pos": Vector2(1380.0, 350.0), "radius": 470.0, "color": Color(1.0, 0.12, 0.55, 0.050)},
-	{"pos": Vector2(420.0, 300.0), "radius": 250.0, "color": Color(0.45, 0.54, 1.0, 0.045)},
-	{"pos": Vector2(1620.0, 880.0), "radius": 320.0, "color": Color(0.65, 0.20, 1.0, 0.048)},
-	{"pos": Vector2(250.0, 910.0), "radius": 280.0, "color": Color(1.0, 0.55, 0.72, 0.040)},
-]
-const PARALLAX_BEAMS := [
-	{"top": Vector2(1090.0, 0.0), "width": 170.0, "skew": 390.0, "color": Color(1.0, 0.35, 0.75, 0.036)},
-	{"top": Vector2(1400.0, 0.0), "width": 90.0, "skew": 300.0, "color": Color(1.0, 0.82, 0.40, 0.030)},
-	{"top": Vector2(720.0, 0.0), "width": 120.0, "skew": 260.0, "color": Color(0.50, 0.75, 1.0, 0.024)},
-]
-const PARALLAX_HEARTS := [
-	{"pos": Vector2(150.0, 180.0), "size": 38.0, "color": Color(1.0, 0.82, 0.40, 0.16), "phase": 0.0},
-	{"pos": Vector2(1770.0, 160.0), "size": 34.0, "color": Color(1.0, 0.31, 0.64, 0.18), "phase": 1.4},
-	{"pos": Vector2(320.0, 255.0), "size": 22.0, "color": Color(0.46, 0.90, 1.0, 0.10), "phase": 2.5},
-	{"pos": Vector2(1600.0, 255.0), "size": 24.0, "color": Color(1.0, 0.31, 0.64, 0.10), "phase": 0.8},
-	{"pos": Vector2(120.0, 880.0), "size": 40.0, "color": Color(1.0, 0.31, 0.64, 0.10), "phase": 2.0},
-	{"pos": Vector2(1800.0, 890.0), "size": 42.0, "color": Color(1.0, 0.82, 0.40, 0.13), "phase": 3.1},
-]
-const PARALLAX_LEOPARD := [
-	{"pos": Vector2(235.0, 300.0), "scale": 1.00},
-	{"pos": Vector2(1685.0, 290.0), "scale": 0.95},
-	{"pos": Vector2(230.0, 790.0), "scale": 0.85},
-	{"pos": Vector2(1690.0, 805.0), "scale": 0.95},
-	{"pos": Vector2(84.0, 460.0), "scale": 0.72},
-	{"pos": Vector2(1836.0, 455.0), "scale": 0.72},
-]
-const PARALLAX_CARDS := [
-	{
-		"pos": Vector2(210.0, 530.0),
-		"size": Vector2(150.0, 192.0),
-		"rotation": -0.14,
-		"accent": Color("#ff4fa3"),
-		"inner": Color("#4a174e"),
-	},
-	{
-		"pos": Vector2(1715.0, 610.0),
-		"size": Vector2(162.0, 202.0),
-		"rotation": 0.12,
-		"accent": Color("#ffd166"),
-		"inner": Color("#2a2c6e"),
-	},
-]
-const PARALLAX_SPARKLES := [
-	{"pos": Vector2(170.0, 115.0), "size": 16.0, "color": Color(1.0, 0.82, 0.40, 0.52), "phase": 0.0},
-	{"pos": Vector2(600.0, 145.0), "size": 10.0, "color": Color(1.0, 0.55, 0.78, 0.42), "phase": 1.2},
-	{"pos": Vector2(1320.0, 132.0), "size": 12.0, "color": Color(0.55, 0.92, 1.0, 0.42), "phase": 2.4},
-	{"pos": Vector2(1745.0, 105.0), "size": 16.0, "color": Color(1.0, 0.82, 0.40, 0.50), "phase": 0.8},
-	{"pos": Vector2(335.0, 430.0), "size": 10.0, "color": Color(1.0, 0.55, 0.78, 0.40), "phase": 2.1},
-	{"pos": Vector2(1585.0, 430.0), "size": 10.0, "color": Color(0.55, 0.92, 1.0, 0.38), "phase": 1.7},
-	{"pos": Vector2(260.0, 700.0), "size": 13.0, "color": Color(1.0, 0.82, 0.40, 0.40), "phase": 2.8},
-	{"pos": Vector2(1665.0, 720.0), "size": 12.0, "color": Color(1.0, 0.55, 0.78, 0.40), "phase": 0.4},
-	{"pos": Vector2(1100.0, 76.0), "size": 9.0, "color": Color(0.55, 0.92, 1.0, 0.36), "phase": 3.0},
-]
 
 # One Cytus-style ball for every note: all blue, with two tones separating the
 # scan direction (light blue = line going up, deep blue = line going down).
@@ -131,6 +71,8 @@ const COLOR_ROLL_CORE := Color("#f4fdff")
 const COLOR_ROLL_CHARGE := Color("#ffd166")
 
 enum ScreenState { MENU, PLAYING, PAUSED, RESULT, COUNTDOWN }
+
+@onready var _backdrop: ParallaxBackdrop = $ParallaxBackdrop
 
 var _screen := ScreenState.MENU
 var _chart: Dictionary = {}
@@ -167,8 +109,6 @@ var _chord_partner_by_id: Dictionary = {}
 var _transfer_target_by_id: Dictionary = {}
 var _hud_group_cursor := 0
 var _panel_style_cache: Dictionary = {}
-var _parallax_enabled := Settings.PARALLAX_ENABLED
-var _parallax_redraw_accum := 0.0
 var _analysis_cache: Dictionary = {}
 var _chart_cache: Dictionary = {}
 var _calc_thread: Thread = null
@@ -181,6 +121,10 @@ var _audio_track_path := ""
 func _ready() -> void:
 	_configure_startup_window()
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_backdrop.parallax_strength = Settings.PARALLAX_STRENGTH
+	_backdrop.menu_animation_fps = Settings.PARALLAX_MENU_FPS
+	_backdrop.set_backdrop_enabled(Settings.PARALLAX_ENABLED)
+	_backdrop.clear_external_driver()
 	_offset_ms = Settings.load_audio_offset_ms()
 	_difficulty = Settings.load_difficulty()
 	_speed = Settings.load_speed(_difficulty)
@@ -593,6 +537,7 @@ func _start_game() -> void:
 	_screen = ScreenState.COUNTDOWN
 	_audio.stop()
 	_audio.stream_paused = false
+	_sync_backdrop_driver()
 
 
 func _begin_playback() -> void:
@@ -654,6 +599,7 @@ func _go_to_menu() -> void:
 	_screen = ScreenState.MENU
 	for lane in Rules.LANE_COUNT:
 		_lane_down[lane] = false
+	_backdrop.clear_external_driver()
 	queue_redraw()
 
 func _adjust_offset(delta_ms: float) -> void:
@@ -741,8 +687,7 @@ func _input(event: InputEvent) -> void:
 		_toggle_fullscreen()
 		return
 	if _key_matches(key, KEY_F2) and key.pressed:
-		_parallax_enabled = not _parallax_enabled
-		queue_redraw()
+		_backdrop.toggle_backdrop()
 		return
 	if _is_analyzing:
 		return
@@ -840,15 +785,11 @@ func _process(delta: float) -> void:
 			var result: Dictionary = _calc_thread.wait_to_finish()
 			_calc_thread = null
 			_finish_background_calculation(result)
+		_sync_backdrop_driver()
 		queue_redraw()
 		return
 	if _screen == ScreenState.MENU:
-		if _parallax_enabled and Settings.PARALLAX_MENU_FPS > 0.0:
-			_parallax_redraw_accum += delta
-			var redraw_interval := 1.0 / Settings.PARALLAX_MENU_FPS
-			if _parallax_redraw_accum >= redraw_interval:
-				_parallax_redraw_accum = fmod(_parallax_redraw_accum, redraw_interval)
-				queue_redraw()
+		_sync_backdrop_driver()
 		return
 	if _screen == ScreenState.COUNTDOWN and _session != null:
 		_countdown_remaining -= delta
@@ -866,11 +807,11 @@ func _process(delta: float) -> void:
 			_song_time_sec = maxf(_song_time_sec, float(_chart["duration_sec"]))
 			_session.advance(_song_time_sec + Rules.HIT_WINDOW_MS / 1000.0 + 0.05, _lane_down)
 			_finish_game()
+	_sync_backdrop_driver()
 	queue_redraw()
 
 
 func _draw() -> void:
-	_draw_backdrop()
 	if _screen == ScreenState.MENU:
 		_draw_menu()
 	elif _screen == ScreenState.COUNTDOWN:
@@ -885,306 +826,17 @@ func _draw() -> void:
 		_draw_result_overlay()
 
 
-func _draw_backdrop() -> void:
-	if not _parallax_enabled:
-		_draw_backdrop_plain()
+func _sync_backdrop_driver() -> void:
+	if _screen == ScreenState.MENU or _session == null or _session.timeline == null:
+		_backdrop.clear_external_driver()
 		return
-	_draw_backdrop_sky()
-	var driver := _backdrop_parallax_driver()
-	_draw_backdrop_far(driver * 10.0)
-	_draw_backdrop_mid(driver * 24.0)
-	_draw_backdrop_frame()
-	_draw_backdrop_near(driver * 44.0)
-
-
-func _draw_backdrop_plain() -> void:
-	var bands := 18
-	for band in bands:
-		var amount := float(band) / float(bands - 1)
-		draw_rect(
-			Rect2(0.0, amount * 1080.0, 1920.0, 1080.0 / float(bands) + 1.0),
-			COLOR_BG_TOP.lerp(COLOR_BG_BOTTOM, amount)
-		)
-	draw_circle(Vector2(1380.0, 350.0), 470.0, Color(1.0, 0.12, 0.55, 0.045))
-	draw_circle(Vector2(420.0, 300.0), 250.0, Color(0.45, 0.54, 1.0, 0.04))
-	for stripe in 8:
-		var x := 1100.0 + stripe * 120.0
-		draw_line(Vector2(x, 0.0), Vector2(x - 510.0, 910.0), Color(1.0, 0.45, 0.78, 0.032), 16.0)
-	draw_rect(Rect2(0.0, 0.0, 130.0, 960.0), Color(0.035, 0.015, 0.065, 0.62))
-	draw_rect(Rect2(1790.0, 0.0, 130.0, 960.0), Color(0.035, 0.015, 0.065, 0.62))
-	draw_rect(Rect2(0.0, 970.0, 1920.0, 110.0), Color("#0d0616"))
-	draw_line(Vector2(0.0, 970.0), Vector2(1920.0, 970.0), Color(1.0, 0.27, 0.65, 0.36), 3.0)
-
-
-func _draw_backdrop_sky() -> void:
-	var bands := 18
-	for band in bands:
-		var amount := float(band) / float(bands - 1)
-		draw_rect(
-			Rect2(0.0, amount * 1080.0, 1920.0, 1080.0 / float(bands) + 1.0),
-			COLOR_BG_TOP.lerp(COLOR_BG_BOTTOM, amount)
-		)
-
-
-func _backdrop_parallax_driver() -> Vector2:
-	var strength := Settings.PARALLAX_STRENGTH
-	if _session != null and _screen != ScreenState.MENU and _session.timeline != null:
-		var field_top := FIELD_RECT.position.y
-		var field_bottom := FIELD_RECT.end.y
-		var line_y: float = _session.timeline.line_y(_song_time_sec, field_top, field_bottom)
-		var y_norm := clampf((line_y - field_top) / maxf(field_bottom - field_top, 1.0), 0.0, 1.0) * 2.0 - 1.0
-		var duration := maxf(float(_chart.get("duration_sec", 1.0)), 1.0)
-		var progress := clampf(_song_time_sec / duration, 0.0, 1.0)
-		return Vector2(sin(progress * TAU), y_norm) * strength
-	return Vector2(sin(_anim_time * 0.23), cos(_anim_time * 0.19)) * 0.65 * strength
-
-
-func _draw_backdrop_far(offset: Vector2) -> void:
-	# Far layer: bokeh lights and studio spotlight cones.
-	for entry_v: Variant in PARALLAX_BOKEH:
-		var entry: Dictionary = entry_v
-		var pos: Vector2 = entry["pos"] + offset
-		draw_circle(pos, float(entry["radius"]), entry["color"])
-	for beam_v: Variant in PARALLAX_BEAMS:
-		var beam: Dictionary = beam_v
-		var top: Vector2 = beam["top"] + offset
-		var width := float(beam["width"])
-		var skew := float(beam["skew"])
-		var beam_color: Color = beam["color"]
-		draw_polygon(
-			PackedVector2Array([
-				top,
-				top + Vector2(width, 0.0),
-				Vector2(top.x + width - skew, 970.0) + offset,
-				Vector2(top.x - skew, 970.0) + offset,
-			]),
-			PackedColorArray([
-				beam_color,
-				Color(beam_color, beam_color.a * 0.85),
-				Color(beam_color, 0.0),
-				Color(beam_color, 0.0),
-			])
-		)
-	for stripe in 7:
-		var x := 1110.0 + float(stripe) * 120.0
-		var phase := fmod(_anim_time * 14.0, 120.0)
-		draw_line(
-			Vector2(x + phase, 0.0) + offset * 0.5,
-			Vector2(x - 500.0 + phase, 965.0) + offset * 0.5,
-			Color(1.0, 0.45, 0.78, 0.018),
-			12.0
-		)
-
-
-func _draw_backdrop_mid(offset: Vector2) -> void:
-	# Mid layer: photo cards, hearts and leopard rosettes. Positions live in
-	# PARALLAX_CARDS / PARALLAX_HEARTS / PARALLAX_LEOPARD above.
-	for card_v: Variant in PARALLAX_CARDS:
-		_draw_parallax_card(card_v, offset)
-	for cluster_v: Variant in PARALLAX_LEOPARD:
-		var cluster: Dictionary = cluster_v
-		_draw_leopard_cluster((cluster["pos"] as Vector2) + offset, float(cluster["scale"]))
-	for heart_v: Variant in PARALLAX_HEARTS:
-		var heart: Dictionary = heart_v
-		var phase := float(heart["phase"])
-		var bob := Vector2(0.0, sin(_anim_time * 1.8 + phase) * 4.0)
-		var pulse := 0.92 + 0.08 * sin(_anim_time * 2.0 + phase)
-		var heart_color: Color = heart["color"]
-		_draw_heart(
-			(heart["pos"] as Vector2) + offset + bob,
-			float(heart["size"]) * pulse,
-			Color(heart_color, heart_color.a * (0.72 + 0.28 * (0.5 + 0.5 * sin(_anim_time * 1.6 + phase))))
-		)
-
-
-func _draw_backdrop_frame() -> void:
-	draw_rect(Rect2(0.0, 0.0, 130.0, 960.0), Color(0.035, 0.015, 0.065, 0.56))
-	draw_rect(Rect2(1790.0, 0.0, 130.0, 960.0), Color(0.035, 0.015, 0.065, 0.56))
-	draw_line(Vector2(130.0, 0.0), Vector2(130.0, 960.0), Color(1.0, 0.45, 0.78, 0.12), 2.0)
-	draw_line(Vector2(1790.0, 0.0), Vector2(1790.0, 960.0), Color(1.0, 0.45, 0.78, 0.12), 2.0)
-	draw_rect(Rect2(0.0, 970.0, 1920.0, 110.0), Color(0.051, 0.024, 0.086, 0.96))
-	draw_line(Vector2(0.0, 970.0), Vector2(1920.0, 970.0), Color(1.0, 0.27, 0.65, 0.36), 3.0)
-
-
-func _draw_backdrop_near(offset: Vector2) -> void:
-	# Near layer: corner ribbons, pulsing LED equalizers and twinkling sparkles.
-	draw_arc(
-		Vector2(40.0, 1080.0) + offset * 0.40,
-		330.0,
-		-PI * 0.52,
-		-PI * 0.06,
-		28,
-		Color(COLOR_PINK, 0.15),
-		32.0,
-		true
-	)
-	draw_arc(
-		Vector2(40.0, 1080.0) + offset * 0.40,
-		392.0,
-		-PI * 0.46,
-		-PI * 0.11,
-		28,
-		Color(COLOR_GOLD, 0.10),
-		9.0,
-		true
-	)
-	draw_arc(
-		Vector2(1880.0, 1080.0) + offset * 0.40,
-		360.0,
-		-PI * 0.94,
-		-PI * 0.48,
-		28,
-		Color(COLOR_GOLD, 0.12),
-		24.0,
-		true
-	)
-	draw_arc(
-		Vector2(1880.0, 1080.0) + offset * 0.40,
-		422.0,
-		-PI * 0.90,
-		-PI * 0.57,
-		28,
-		Color(COLOR_CYAN, 0.08),
-		8.0,
-		true
-	)
-	for side in 2:
-		var base_x := 18.0 if side == 0 else 1796.0
-		for bar in 7:
-			var wave := 0.5 + 0.5 * sin(_anim_time * (1.9 + 0.17 * float(bar)) + float(bar) * 0.82 + float(side) * 1.4)
-			var bar_height := 64.0 + 168.0 * wave
-			var bar_rect := Rect2(base_x + float(bar) * 15.0, 748.0 - bar_height, 9.0, bar_height)
-			var bar_color := COLOR_PINK if (bar + side) % 3 != 0 else COLOR_GOLD
-			draw_rect(bar_rect, Color(bar_color, 0.24 + 0.20 * wave), true)
-			draw_rect(
-				Rect2(bar_rect.position.x, bar_rect.end.y - 5.0, bar_rect.size.x, 5.0),
-				Color(1.0, 0.95, 0.98, 0.20 + 0.24 * wave),
-				true
-			)
-	for sparkle_v: Variant in PARALLAX_SPARKLES:
-		var sparkle: Dictionary = sparkle_v
-		var phase := float(sparkle["phase"])
-		var twinkle := 0.55 + 0.45 * (0.5 + 0.5 * sin(_anim_time * 2.8 + phase))
-		var sparkle_color: Color = sparkle["color"]
-		var size := float(sparkle["size"]) * (0.78 + 0.22 * twinkle)
-		_draw_sparkle(
-			(sparkle["pos"] as Vector2) + offset,
-			size,
-			Color(sparkle_color, sparkle_color.a * twinkle)
-		)
-
-
-func _draw_heart(center: Vector2, size: float, color: Color, rotation: float = 0.0) -> void:
-	var points := PackedVector2Array()
-	var cos_r := cos(rotation)
-	var sin_r := sin(rotation)
-	var scale := size / 22.0
-	for index in 24:
-		var t := TAU * float(index) / 24.0
-		var local := Vector2(
-			16.0 * pow(sin(t), 3.0),
-			-(13.0 * cos(t) - 5.0 * cos(2.0 * t) - 2.0 * cos(3.0 * t) - cos(4.0 * t))
-		) * scale
-		points.append(center + Vector2(local.x * cos_r - local.y * sin_r, local.x * sin_r + local.y * cos_r))
-	draw_colored_polygon(points, color)
-
-
-func _draw_sparkle(center: Vector2, size: float, color: Color) -> void:
-	var horizontal := size
-	var vertical := size * 0.28
-	draw_colored_polygon(
-		PackedVector2Array([
-			center + Vector2(-horizontal, 0.0),
-			center + Vector2(0.0, -vertical),
-			center + Vector2(horizontal, 0.0),
-			center + Vector2(0.0, vertical),
-		]),
-		color
-	)
-	draw_colored_polygon(
-		PackedVector2Array([
-			center + Vector2(0.0, -horizontal),
-			center + Vector2(vertical, 0.0),
-			center + Vector2(0.0, horizontal),
-			center + Vector2(-vertical, 0.0),
-		]),
-		color
-	)
-	draw_circle(center, maxf(1.5, size * 0.18), Color(1.0, 0.98, 0.95, minf(1.0, color.a * 1.2)))
-
-
-func _draw_parallax_card(card_v: Variant, offset: Vector2) -> void:
-	var card: Dictionary = card_v
-	var center: Vector2 = (card["pos"] as Vector2) + offset
-	var size: Vector2 = card["size"]
-	var rotation := float(card["rotation"])
-	var accent: Color = card["accent"]
-	var inner: Color = card["inner"]
-	var half := size * 0.5
-	var cos_r := cos(rotation)
-	var sin_r := sin(rotation)
-	var outer := PackedVector2Array([
-		center + Vector2(-half.x * cos_r + half.y * sin_r, -half.x * sin_r - half.y * cos_r),
-		center + Vector2(half.x * cos_r + half.y * sin_r, half.x * sin_r - half.y * cos_r),
-		center + Vector2(half.x * cos_r - half.y * sin_r, half.x * sin_r + half.y * cos_r),
-		center + Vector2(-half.x * cos_r - half.y * sin_r, -half.x * sin_r + half.y * cos_r),
-	])
-	draw_colored_polygon(outer, Color(0.055, 0.022, 0.095, 0.86))
-	var closed := PackedVector2Array([outer[0], outer[1], outer[2], outer[3], outer[0]])
-	draw_polyline(closed, Color(accent, 0.42), 3.0, true)
-	var inner_half := Vector2(half.x - 13.0, half.y - 31.0)
-	var inner_center := center + Vector2(0.0, -11.0)
-	var inner_points := PackedVector2Array([
-		inner_center + Vector2(-inner_half.x * cos_r + inner_half.y * sin_r, -inner_half.x * sin_r - inner_half.y * cos_r),
-		inner_center + Vector2(inner_half.x * cos_r + inner_half.y * sin_r, inner_half.x * sin_r - inner_half.y * cos_r),
-		inner_center + Vector2(inner_half.x * cos_r - inner_half.y * sin_r, inner_half.x * sin_r + inner_half.y * cos_r),
-		inner_center + Vector2(-inner_half.x * cos_r - inner_half.y * sin_r, -inner_half.x * sin_r + inner_half.y * cos_r),
-	])
-	draw_colored_polygon(inner_points, Color(inner, 0.74))
-	draw_circle(inner_center + Vector2(-18.0, -16.0), 42.0, Color(accent, 0.11))
-	_draw_heart(inner_center + Vector2(0.0, 4.0), 24.0, Color(accent.lightened(0.25), 0.72), rotation)
-	var caption_a := Vector2(-half.x + 18.0, half.y - 20.0)
-	var caption_b := Vector2(half.x - 34.0, half.y - 20.0)
-	var caption_c := Vector2(-half.x + 18.0, half.y - 10.0)
-	var caption_d := Vector2(-half.x + 54.0, half.y - 10.0)
-	draw_line(
-		center + Vector2(caption_a.x * cos_r - caption_a.y * sin_r, caption_a.x * sin_r + caption_a.y * cos_r),
-		center + Vector2(caption_b.x * cos_r - caption_b.y * sin_r, caption_b.x * sin_r + caption_b.y * cos_r),
-		Color(accent, 0.42),
-		3.0,
-		true
-	)
-	draw_line(
-		center + Vector2(caption_c.x * cos_r - caption_c.y * sin_r, caption_c.x * sin_r + caption_c.y * cos_r),
-		center + Vector2(caption_d.x * cos_r - caption_d.y * sin_r, caption_d.x * sin_r + caption_d.y * cos_r),
-		Color(1.0, 0.88, 0.94, 0.30),
-		2.0,
-		true
-	)
-
-
-func _draw_leopard_cluster(center: Vector2, scale: float) -> void:
-	var offsets := [
-		Vector2(0.0, 0.0),
-		Vector2(24.0, -16.0),
-		Vector2(-20.0, 18.0),
-		Vector2(22.0, 20.0),
-		Vector2(-26.0, -20.0),
-	]
-	for index in offsets.size():
-		var rosette_center := center + (offsets[index] as Vector2) * scale
-		var radius := (7.0 + float(index % 2) * 2.0) * scale
-		draw_arc(
-			rosette_center,
-			radius,
-			0.20 + float(index) * 0.33,
-			TAU - 0.22 + float(index) * 0.11,
-			14,
-			Color(0.95, 0.70, 0.32, 0.18),
-			3.2 * scale,
-			true
-		)
-		draw_circle(rosette_center, radius * 0.42, Color(0.18, 0.08, 0.16, 0.28))
+	var field_top := FIELD_RECT.position.y
+	var field_bottom := FIELD_RECT.end.y
+	var line_y: float = _session.timeline.line_y(_song_time_sec, field_top, field_bottom)
+	var y_norm := clampf((line_y - field_top) / maxf(field_bottom - field_top, 1.0), 0.0, 1.0) * 2.0 - 1.0
+	var duration := maxf(float(_chart.get("duration_sec", 1.0)), 1.0)
+	var progress := clampf(_song_time_sec / duration, 0.0, 1.0)
+	_backdrop.set_external_driver(Vector2(sin(progress * TAU), y_norm))
 
 
 func _draw_menu() -> void:

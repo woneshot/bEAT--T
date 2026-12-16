@@ -46,7 +46,7 @@ godot --path .
 - Скорость линии задаёт число долей в проходе: `SPEED_BEATS_PER_PASS` — SLOW 8, MID 4 (как раньше), FAST 2, EXTRA 1. Музыкальная сетка генератора всегда 4/4 с 16-ми долями.
 - Ограничения паттернов, сложности и матрица доступности скоростей: `PATTERN_OPTIONS`, `DIFFICULTY_CONFIG`, `DIFFICULTY_ALLOWED_SPEEDS` в `scripts/gameplay/game_settings.gd`.
 - Длительность/частота hold, окно появления и отсчёт старта: `hold_duration_beats`, `hold_min_duration_ms`, `hold_cooldown_beats`, `max_hold_ratio`, `hold_sustain_threshold`, `NOTE_APPEAR_SECONDS`, `NOTE_START_SCALE`, `START_COUNTDOWN_SECONDS` (3 с).
-- Параллакс-фон: `PARALLAX_ENABLED`, `PARALLAX_STRENGTH`, `PARALLAX_MENU_FPS` в `scripts/gameplay/game_settings.gd`; таблицы слоёв (`PARALLAX_BOKEH`, `PARALLAX_CARDS`, `PARALLAX_HEARTS`, `PARALLAX_LEOPARD`, `PARALLAX_SPARKLES`) и painter-функции находятся в `scripts/main.gd` и заменяются на готовый арт без изменения поля.
+- Параллакс-фон: редактируемая сцена `scenes/ui/parallax_backdrop.tscn` с отдельными `Parallax2D`-слоями (`FarLayer`, `MidLayer`, `NearLayer`, `SparkleLayer`), узлами `Sky`, `Frame`, `EqualizerLayer` и переиспользуемыми компонентами в `scenes/ui/components/`. Скрипт `scripts/ui/parallax_backdrop.gd` только анимирует узлы; переключатели `PARALLAX_ENABLED`, `PARALLAX_STRENGTH`, `PARALLAX_MENU_FPS` остаются в `scripts/gameplay/game_settings.gd`.
 - Калибровка: пользовательский offset хранится в `user://beat_settings.cfg`. Положительное значение задерживает ноты относительно слышимого звука. Задержка аудиовыхода Godot вычитается отдельно.
 
 ## Проверка
