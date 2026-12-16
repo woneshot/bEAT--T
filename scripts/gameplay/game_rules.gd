@@ -13,6 +13,9 @@ const SIDE_RIGHT := 1
 const PERFECT_WINDOW_MS := Settings.PERFECT_WINDOW_MS
 const GOOD_WINDOW_MS := Settings.GOOD_WINDOW_MS
 const HIT_WINDOW_MS := Settings.HIT_WINDOW_MS
+const HOLD_RELEASE_PERFECT_WINDOW_MS := Settings.HOLD_RELEASE_PERFECT_WINDOW_MS
+const HOLD_RELEASE_GOOD_WINDOW_MS := Settings.HOLD_RELEASE_GOOD_WINDOW_MS
+const HOLD_RELEASE_HIT_WINDOW_MS := Settings.HOLD_RELEASE_HIT_WINDOW_MS
 
 const SCORE_PERFECT := Settings.SCORE_PERFECT
 const SCORE_GOOD := Settings.SCORE_GOOD
@@ -31,6 +34,17 @@ static func judge_delta(delta_ms: float) -> String:
 	if absolute_delta <= GOOD_WINDOW_MS:
 		return "good"
 	if absolute_delta <= HIT_WINDOW_MS:
+		return "hit"
+	return "miss"
+
+
+static func judge_hold_release_delta(delta_ms: float) -> String:
+	var absolute_delta := absf(delta_ms)
+	if absolute_delta <= HOLD_RELEASE_PERFECT_WINDOW_MS:
+		return "perfect"
+	if absolute_delta <= HOLD_RELEASE_GOOD_WINDOW_MS:
+		return "good"
+	if absolute_delta <= HOLD_RELEASE_HIT_WINDOW_MS:
 		return "hit"
 	return "miss"
 

@@ -414,17 +414,17 @@ func _advance_hold(note: Dictionary, audio_time_sec: float, lane_down: Array) ->
 	var is_down := lane >= 0 and lane < lane_down.size() and bool(lane_down[lane])
 	var end_time := float(note["time_sec"]) + float(note["duration_sec"])
 	var head_grade := String(note["head_grade"])
-	var hit_window_sec := GameRules.HIT_WINDOW_MS / 1000.0
+	var release_window_sec := GameRules.HOLD_RELEASE_HIT_WINDOW_MS / 1000.0
 	if is_down:
-		# The key is still held. Give the player the hit window after the tail to
-		# release on time; holding past it completes the hold with a late release
-		# ("hit": sustained through the end, but the release moment was missed).
-		if audio_time_sec > end_time + hit_window_sec + 0.0005:
-			_finish_hold(note, audio_time_sec, _worse_grade(head_grade, "hit"), true)
+		# The key is still held. Give the player the release window after the
+		# tail; if they keep holding past it, cap the result at Good instead of
+		# letting the release timing erase a clean head.
+		if audio_time_sec > end_time + release_window_sec + 0.0005:
+			_finish_hold(note, audio_time_sec, _worse_grade(head_grade, "good"), true)
 		return
 	# Released: grade the release against the tail of the hold.
 	var release_delta_ms := (audio_time_sec - end_time) * 1000.0
-	var release_grade := GameRules.judge_delta(release_delta_ms)
+	var release_grade := GameRules.judge_hold_release_delta(release_delta_ms)
 	note["release_delta_ms"] = release_delta_ms
 	note["release_grade"] = release_grade
 	if release_grade == "miss":

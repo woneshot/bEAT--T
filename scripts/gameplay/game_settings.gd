@@ -5,6 +5,12 @@ extends RefCounted
 const PERFECT_WINDOW_MS := 45.0
 const GOOD_WINDOW_MS := 90.0
 const HIT_WINDOW_MS := 140.0
+# Hold release is more forgiving than a fresh tap: the player must also
+# anticipate the tail of a sustained note. Keeping this separate preserves the
+# head/tap precision while making Perfect release achievable.
+const HOLD_RELEASE_PERFECT_WINDOW_MS := 110.0
+const HOLD_RELEASE_GOOD_WINDOW_MS := 190.0
+const HOLD_RELEASE_HIT_WINDOW_MS := 280.0
 
 const SCORE_PERFECT := 1000
 const SCORE_GOOD := 700
@@ -143,9 +149,16 @@ const PATTERN_OPTIONS := {
 	"roll_guard_sec": 0.30,
 	"transfer_guard_sec": 0.60,
 	# Hold/transfer spans are fractions of one scan pass (= field height).
-	# 0.25 is a quarter-screen segment; 0.50 is the compact upper bound.
+	# 0.25 is a quarter-screen segment, 1.0 is one full screen, and rare
+	# multi-pass holds can span 2-3 screens.
 	"hold_min_screen_ratio": 0.25,
-	"hold_max_screen_ratio": 0.50,
+	"hold_max_screen_ratio": 1.0,
+	"long_hold_enabled": true,
+	"long_hold_max_screens": 3,
+	"hold_full_screen_percent": 18,
+	"hold_two_screen_percent": 5,
+	"hold_three_screen_percent": 11,
+	"transfer_full_screen_pair_percent": 25,
 	"hold_screen_ratio": 0.25,
 	"independent_hold_screen_ratio": 0.50,
 	"transfer_segment_screen_ratio": 0.25,

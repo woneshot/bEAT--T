@@ -220,6 +220,12 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	var max_hold_screen_ratio := clampf(float(options["hold_max_screen_ratio"]), min_hold_screen_ratio, 1.0)
 	var hold_screen_ratio := clampf(float(options["hold_screen_ratio"]), min_hold_screen_ratio, max_hold_screen_ratio)
 	var independent_hold_screen_ratio := clampf(float(options["independent_hold_screen_ratio"]), min_hold_screen_ratio, max_hold_screen_ratio)
+	var long_hold_enabled := bool(options["long_hold_enabled"])
+	var long_hold_max_screens := clampi(int(options["long_hold_max_screens"]), 1, 3)
+	var hold_full_screen_percent := clampi(int(options["hold_full_screen_percent"]), 0, 100)
+	var hold_two_screen_percent := clampi(int(options["hold_two_screen_percent"]), 0, 100)
+	var hold_three_screen_percent := clampi(int(options["hold_three_screen_percent"]), 0, 100)
+	var transfer_full_screen_pair_percent := clampi(int(options["transfer_full_screen_pair_percent"]), 0, 100)
 	var max_transfer_segment_ratio := max_hold_screen_ratio * 0.5
 	var transfer_screen_ratio := clampf(
 		float(options["transfer_segment_screen_ratio"]),
@@ -231,6 +237,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	var hold_slots := clampi(int(round(float(pass_slots) * hold_screen_ratio)), min_hold_slots, pass_slots)
 	var independent_hold_slots := clampi(int(round(float(pass_slots) * independent_hold_screen_ratio)), min_hold_slots, pass_slots)
 	var transfer_segment_slots := clampi(int(round(float(pass_slots) * transfer_screen_ratio)), min_hold_slots, pass_slots)
+	var full_transfer_segment_slots := clampi(int(round(float(pass_slots) * 0.5)), min_hold_slots, pass_slots)
 	var roll_step_slots := maxi(1, int(ceil(min_global_gap_sec / grid_step - 0.001)))
 	var roll_max_len := mini(int(diff["roll_max"]), 8)
 	var roll_guard_sec := maxf(float(options.get("roll_guard_sec", 0.30)), 0.0)
@@ -254,6 +261,9 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	var section_counts := [0, 0, 0]
 	var last_chord_time := -1000.0
 	var last_hold_time := -1000.0
+	var hold_busy_until := -1000.0
+	var hold_candidate_index := 0
+	var transfer_candidate_index := 0
 	var blocked_until := -1000.0
 	var transfer_section_counts := {"quiet": 0, "groove": 0, "peak": 0}
 	var transfer_edge_count := 0
@@ -280,6 +290,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		var reserved := {}
 		var hold_start := -1
 		var hold_end := -1
+		var hold_screen_count := 0
 		var hold_taps: Array[int] = []
 		var bar_has_transfer := false
 		var phrase_index := int(bar["phrase_index"])
@@ -309,13 +320,35 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 					edge_pos = first_pos
 			want_transfer = phrase_pos == edge_pos
 		if want_transfer:
+			transfer_candidate_index += 1
 			var t0 := float((slots[0] as Dictionary)["time"])
-			var d1 := _max_hold_slots(passes, grid_step, t0, transfer_segment_slots, duration_sec)
+			var chosen_transfer_slots := transfer_segment_slots
+			if (
+				transfer_full_screen_pair_percent > 0
+				and full_transfer_segment_slots * 2 <= slots.size()
+				and full_transfer_segment_slots * 2 <= pass_slots
+			):
+				var transfer_roll := posmod(
+					transfer_candidate_index * 53 + i * 17 + level * 19 + phrase_index * 7,
+					100
+				)
+				if transfer_roll < transfer_full_screen_pair_percent:
+					var probe_d1 := _max_hold_slots(
+						passes, grid_step, t0, full_transfer_segment_slots, duration_sec
+					)
+					if probe_d1 >= full_transfer_segment_slots and probe_d1 * 2 <= max_hold_span_slots:
+						var probe_mid := t0 + float(probe_d1) * grid_step
+						var probe_d2 := _max_hold_slots(
+							passes, grid_step, probe_mid, full_transfer_segment_slots, duration_sec
+						)
+						if probe_d2 >= full_transfer_segment_slots:
+							chosen_transfer_slots = full_transfer_segment_slots
+			var d1 := _max_hold_slots(passes, grid_step, t0, chosen_transfer_slots, duration_sec)
 			var k_mid := d1
 			var d2 := 0
 			if d1 > 0 and k_mid < slots.size():
 				var t_mid_probe := t0 + float(d1) * grid_step
-				d2 = _max_hold_slots(passes, grid_step, t_mid_probe, transfer_segment_slots, duration_sec)
+				d2 = _max_hold_slots(passes, grid_step, t_mid_probe, chosen_transfer_slots, duration_sec)
 			var dur1 := float(d1) * grid_step
 			var dur2 := float(d2) * grid_step
 			var t_end := t0 + dur1 + dur2
@@ -324,12 +357,13 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 				d1 > 0
 				and d2 > 0
 				and k_mid + d2 <= slots.size()
-				and d1 >= transfer_segment_slots
-				and d2 >= transfer_segment_slots
+				and d1 >= chosen_transfer_slots
+				and d2 >= chosen_transfer_slots
 				and d1 >= min_hold_slots
 				and d2 >= min_hold_slots
 				and d1 + d2 <= max_hold_span_slots
 				and t0 - last_hold_time >= hold_cooldown_sec - 0.01
+				and t0 >= hold_busy_until - 0.01
 				and t0 >= MIN_NOTE_TIME_SEC
 				and t0 >= intro_simple_until_sec
 				and t0 >= blocked_until
@@ -352,6 +386,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 				chosen[0] = _make_group(bar, 0, slots[0], "hold", dur1, i, slots_per_bar, "transfer")
 				chosen[k_mid] = _make_group(bar, k_mid, slots[k_mid], "hold", dur2, i, slots_per_bar, "transfer")
 				last_hold_time = t_end
+				hold_busy_until = maxf(hold_busy_until, t_end + 0.25)
 				blocked_until = maxf(blocked_until, t_end + transfer_guard_sec)
 				for rk in range(0, mini(hold_end + transfer_guard_slots + 1, slots.size())):
 					reserved[rk] = true
@@ -385,7 +420,6 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		elif effective_focus == "holds" or effective_focus == "independent":
 			if phrase_pos % 2 == 0:
 				var want_hold := true
-				var desired_slots := independent_hold_slots if effective_focus == "independent" else hold_slots
 				var first_strength := float((slots[0] as Dictionary)["strength"])
 				if level == LEVEL_GROOVE and effective_focus == "independent":
 					if first_strength < 0.28 and _count_strong_slots(slots, 0.34) > 1:
@@ -394,24 +428,82 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 					if first_strength < 0.36:
 						want_hold = false
 				if want_hold:
+					hold_candidate_index += 1
 					var t0 := float((slots[0] as Dictionary)["time"])
-					var d := _max_hold_slots(passes, grid_step, t0, desired_slots, duration_sec)
+					var default_slots := independent_hold_slots if effective_focus == "independent" else hold_slots
+					var screen_count := 0
+					if long_hold_enabled:
+						screen_count = _roll_hold_screens(
+							hold_candidate_index,
+							i,
+							level,
+							phrase_index,
+							hold_full_screen_percent,
+							hold_two_screen_percent,
+							hold_three_screen_percent,
+							long_hold_max_screens
+						)
+					var desired_slots := default_slots
+					var whole_screens := screen_count >= 1
+					if whole_screens:
+						desired_slots = pass_slots * screen_count
+					var pass_index := _pass_index_for_time(passes, t0)
+					var starts_at_pass := (
+						pass_index >= 0
+						and absf(t0 - float(passes[pass_index]["start_sec"])) <= 0.003
+					)
+					if whole_screens and not starts_at_pass:
+						whole_screens = false
+						screen_count = 0
+						desired_slots = default_slots
+					var d := 0
+					if whole_screens:
+						if t0 + float(desired_slots) * grid_step <= duration_sec - END_GUARD_SEC:
+							d = desired_slots
+					else:
+						d = _max_hold_slots(passes, grid_step, t0, desired_slots, duration_sec)
 					var t_end := t0 + float(d) * grid_step
+					var span_bars := maxi(1, int(ceil(float(d) * grid_step / bar_sec)))
+					var sustain_context_energy := bar_energy
+					if span_bars > 1:
+						var energy_sum := 0.0
+						var energy_count := 0
+						for energy_index in range(i, mini(i + span_bars, bars.size())):
+							energy_sum += float((bars[energy_index] as Dictionary)["energy"])
+							energy_count += 1
+						if energy_count > 0:
+							sustain_context_energy = energy_sum / float(energy_count)
+					var required_sustain := hold_sustain_threshold
+					if screen_count > 1:
+						required_sustain = minf(hold_sustain_threshold, 0.42)
+					var sustain_ok := (
+						_sustain_ratio(
+							energy_curve,
+							frame_rate,
+							time_offset,
+							t0,
+							t_end,
+							sustain_context_energy
+						) >= required_sustain
+					)
 					if (
 						d > 0
 						and d >= desired_slots
 						and d >= min_hold_slots
-						and d <= max_hold_span_slots
+						and d <= pass_slots * long_hold_max_screens
 						and t0 - last_hold_time >= hold_cooldown_sec - 0.01
+						and t0 >= hold_busy_until - 0.01
 						and t0 >= MIN_NOTE_TIME_SEC
 						and t0 >= intro_min_sec
 						and t0 >= blocked_until
 						and t_end <= duration_sec - END_GUARD_SEC
-						and _sustain_ratio(energy_curve, frame_rate, time_offset, t0, t_end, bar_energy) >= hold_sustain_threshold
+						and sustain_ok
 					):
 						hold_start = 0
 						hold_end = d
-						last_hold_time = t0
+						hold_screen_count = screen_count
+						last_hold_time = t_end if screen_count > 1 else t0
+						hold_busy_until = maxf(hold_busy_until, t_end + (0.35 if screen_count > 1 else 0.0))
 						chosen[0] = _make_group(bar, 0, slots[0], "hold", float(d) * grid_step, i, slots_per_bar, "")
 						for rk in range(0, mini(hold_end + same_lane_gap_slots, slots.size())):
 							reserved[rk] = true
@@ -452,7 +544,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 							reserved[guard_k] = true
 						blocked_until = maxf(blocked_until, run_end + roll_guard_sec)
 		# 2) Free-hand taps inside a single hold (Independent Hold pattern)
-		if hold_start >= 0 and not bar_has_transfer:
+		if hold_start >= 0 and not bar_has_transfer and hold_screen_count <= 1:
 			hold_taps = _select_hold_taps(slots, hold_start, hold_end, level, same_lane_gap_slots, effective_focus, beat_threshold, hold_tap_cap)
 			var filtered_hold_taps: Array[int] = []
 			for k_v: Variant in hold_taps:
@@ -819,7 +911,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	var max_generated_chord := 2 if chord_count > 0 else 1
 	var density_class := "calm" if intensity < 0.45 else ("standard" if intensity < 0.90 else "dense")
 	var generation_metadata := {
-		"engine": "music_rhythm_phrases_v6",
+		"engine": "music_rhythm_phrases_v7",
 		"seed": int(options["seed"]),
 		"key_count": GameRules.LANE_COUNT,
 		"difficulty": difficulty,
@@ -1078,6 +1170,34 @@ static func _max_hold_slots(
 	var limit_time := minf(float(passes[pass_index]["end_sec"]), duration_sec - 0.01)
 	var fit := int(floor((limit_time - start_time) / grid_step + 0.0005))
 	return clampi(mini(desired_slots, fit), 0, desired_slots)
+
+
+static func _roll_hold_screens(
+	candidate_index: int,
+	bar_index: int,
+	level: int,
+	phrase_index: int,
+	full_percent: int,
+	two_percent: int,
+	three_percent: int,
+	max_screens: int
+) -> int:
+	if max_screens <= 0:
+		return 0
+	var three_end := clampi(three_percent, 0, 100) if max_screens >= 3 else 0
+	var two_end := three_end + (clampi(two_percent, 0, 100) if max_screens >= 2 else 0)
+	var full_end := two_end + clampi(full_percent, 0, 100)
+	var roll := posmod(
+		candidate_index * 47 + bar_index * 17 + level * 11 + phrase_index * 7,
+		100
+	)
+	if roll < three_end:
+		return 3
+	if roll < two_end:
+		return 2
+	if roll < full_end:
+		return 1
+	return 0
 
 
 static func _select_hold_taps(

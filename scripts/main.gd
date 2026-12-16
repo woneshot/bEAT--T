@@ -1148,7 +1148,7 @@ func _draw_field() -> void:
 			if pattern == "transfer":
 				var transfer_target := _transfer_target(note)
 				if not transfer_target.is_empty():
-					var tail_pos := _note_position_at_time(note, timeline, note_time + float(note["duration_sec"]))
+					var tail_pos := _hold_position_at_time(note, timeline, note_time + float(note["duration_sec"]))
 					_draw_transfer_link(tail_pos, _note_screen_position(transfer_target, timeline), appear_alpha, vivid)
 		# A held note is represented by its rail, cursor and release target; the
 		# original head ball disappears once the scan line has passed it.
@@ -1200,7 +1200,7 @@ func _draw_field() -> void:
 				float(note["time_sec"]),
 				float(note["time_sec"]) + float(note["duration_sec"])
 			)
-			note_pos = _note_position_at_time(note, timeline, effect_time)
+			note_pos = _hold_position_at_time(note, timeline, effect_time)
 		var color := COLOR_MISS if state == "miss" else _grade_color(String(note["grade"]))
 		var ring_radius := lerpf(NOTE_RADIUS + 4.0, NOTE_RADIUS + 36.0, age)
 		draw_arc(note_pos, ring_radius, 0.0, TAU, 48, Color(color, (1.0 - age) * 0.9), 5.0 * (1.0 - age) + 2.0, true)
@@ -1343,17 +1343,6 @@ func _note_screen_position(note: Dictionary, timeline: ScanTimeline) -> Vector2:
 	return Vector2(x, y)
 
 
-func _note_position_at_time(note: Dictionary, timeline: ScanTimeline, time_sec: float) -> Vector2:
-	var x := _note_x_for(note)
-	var y := timeline.y_for_time_in_pass(
-		time_sec,
-		int(note["pass_index"]),
-		FIELD_RECT.position.y,
-		FIELD_RECT.end.y
-	)
-	return Vector2(x, y)
-
-
 func _note_vividness(grow: float) -> float:
 	return smoothstep(0.0, NOTE_VIVID_RAMP_END, clampf(grow, 0.0, 1.0))
 
@@ -1425,6 +1414,18 @@ func _draw_note_ball(
 		)
 
 
+func _hold_position_at_time(note: Dictionary, timeline: ScanTimeline, time_sec: float) -> Vector2:
+	var start_time := float(note["time_sec"])
+	var end_time := start_time + float(note["duration_sec"])
+	var clamped_time := clampf(time_sec, start_time, end_time)
+	var probe_time := maxf(start_time, clamped_time - 0.001)
+	var pass_index := timeline.pass_index_for_time(probe_time)
+	var y := timeline.y_for_time_in_pass(
+		clamped_time, pass_index, FIELD_RECT.position.y, FIELD_RECT.end.y
+	)
+	return Vector2(_note_x_for(note), y)
+
+
 func _draw_hold_rail(
 	note: Dictionary,
 	timeline: ScanTimeline,
@@ -1437,18 +1438,47 @@ func _draw_hold_rail(
 ) -> void:
 	var start_time := float(note["time_sec"])
 	var end_time := start_time + float(note["duration_sec"])
-	var start_pos := _note_position_at_time(note, timeline, start_time)
-	var end_pos := _note_position_at_time(note, timeline, end_time)
+	var start_pass := int(note["pass_index"])
+	var end_pass := start_pass
+	if end_time > float(timeline.passes[start_pass]["end_sec"]) + 0.0005:
+		end_pass = timeline.pass_index_for_time(end_time - 0.001)
+	var holding := note_state == "holding"
+	var current_pass := start_pass
+	if holding:
+		current_pass = clampi(
+			timeline.pass_index_for_time(_song_time_sec),
+			start_pass,
+			end_pass
+		)
+	var pass_start := float(timeline.passes[current_pass]["start_sec"])
+	var pass_end := float(timeline.passes[current_pass]["end_sec"])
+	var segment_start_time := maxf(start_time, pass_start)
+	var segment_end_time := minf(end_time, pass_end)
+	var final_segment := current_pass == end_pass
+	if current_pass != start_pass:
+		var line_up := not timeline.is_downward(current_pass)
+		tone = COLOR_NOTE_UP if line_up else COLOR_NOTE_DOWN
+		tone_light = COLOR_NOTE_UP_LIGHT if line_up else COLOR_NOTE_DOWN_LIGHT
 	var rail_scale := lerpf(0.78, 1.0, clampf(scale, 0.0, 1.0))
 	var body_color := _note_tone(tone, vivid, false)
 	var light_color := _note_tone(tone_light, vivid, true)
-	var holding := note_state == "holding"
 	var edge_width := HOLD_TRACK_EDGE_WIDTH * rail_scale
 	var body_width := HOLD_TRACK_BODY_WIDTH * rail_scale
 	var core_width := HOLD_TRACK_CORE_WIDTH * rail_scale
 	var edge_alpha := (0.62 if holding else lerpf(0.48, 0.84, vivid)) * alpha
 	var body_alpha := (0.42 if holding else lerpf(0.34, 0.64, vivid)) * alpha
 	var core_alpha := (0.32 if holding else lerpf(0.40, 0.76, vivid)) * alpha
+	var x_pos := _note_x_for(note)
+	var field_top := FIELD_RECT.position.y
+	var field_bottom := FIELD_RECT.end.y
+	var start_pos := Vector2(
+		x_pos,
+		timeline.y_for_time_in_pass(segment_start_time, current_pass, field_top, field_bottom)
+	)
+	var end_pos := Vector2(
+		x_pos,
+		timeline.y_for_time_in_pass(segment_end_time, current_pass, field_top, field_bottom)
+	)
 	# A consistent rounded capsule reads as one continuous hold lane instead of
 	# a wedge; the darker sleeve and light core keep it separate from the balls.
 	_draw_hold_track_segment(
@@ -1469,15 +1499,20 @@ func _draw_hold_rail(
 		HOLD_TRACK_TICKS
 	)
 	var release_pulse := 0.0
-	if holding:
+	var release_urgency := 0.0
+	var in_release_window := false
+	if holding and final_segment:
 		var to_end := end_time - _song_time_sec
-		if to_end <= 0.45 and to_end >= -0.18:
+		release_urgency = clampf(1.0 - to_end / 0.45, 0.0, 1.0)
+		var release_hit_sec := GameRules.HOLD_RELEASE_HIT_WINDOW_MS / 1000.0
+		if to_end <= release_hit_sec and to_end >= -release_hit_sec:
+			in_release_window = true
 			release_pulse = 0.5 + 0.5 * sin(_anim_time * 20.0)
 	var progress := 0.0
 	var cursor_pos := start_pos
 	if holding:
 		progress = clampf(
-			(_song_time_sec - start_time) / maxf(float(note["duration_sec"]), 0.001),
+			(_song_time_sec - segment_start_time) / maxf(segment_end_time - segment_start_time, 0.001),
 			0.0,
 			1.0
 		)
@@ -1493,9 +1528,58 @@ func _draw_hold_rail(
 				Color(body_color, 0.96),
 				Color(1.0, 0.99, 1.0, 0.96)
 			)
-	_draw_hold_release_target(end_pos, scale, body_color, vivid, alpha, release_pulse)
+	if final_segment:
+		_draw_hold_release_target(
+			end_pos,
+			scale,
+			body_color,
+			vivid,
+			alpha,
+			release_pulse,
+			release_urgency,
+			in_release_window
+		)
+	else:
+		var remaining_screens := end_pass - current_pass + 1
+		_draw_hold_continuation(
+			end_pos,
+			remaining_screens,
+			scale,
+			alpha,
+			timeline.is_downward(current_pass)
+		)
 	if holding:
 		_draw_hold_cursor(cursor_pos, body_color, light_color, 1.0)
+
+
+func _draw_hold_continuation(
+	position: Vector2,
+	remaining_screens: int,
+	scale: float,
+	alpha: float,
+	downward: bool
+) -> void:
+	var direction := 1.0 if downward else -1.0
+	var cue_color := Color(COLOR_GOLD.lerp(Color.WHITE, 0.25), 0.92 * alpha)
+	var base_y := position.y - direction * 28.0 * scale
+	for index in 2:
+		var tip_y := base_y + direction * (float(index) * 11.0 * scale + 8.0 * scale)
+		var tip := Vector2(position.x, tip_y)
+		var left := tip + Vector2(-9.0 * scale, -direction * 8.0 * scale)
+		var right := tip + Vector2(9.0 * scale, -direction * 8.0 * scale)
+		draw_polyline(
+			PackedVector2Array([left, tip, right]),
+			cue_color,
+			maxf(2.4, 3.2 * scale),
+			true
+		)
+	var label_y := position.y - 32.0 * scale if downward else position.y + 42.0 * scale
+	_draw_text(
+		Vector2(position.x + 22.0 * scale, label_y),
+		"HOLD x%d" % remaining_screens,
+		18,
+		Color(COLOR_GOLD, 0.94 * alpha)
+	)
 
 
 func _draw_hold_cursor(position: Vector2, body_color: Color, light_color: Color, alpha: float) -> void:
@@ -1568,9 +1652,31 @@ func _draw_hold_release_target(
 	body_color: Color,
 	vivid: float,
 	alpha: float,
-	release_pulse: float
+	release_pulse: float,
+	release_urgency: float = 0.0,
+	in_window: bool = false
 ) -> void:
 	var radius := HOLD_RELEASE_RADIUS * scale
+	var urgency := clampf(release_urgency, 0.0, 1.0)
+	var cue_color := COLOR_GOLD.lerp(Color.WHITE, 0.25 + 0.35 * urgency)
+	if in_window:
+		draw_circle(
+			position,
+			radius + (14.0 + 4.0 * release_pulse) * scale,
+			Color(COLOR_GOLD, (0.10 + 0.14 * release_pulse) * alpha)
+		)
+	if urgency > 0.001:
+		var closing_radius := lerpf(radius + 34.0 * scale, radius + 8.0 * scale, urgency)
+		draw_arc(
+			position,
+			closing_radius,
+			0.0,
+			TAU,
+			48,
+			Color(cue_color, (0.52 + 0.42 * urgency) * alpha),
+			maxf(2.2, (2.4 + 2.2 * urgency) * scale),
+			true
+		)
 	draw_circle(position, radius + 8.0 * scale, Color(COLOR_NOTE_EDGE, lerpf(0.64, 0.94, vivid) * alpha))
 	draw_circle(position, radius, Color(body_color, 0.96 * alpha))
 	draw_circle(position, radius * 0.44, Color(1.0, 0.99, 1.0, lerpf(0.28, 0.70, vivid) * alpha))
@@ -1586,14 +1692,25 @@ func _draw_hold_release_target(
 	)
 	draw_arc(
 		position,
-		radius + 8.0 * scale,
+		radius + 4.5 * scale,
 		0.0,
 		TAU,
-		44,
-		Color(1.0, 0.99, 1.0, (0.14 + 0.72 * release_pulse) * alpha),
-		(2.0 + 2.0 * release_pulse) * scale,
+		48,
+		Color(COLOR_GOLD, (0.58 + 0.36 * release_pulse) * alpha),
+		maxf(2.2, 3.4 * scale),
 		true
 	)
+	if in_window:
+		draw_arc(
+			position,
+			radius + 9.0 * scale,
+			0.0,
+			TAU,
+			48,
+			Color(1.0, 0.98, 0.90, (0.35 + 0.55 * release_pulse) * alpha),
+			2.4 * scale,
+			true
+		)
 
 
 func _draw_roll_chains(timeline: ScanTimeline) -> void:
@@ -1669,13 +1786,22 @@ func _draw_roll_chains(timeline: ScanTimeline) -> void:
 			right_start, right_end, progress, tone, tone_light, vivid, alpha, scale, active, failed
 		)
 		var release_pulse := 0.0
+		var release_urgency := 0.0
+		var in_release_window := false
 		if active:
 			var to_end := end_sec - _song_time_sec
-			if to_end <= 0.45 and to_end >= -0.18:
+			release_urgency = clampf(1.0 - to_end / 0.45, 0.0, 1.0)
+			var release_hit_sec := GameRules.HOLD_RELEASE_HIT_WINDOW_MS / 1000.0
+			if to_end <= release_hit_sec and to_end >= -release_hit_sec:
+				in_release_window = true
 				release_pulse = 0.5 + 0.5 * sin(_anim_time * 20.0)
 		var release_color := tone_now.lerp(COLOR_MISS, 0.45) if failed else tone_now
-		_draw_hold_release_target(left_end, scale, release_color, vivid, alpha, release_pulse)
-		_draw_hold_release_target(right_end, scale, release_color, vivid, alpha, release_pulse)
+		_draw_hold_release_target(
+			left_end, scale, release_color, vivid, alpha, release_pulse, release_urgency, in_release_window
+		)
+		_draw_hold_release_target(
+			right_end, scale, release_color, vivid, alpha, release_pulse, release_urgency, in_release_window
+		)
 
 		var left_cursor := left_start.lerp(left_end, progress)
 		var right_cursor := right_start.lerp(right_end, progress)
@@ -1903,15 +2029,32 @@ func _group_lane_flags(group: Dictionary) -> Array[bool]:
 
 func _format_group_keys(group: Dictionary) -> String:
 	var notes: Array = group.get("notes", [])
+	var hold_suffix := ""
 	for note_v: Variant in notes:
-		if String((note_v as Dictionary).get("pattern", "")) == "roll":
+		var note: Dictionary = note_v
+		if String(note.get("pattern", "")) == "roll":
 			return "F + J ROLL"
+		if String(note.get("type", "")) == "hold":
+			var span := _note_span_screens(note)
+			if span >= 2:
+				hold_suffix = " HOLD x%d" % span
 	var flags := _group_lane_flags(group)
 	var keys: Array[String] = []
 	for lane in Rules.LANE_COUNT:
 		if flags[lane]:
 			keys.append(String(Rules.LANE_KEYS[lane]))
-	return " + ".join(keys)
+	return " + ".join(keys) + hold_suffix
+
+
+func _note_span_screens(note: Dictionary) -> int:
+	if _session == null or _session.timeline == null:
+		return 1
+	var timeline: ScanTimeline = _session.timeline
+	var start_time := float(note.get("time_sec", 0.0))
+	var end_time := start_time + float(note.get("duration_sec", 0.0))
+	var start_pass := int(note.get("pass_index", timeline.pass_index_for_time(start_time)))
+	var end_pass := timeline.pass_index_for_time(maxf(start_time, end_time - 0.001))
+	return maxi(1, end_pass - start_pass + 1)
 
 
 func _upcoming_group_labels(

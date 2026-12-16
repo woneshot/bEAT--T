@@ -72,6 +72,15 @@ func _test_rules() -> void:
 	_check(Rules.judge_delta(-140.0) == "hit", "hit negative boundary")
 	_check(Rules.judge_delta(140.0) == "hit", "hit positive boundary")
 	_check(Rules.judge_delta(140.01) == "miss", "outside hit is miss")
+	_check(Rules.HOLD_RELEASE_PERFECT_WINDOW_MS == 110.0, "hold release perfect window is 110 ms")
+	_check(Rules.HOLD_RELEASE_GOOD_WINDOW_MS == 190.0, "hold release good window is 190 ms")
+	_check(Rules.HOLD_RELEASE_HIT_WINDOW_MS == 280.0, "hold release hit window is 280 ms")
+	_check(Rules.judge_hold_release_delta(-110.0) == "perfect", "hold release perfect boundary")
+	_check(Rules.judge_hold_release_delta(110.01) == "good", "hold release outside perfect is good")
+	_check(Rules.judge_hold_release_delta(-190.0) == "good", "hold release good boundary")
+	_check(Rules.judge_hold_release_delta(190.01) == "hit", "hold release outside good is hit")
+	_check(Rules.judge_hold_release_delta(-280.0) == "hit", "hold release hit boundary")
+	_check(Rules.judge_hold_release_delta(280.01) == "miss", "hold release outside hit is miss")
 	_check(Settings.NOTE_APPEAR_SECONDS > 1.0 and Settings.NOTE_APPEAR_SECONDS < 2.0, "balls start growing in advance before the scan line arrives")
 	_check(Settings.NOTE_START_SCALE > 0.0 and Settings.NOTE_START_SCALE < 1.0, "approaching balls start smaller than full size")
 	_check(Rules.score_for_grade("perfect") == 1000, "perfect score")
@@ -274,27 +283,37 @@ func _test_holds() -> void:
 	early_release.advance(1.15, [false, false])
 	_check(early_release.finished and early_release.miss_count == 1 and early_release.score == 0, "early hold release is miss")
 
+	var perfect_early: RefCounted = SessionScript.new(_raw_chart([hold_note]))
+	perfect_early.press_lane(0, 1.0, down0)
+	perfect_early.advance(1.70, [false, false])
+	_check(perfect_early.finished and perfect_early.perfect_count == 1 and perfect_early.score == 1000, "release 100 ms early is still perfect")
+
 	var late_good: RefCounted = SessionScript.new(_raw_chart([hold_note]))
 	late_good.press_lane(0, 1.0, down0)
-	late_good.advance(1.74, [false, false])
-	_check(late_good.finished and late_good.good_count == 1 and late_good.score == 700, "release 60 ms early is good")
+	late_good.advance(1.65, [false, false])
+	_check(late_good.finished and late_good.good_count == 1 and late_good.score == 700, "release 150 ms early is good")
 
 	var late_hit: RefCounted = SessionScript.new(_raw_chart([hold_note]))
 	late_hit.press_lane(0, 1.0, down0)
-	late_hit.advance(1.69, [false, false])
-	_check(late_hit.finished and late_hit.hit_count == 1 and late_hit.score == 400, "release 110 ms early is hit")
+	late_hit.advance(1.57, [false, false])
+	_check(late_hit.finished and late_hit.hit_count == 1 and late_hit.score == 400, "release 230 ms early is hit")
 
 	var release_after_tail: RefCounted = SessionScript.new(_raw_chart([hold_note]))
 	release_after_tail.press_lane(0, 1.0, down0)
-	release_after_tail.advance(1.84, down0)
+	release_after_tail.advance(1.89, down0)
 	_check(not release_after_tail.finished, "holding a little past the tail is allowed within the hit window")
-	release_after_tail.advance(1.84, [false, false])
-	_check(release_after_tail.finished and release_after_tail.perfect_count == 1 and release_after_tail.score == 1000, "release 40 ms late is still perfect")
+	release_after_tail.advance(1.89, [false, false])
+	_check(release_after_tail.finished and release_after_tail.perfect_count == 1 and release_after_tail.score == 1000, "release 90 ms late is still perfect")
+
+	var late_good_after_tail: RefCounted = SessionScript.new(_raw_chart([hold_note]))
+	late_good_after_tail.press_lane(0, 1.0, down0)
+	late_good_after_tail.advance(1.95, [false, false])
+	_check(late_good_after_tail.finished and late_good_after_tail.good_count == 1 and late_good_after_tail.score == 700, "release 150 ms late is good")
 
 	var held_through: RefCounted = SessionScript.new(_raw_chart([hold_note]))
 	held_through.press_lane(0, 1.0, down0)
-	held_through.advance(1.95, down0)
-	_check(held_through.finished and held_through.hit_count == 1 and held_through.score == 400, "holding past the release window resolves as hit")
+	held_through.advance(2.12, down0)
+	_check(held_through.finished and held_through.good_count == 1 and held_through.score == 700, "holding past the release window caps at good")
 
 	var weak_head: RefCounted = SessionScript.new(_raw_chart([hold_note]))
 	weak_head.press_lane(0, 0.87, down0)
@@ -881,8 +900,10 @@ func _test_generator_difficulty_speed() -> void:
 			if absf(fraction - 0.25) <= 0.03:
 				has_quarter_hold = true
 		_check(
-			min_fraction >= 0.24 and max_fraction <= 0.51,
-			"speed %s keeps holds compact (%.2f..%.2f of field)" % [speed, min_fraction, max_fraction]
+			min_fraction >= 0.24 and max_fraction <= float(Settings.PATTERN_OPTIONS["long_hold_max_screens"]) + 0.05,
+			"speed %s keeps holds within quarter/full/long bounds (%.2f..%.2f screens)" % [
+				speed, min_fraction, max_fraction
+			]
 		)
 		pass_counts.append(int(chart["stats"]["pass_count"]))
 		var options := Settings.PATTERN_OPTIONS.duplicate(true)
@@ -897,6 +918,84 @@ func _test_generator_difficulty_speed() -> void:
 		"faster scan speeds create more passes"
 	)
 	_check(has_quarter_hold, "generator places quarter-field hold segments")
+
+	var force_full := Generator.generate(dense_analysis, dense_path, {
+		"title": "dense",
+		"difficulty": "high",
+		"speed": "mid",
+		"hold_full_screen_percent": 100,
+		"hold_two_screen_percent": 0,
+		"hold_three_screen_percent": 0,
+	})
+	_check(bool(force_full["ok"]), "full-screen hold override generates a chart")
+	if bool(force_full["ok"]):
+		var full_chart: Dictionary = force_full["chart"]
+		var has_full := false
+		for note_v: Variant in full_chart["notes"]:
+			var note: Dictionary = note_v
+			if String(note["type"]) == "hold" and absf(_hold_pass_fraction(full_chart, note) - 1.0) <= 0.03:
+				has_full = true
+		_check(has_full, "full-screen holds can fill one complete scan pass")
+		var full_options := Settings.PATTERN_OPTIONS.duplicate(true)
+		full_options["difficulty"] = "high"
+		full_options["speed"] = "mid"
+		full_options["hold_full_screen_percent"] = 100
+		full_options["hold_two_screen_percent"] = 0
+		full_options["hold_three_screen_percent"] = 0
+		_check_pattern_constraints(full_chart, "forced full-screen hold chart", full_options)
+
+	var force_three := Generator.generate(dense_analysis, dense_path, {
+		"title": "dense",
+		"difficulty": "high",
+		"speed": "mid",
+		"hold_full_screen_percent": 0,
+		"hold_two_screen_percent": 0,
+		"hold_three_screen_percent": 100,
+	})
+	_check(bool(force_three["ok"]), "long-hold override generates a chart")
+	if bool(force_three["ok"]):
+		var long_chart: Dictionary = force_three["chart"]
+		var has_three := false
+		for note_v: Variant in long_chart["notes"]:
+			var note: Dictionary = note_v
+			if String(note["type"]) == "hold" and _hold_pass_fraction(long_chart, note) >= 2.95:
+				has_three = true
+		_check(has_three, "rare long holds can span three scan screens")
+		var long_options := Settings.PATTERN_OPTIONS.duplicate(true)
+		long_options["difficulty"] = "high"
+		long_options["speed"] = "mid"
+		long_options["hold_full_screen_percent"] = 0
+		long_options["hold_two_screen_percent"] = 0
+		long_options["hold_three_screen_percent"] = 100
+		_check_pattern_constraints(long_chart, "forced three-screen hold chart", long_options)
+
+	var force_transfer := Generator.generate(dense_analysis, dense_path, {
+		"title": "dense",
+		"difficulty": "high",
+		"speed": "mid",
+		"transfer_full_screen_pair_percent": 100,
+	})
+	_check(bool(force_transfer["ok"]), "full-pass transfer override generates a chart")
+	if bool(force_transfer["ok"]):
+		var transfer_chart: Dictionary = force_transfer["chart"]
+		var full_transfer_ok := true
+		var full_transfer_count := 0
+		for note_v: Variant in transfer_chart["notes"]:
+			var note: Dictionary = note_v
+			if String(note.get("pattern", "")) != "transfer":
+				continue
+			full_transfer_count += 1
+			if absf(_hold_pass_fraction(transfer_chart, note) - 0.5) > 0.03:
+				full_transfer_ok = false
+		_check(
+			full_transfer_count >= 2 and full_transfer_ok,
+			"transfer can fill one complete screen as two half-screen holds"
+		)
+		var transfer_options := Settings.PATTERN_OPTIONS.duplicate(true)
+		transfer_options["difficulty"] = "high"
+		transfer_options["speed"] = "mid"
+		transfer_options["transfer_full_screen_pair_percent"] = 100
+		_check_pattern_constraints(transfer_chart, "forced full-screen transfer chart", transfer_options)
 
 
 func _test_generator_pattern_density() -> void:
@@ -1001,8 +1100,7 @@ func _check_pattern_constraints(chart: Dictionary, label: String, options: Dicti
 	var global_gap_ok := true
 	var hold_busy_ok := true
 	var hold_data_ok := true
-	var hold_pass_bounds_ok := true
-	var hold_compact_ok := true
+	var hold_span_ok := true
 	var holds_single_only := true
 	var group_is_roll := false
 	var actual_hold_count := 0
@@ -1049,18 +1147,35 @@ func _check_pattern_constraints(chart: Dictionary, label: String, options: Dicti
 				if duration <= 0.0:
 					hold_data_ok = false
 				else:
+					var end_time := group_time + duration
 					var fraction := _hold_pass_fraction(chart, note)
 					var min_ratio := float(options.get("hold_min_screen_ratio", 0.25))
-					var max_ratio := float(options.get("hold_max_screen_ratio", 0.50))
-					if fraction < min_ratio - 0.02 or fraction > max_ratio + 0.02:
-						hold_compact_ok = false
-					var end_time := group_time + duration
+					var max_screens := int(options.get("long_hold_max_screens", 3))
 					var pass_index := _pass_index_for_chart_time(chart, group_time)
 					var passes: Array = chart["scan"]["passes"]
+					if fraction < min_ratio - 0.02:
+						hold_span_ok = false
 					if pass_index < 0 or pass_index >= passes.size():
-						hold_pass_bounds_ok = false
-					elif end_time > float(passes[pass_index]["end_sec"]) + 0.003:
-						hold_pass_bounds_ok = false
+						hold_span_ok = false
+					else:
+						var pass_start := float(passes[pass_index]["start_sec"])
+						var pass_end := float(passes[pass_index]["end_sec"])
+						if end_time > pass_end + 0.003:
+							var end_pass := _pass_index_for_chart_time(chart, end_time - 0.001)
+							if absf(group_time - pass_start) > 0.003:
+								hold_span_ok = false
+							if end_pass <= pass_index or end_pass >= passes.size():
+								hold_span_ok = false
+							else:
+								var span_screens := end_pass - pass_index + 1
+								if span_screens > max_screens:
+									hold_span_ok = false
+								if end_time > float(passes[end_pass]["end_sec"]) + 0.003:
+									hold_span_ok = false
+						elif fraction > 1.02:
+							hold_span_ok = false
+					if end_time > float(chart["duration_sec"]) + 0.003:
+						hold_span_ok = false
 					lane_busy_until[lane] = end_time
 			if index > 0 and float(note["time_sec"]) < float(notes[index - 1]["time_sec"]):
 				ordered = false
@@ -1100,8 +1215,7 @@ func _check_pattern_constraints(chart: Dictionary, label: String, options: Dicti
 	_check(global_gap_ok, label + ": global event gap respects minimum")
 	_check(hold_busy_ok, label + ": other notes stay clear of an active hold rail")
 	_check(hold_data_ok, label + ": hold durations are positive")
-	_check(hold_pass_bounds_ok, label + ": holds end inside their scan pass")
-	_check(hold_compact_ok, label + ": holds occupy compact 25-50% scan segments")
+	_check(hold_span_ok, label + ": holds fit compact, full-screen or 2-3-screen spans")
 	_check(holds_single_only, label + ": holds do not share a chord group")
 	_check(_roll_runs_fit_single_pass(chart), label + ": roll charges stay inside one scan pass")
 	_check(
