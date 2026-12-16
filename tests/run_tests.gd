@@ -41,6 +41,7 @@ func _initialize() -> void:
 	_test_generator_rhythm()
 	_test_generator_difficulty_speed()
 	_test_generator_pattern_density()
+	_test_intro_guard()
 	if _failed == 0:
 		print("ALL TESTS PASSED (%d checks)" % _passed)
 		quit(0)
@@ -512,8 +513,52 @@ func _test_audio_formats() -> void:
 		regular.has("flux_curve")
 		and (regular["flux_curve"] as PackedFloat32Array).size() == (regular["energy_curve"] as PackedFloat32Array).size()
 		and (regular["kick_curve"] as PackedFloat32Array).size() == (regular["flux_curve"] as PackedFloat32Array).size(),
-		"analysis returns kick/mid/high onset curves on the feature frames"
+		"analysis returns onset curves on the feature frames"
 	)
+	var expected_bands := ["kick", "bass", "melody", "snare", "air"]
+	_check(regular.get("bands", []) == expected_bands, "analysis exposes five ordered frequency bands")
+	var five_curves_ok := true
+	for analysis_v: Variant in [calm, regular, dense]:
+		var analysis: Dictionary = analysis_v
+		var frame_count := (analysis["flux_curve"] as PackedFloat32Array).size()
+		for band_name: String in expected_bands:
+			if not analysis.has(band_name + "_curve"):
+				five_curves_ok = false
+			elif (analysis[band_name + "_curve"] as PackedFloat32Array).size() != frame_count:
+				five_curves_ok = false
+	_check(five_curves_ok, "kick/bass/melody/snare/air curves align to the common feature frames")
+	_check(_curve_has_signal(calm["melody_curve"]), "calm plucked fixture activates the melody band")
+	_check(_curve_has_signal(regular["bass_curve"]), "regular fixture activates the bass band")
+	_check(
+		_curve_has_signal(dense["snare_curve"]) and _curve_has_signal(dense["air_curve"]),
+		"dense fixture activates both snare and air bands"
+	)
+	var calm_types := _event_sound_types(calm)
+	var regular_types := _event_sound_types(regular)
+	var dense_types := _event_sound_types(dense)
+	_check(int(calm_types.get("melody", 0)) >= 8, "calm plucks are classified mainly as melody")
+	_check(int(regular_types.get("kick", 0)) > 0 and int(regular_types.get("snare", 0)) > 0, "regular fixture distinguishes kick and snare")
+	_check(
+		int(dense_types.get("kick", 0)) > 0
+		and int(dense_types.get("snare", 0)) > 0
+		and int(dense_types.get("hat", 0)) > 0,
+		"dense fixture distinguishes kick, snare and hat events"
+	)
+	var event_metadata_ok := true
+	for event_v: Variant in regular.get("events", []):
+		var event: Dictionary = event_v
+		for required_key: String in [
+			"kick_ratio", "bass_ratio", "melody_ratio", "snare_ratio", "air_ratio",
+			"kick_strength", "bass_strength", "melody_strength", "snare_strength", "air_strength",
+			"dominant_band", "sound_type", "strong_bands",
+		]:
+			if not event.has(required_key):
+				event_metadata_ok = false
+		if String(event.get("dominant_band", "")) not in expected_bands:
+			event_metadata_ok = false
+		if (event.get("strong_bands", []) as Array).is_empty():
+			event_metadata_ok = false
+	_check(event_metadata_ok, "events carry per-band ratios, strengths, dominant band and sound type")
 	if bool(regular["ok"]) and bool(regular_mp3["ok"]):
 		_check(absf(float(regular_mp3["bpm"]) - float(regular["bpm"])) < 1.0, "MP3 and WAV agree on tempo")
 		_check(absf(float(regular_mp3["beat_zero_sec"]) - float(regular["beat_zero_sec"])) < 0.06, "MP3 and WAV agree on beat phase")
@@ -567,7 +612,7 @@ func _test_generator_contrast() -> void:
 			if x_offset < 0.0 or x_offset > 1.0:
 				x_offsets_ok = false
 		_check(x_offsets_ok, "%s notes keep x_offset inside their half" % key)
-	_check(not _fixture_charts.has("calm") or int(_fixture_charts["calm"]["stats"]["note_count"]) == 11, "calm chart keeps sparse event count")
+	_check(not _fixture_charts.has("calm") or int(_fixture_charts["calm"]["stats"]["note_count"]) == 10, "calm chart keeps sparse event count after intro guard")
 	if _fixture_charts.has("calm") and _fixture_charts.has("regular") and _fixture_charts.has("dense"):
 		var calm_chart: Dictionary = _fixture_charts["calm"]
 		var regular_chart: Dictionary = _fixture_charts["regular"]
@@ -847,6 +892,65 @@ func _test_generator_pattern_density() -> void:
 	_check(_roll_runs_alternate_lanes(dense_chart), "roll runs strictly alternate F and J")
 	var chord_run := _max_chord_run(dense_chart)
 	_check(chord_run >= 2, "dense chart has consecutive beat chords (%d in a row)" % chord_run)
+
+
+func _test_intro_guard() -> void:
+	var charts := {}
+	for key: String in ["calm", "regular", "dense"]:
+		if _fixture_charts.has(key):
+			charts[key] = _fixture_charts[key]
+	if not _real_chart.is_empty():
+		charts["real"] = _real_chart
+	_check(not charts.is_empty(), "intro guard checks have generated charts")
+	for key: String in charts.keys():
+		var chart: Dictionary = charts[key]
+		var generation: Dictionary = chart.get("generation", {})
+		var intro_min := float(generation.get("intro_min_sec", -1.0))
+		var simple_until := float(generation.get("intro_simple_until_sec", -1.0))
+		_check(
+			intro_min >= 1.0 and simple_until > intro_min,
+			key + ": generation records an intro guard and simple window"
+		)
+		var no_early_notes := true
+		var early_notes_simple := true
+		var notes: Array = chart["notes"]
+		var index := 0
+		while index < notes.size():
+			var group_time := float(notes[index]["time_sec"])
+			var group_end := index + 1
+			while (
+				group_end < notes.size()
+				and absf(float(notes[group_end]["time_sec"]) - group_time) < 0.001
+			):
+				group_end += 1
+			if group_time < intro_min - 0.001:
+				no_early_notes = false
+			if group_time < simple_until - 0.001:
+				if group_end - index > 1:
+					early_notes_simple = false
+				var first_note: Dictionary = notes[index]
+				var note_type := String(first_note.get("type", "tap"))
+				if note_type not in ["tap", "hold"]:
+					early_notes_simple = false
+				if not String(first_note.get("pattern", "")).is_empty():
+					early_notes_simple = false
+			index = group_end
+		_check(no_early_notes, key + ": no notes appear before intro_min_sec (%.2f)" % intro_min)
+		_check(early_notes_simple, key + ": intro notes are simple single balls or holds")
+	if _fixture_charts.has("calm"):
+		var calm_generation: Dictionary = _fixture_charts["calm"]["generation"]
+		_check(
+			not bool(calm_generation.get("hot_intro", true))
+			and float(calm_generation.get("intro_min_sec", 0.0)) >= 2.0,
+			"quiet intro uses the longer no-note guard"
+		)
+	if _fixture_charts.has("dense"):
+		var dense_generation: Dictionary = _fixture_charts["dense"]["generation"]
+		_check(
+			bool(dense_generation.get("hot_intro", false))
+			and float(dense_generation.get("intro_min_sec", 0.0)) >= 1.0,
+			"drop-from-start track uses the shorter guard with simple intro notes"
+		)
 
 
 func _check_pattern_constraints(chart: Dictionary, label: String, options: Dictionary) -> void:
@@ -1177,6 +1281,22 @@ func _pattern_signature(chart: Dictionary) -> String:
 	for note: Dictionary in chart["notes"]:
 		parts.append("%d:%d" % [int(note["lane"]), int(round(float(note["time_sec"]) * 1000.0))])
 	return "|".join(parts)
+
+
+func _curve_has_signal(curve: PackedFloat32Array) -> bool:
+	for value in curve:
+		if value > 0.05:
+			return true
+	return false
+
+
+func _event_sound_types(analysis: Dictionary) -> Dictionary:
+	var counts := {}
+	for event_v: Variant in analysis.get("events", []):
+		var event: Dictionary = event_v
+		var sound_type := String(event.get("sound_type", "unknown"))
+		counts[sound_type] = int(counts.get(sound_type, 0)) + 1
+	return counts
 
 
 func _raw_chart(notes: Array) -> Dictionary:

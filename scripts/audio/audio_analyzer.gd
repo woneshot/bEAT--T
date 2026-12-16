@@ -160,8 +160,14 @@ static func _analyze_samples(
 		"energy_curve": features["energy_curve"],
 		"flux_curve": features["flux_norm"],
 		"kick_curve": features["kick_curve"],
+		"bass_curve": features["bass_curve"],
+		"melody_curve": features["melody_curve"],
+		"snare_curve": features["snare_curve"],
+		"air_curve": features["air_curve"],
 		"mid_curve": features["mid_curve"],
 		"high_curve": features["high_curve"],
+		"bands": ["kick", "bass", "melody", "snare", "air"],
+		"band_cutoffs_hz": [140, 320, 1800, 5500],
 		"events": events,
 	}
 
@@ -281,124 +287,205 @@ static func _extract_features(samples: PackedFloat32Array, analysis_rate: float)
 	var frame_count := int((samples.size() - window_samples) / hop) + 1
 	var frame_rate := analysis_rate / float(hop)
 	var rms_total := PackedFloat32Array()
-	var rms_low := PackedFloat32Array()
-	var rms_mid := PackedFloat32Array()
-	var rms_high := PackedFloat32Array()
+	var rms_kick := PackedFloat32Array()
+	var rms_bass := PackedFloat32Array()
+	var rms_melody := PackedFloat32Array()
+	var rms_snare := PackedFloat32Array()
+	var rms_air := PackedFloat32Array()
 	rms_total.resize(frame_count)
-	rms_low.resize(frame_count)
-	rms_mid.resize(frame_count)
-	rms_high.resize(frame_count)
+	rms_kick.resize(frame_count)
+	rms_bass.resize(frame_count)
+	rms_melody.resize(frame_count)
+	rms_snare.resize(frame_count)
+	rms_air.resize(frame_count)
 
-	# Three-band split: kick/sub (<=150 Hz), body/melody (150-1800 Hz), air/hats (>1800 Hz).
-	var low_cutoff := 150.0
-	var high_split := 1800.0
-	var low_alpha := 1.0 - exp(-TAU * low_cutoff / analysis_rate)
-	var high_split_alpha := 1.0 - exp(-TAU * high_split / analysis_rate)
-	var low_state := 0.0
-	var midhigh_state := 0.0
+	# Five-band split:
+	#   kick   <= 140 Hz      (kick/sub)
+	#   bass   140-320 Hz     (bass, low body)
+	#   melody 320-1800 Hz    (melody, vocals, plucked instruments)
+	#   snare  1800-5500 Hz   (snare crack, presence, attack)
+	#   air    > 5500 Hz      (hi-hats, cymbals, air)
+	var kick_cutoff := 140.0
+	var bass_cutoff := 320.0
+	var melody_cutoff := 1800.0
+	var snare_cutoff := 5500.0
+	var kick_alpha := 1.0 - exp(-TAU * kick_cutoff / analysis_rate)
+	var bass_alpha := 1.0 - exp(-TAU * bass_cutoff / analysis_rate)
+	var melody_alpha := 1.0 - exp(-TAU * melody_cutoff / analysis_rate)
+	var snare_alpha := 1.0 - exp(-TAU * snare_cutoff / analysis_rate)
+	var kick_state := 0.0
+	var bass_state := 0.0
+	var melody_state := 0.0
+	var snare_state := 0.0
 	var ring_total := PackedFloat32Array()
-	var ring_low := PackedFloat32Array()
-	var ring_mid := PackedFloat32Array()
-	var ring_high := PackedFloat32Array()
+	var ring_kick := PackedFloat32Array()
+	var ring_bass := PackedFloat32Array()
+	var ring_melody := PackedFloat32Array()
+	var ring_snare := PackedFloat32Array()
+	var ring_air := PackedFloat32Array()
 	ring_total.resize(window_samples)
-	ring_low.resize(window_samples)
-	ring_mid.resize(window_samples)
-	ring_high.resize(window_samples)
+	ring_kick.resize(window_samples)
+	ring_bass.resize(window_samples)
+	ring_melody.resize(window_samples)
+	ring_snare.resize(window_samples)
+	ring_air.resize(window_samples)
 	var full_sq := 0.0
-	var low_sq := 0.0
-	var mid_sq := 0.0
-	var high_sq := 0.0
+	var kick_sq := 0.0
+	var bass_sq := 0.0
+	var melody_sq := 0.0
+	var snare_sq := 0.0
+	var air_sq := 0.0
 	var frame_index := 0
 	for sample_index in samples.size():
 		var x := samples[sample_index]
-		low_state += low_alpha * (x - low_state)
-		midhigh_state += high_split_alpha * (x - midhigh_state)
-		var mid := midhigh_state - low_state
-		var high := x - midhigh_state
+		kick_state += kick_alpha * (x - kick_state)
+		bass_state += bass_alpha * (x - bass_state)
+		melody_state += melody_alpha * (x - melody_state)
+		snare_state += snare_alpha * (x - snare_state)
+		var band_kick := kick_state
+		var band_bass := bass_state - kick_state
+		var band_melody := melody_state - bass_state
+		var band_snare := snare_state - melody_state
+		var band_air := x - snare_state
 		var total_power := x * x
-		var low_power := low_state * low_state
-		var mid_power := mid * mid
-		var high_power := high * high
+		var kick_power := band_kick * band_kick
+		var bass_power := band_bass * band_bass
+		var melody_power := band_melody * band_melody
+		var snare_power := band_snare * band_snare
+		var air_power := band_air * band_air
 		var ring_index := sample_index % window_samples
 		full_sq += total_power - ring_total[ring_index]
-		low_sq += low_power - ring_low[ring_index]
-		mid_sq += mid_power - ring_mid[ring_index]
-		high_sq += high_power - ring_high[ring_index]
+		kick_sq += kick_power - ring_kick[ring_index]
+		bass_sq += bass_power - ring_bass[ring_index]
+		melody_sq += melody_power - ring_melody[ring_index]
+		snare_sq += snare_power - ring_snare[ring_index]
+		air_sq += air_power - ring_air[ring_index]
 		ring_total[ring_index] = total_power
-		ring_low[ring_index] = low_power
-		ring_mid[ring_index] = mid_power
-		ring_high[ring_index] = high_power
+		ring_kick[ring_index] = kick_power
+		ring_bass[ring_index] = bass_power
+		ring_melody[ring_index] = melody_power
+		ring_snare[ring_index] = snare_power
+		ring_air[ring_index] = air_power
 		if sample_index + 1 >= window_samples:
 			var elapsed := sample_index + 1 - window_samples
 			if elapsed % hop == 0 and frame_index < frame_count:
 				var divisor := float(window_samples)
 				rms_total[frame_index] = sqrt(maxf(0.0, full_sq) / divisor)
-				rms_low[frame_index] = sqrt(maxf(0.0, low_sq) / divisor)
-				rms_mid[frame_index] = sqrt(maxf(0.0, mid_sq) / divisor)
-				rms_high[frame_index] = sqrt(maxf(0.0, high_sq) / divisor)
+				rms_kick[frame_index] = sqrt(maxf(0.0, kick_sq) / divisor)
+				rms_bass[frame_index] = sqrt(maxf(0.0, bass_sq) / divisor)
+				rms_melody[frame_index] = sqrt(maxf(0.0, melody_sq) / divisor)
+				rms_snare[frame_index] = sqrt(maxf(0.0, snare_sq) / divisor)
+				rms_air[frame_index] = sqrt(maxf(0.0, air_sq) / divisor)
 				frame_index += 1
 
 	var max_rms := maxf(_percentile(rms_total, 0.99), 1e-6)
 	if max_rms < 1e-5:
 		return {"ok": false, "error": "Audio is silent."}
 	var flux := PackedFloat32Array()
-	var flux_low := PackedFloat32Array()
+	var flux_kick := PackedFloat32Array()
+	var flux_bass := PackedFloat32Array()
+	var flux_melody := PackedFloat32Array()
+	var flux_snare := PackedFloat32Array()
+	var flux_air := PackedFloat32Array()
 	var flux_mid := PackedFloat32Array()
 	var flux_high := PackedFloat32Array()
 	flux.resize(frame_count)
-	flux_low.resize(frame_count)
+	flux_kick.resize(frame_count)
+	flux_bass.resize(frame_count)
+	flux_melody.resize(frame_count)
+	flux_snare.resize(frame_count)
+	flux_air.resize(frame_count)
 	flux_mid.resize(frame_count)
 	flux_high.resize(frame_count)
 	for frame in frame_count:
 		var history_start := maxi(0, frame - 4)
 		var baseline_total := 0.0
-		var baseline_low := 0.0
-		var baseline_mid := 0.0
-		var baseline_high := 0.0
+		var baseline_kick := 0.0
+		var baseline_bass := 0.0
+		var baseline_melody := 0.0
+		var baseline_snare := 0.0
+		var baseline_air := 0.0
 		var history_count := 0
 		for history_frame in range(history_start, frame):
 			baseline_total += rms_total[history_frame]
-			baseline_low += rms_low[history_frame]
-			baseline_mid += rms_mid[history_frame]
-			baseline_high += rms_high[history_frame]
+			baseline_kick += rms_kick[history_frame]
+			baseline_bass += rms_bass[history_frame]
+			baseline_melody += rms_melody[history_frame]
+			baseline_snare += rms_snare[history_frame]
+			baseline_air += rms_air[history_frame]
 			history_count += 1
 		if history_count > 0:
 			baseline_total /= float(history_count)
-			baseline_low /= float(history_count)
-			baseline_mid /= float(history_count)
-			baseline_high /= float(history_count)
+			baseline_kick /= float(history_count)
+			baseline_bass /= float(history_count)
+			baseline_melody /= float(history_count)
+			baseline_snare /= float(history_count)
+			baseline_air /= float(history_count)
 		# Compare the new attack against a short preceding RMS window. This rejects
 		# oscillation ripple inside sustained tones while preserving real onsets.
 		var rise_total := maxf(0.0, rms_total[frame] - baseline_total * 1.12)
-		var rise_low := maxf(0.0, rms_low[frame] - baseline_low * 1.12)
-		var rise_mid := maxf(0.0, rms_mid[frame] - baseline_mid * 1.12)
-		var rise_high := maxf(0.0, rms_high[frame] - baseline_high * 1.12)
-		flux[frame] = rise_total + 0.35 * rise_low + 0.35 * rise_mid + 0.30 * rise_high
-		flux_low[frame] = rise_low
-		flux_mid[frame] = rise_mid
-		flux_high[frame] = rise_high
+		var rise_kick := maxf(0.0, rms_kick[frame] - baseline_kick * 1.12)
+		var rise_bass := maxf(0.0, rms_bass[frame] - baseline_bass * 1.12)
+		var rise_melody := maxf(0.0, rms_melody[frame] - baseline_melody * 1.12)
+		var rise_snare := maxf(0.0, rms_snare[frame] - baseline_snare * 1.12)
+		var rise_air := maxf(0.0, rms_air[frame] - baseline_air * 1.12)
+		# Combine the five bands with weights equivalent to the previous three-band
+		# model so tempo estimation keeps its calibration.
+		flux[frame] = (
+			rise_total
+			+ 0.35 * rise_kick
+			+ 0.35 * (rise_bass + rise_melody)
+			+ 0.30 * (rise_snare + rise_air)
+		)
+		flux_kick[frame] = rise_kick
+		flux_bass[frame] = rise_bass
+		flux_melody[frame] = rise_melody
+		flux_snare[frame] = rise_snare
+		flux_air[frame] = rise_air
+		flux_mid[frame] = rise_bass + rise_melody
+		flux_high[frame] = rise_snare + rise_air
 
 	var flux_reference := maxf(_percentile(flux, 0.99), 1e-7)
-	var low_reference := maxf(_percentile(flux_low, 0.99), 1e-7)
+	var band_gate := flux_reference * 0.02
+	var kick_reference := maxf(_percentile(flux_kick, 0.99), 1e-7)
+	var bass_reference := maxf(_percentile(flux_bass, 0.99), 1e-7)
+	var melody_reference := maxf(_percentile(flux_melody, 0.99), 1e-7)
+	var snare_reference := maxf(_percentile(flux_snare, 0.99), 1e-7)
+	var air_reference := maxf(_percentile(flux_air, 0.99), 1e-7)
 	var mid_reference := maxf(_percentile(flux_mid, 0.99), 1e-7)
 	var high_reference := maxf(_percentile(flux_high, 0.99), 1e-7)
-	var band_gate := flux_reference * 0.02
-	var low_active := low_reference >= band_gate
+	var kick_active := kick_reference >= band_gate
+	var bass_active := bass_reference >= band_gate
+	var melody_active := melody_reference >= band_gate
+	var snare_active := snare_reference >= band_gate
+	var air_active := air_reference >= band_gate
 	var mid_active := mid_reference >= band_gate
 	var high_active := high_reference >= band_gate
 	var flux_norm := PackedFloat32Array()
 	var kick_curve := PackedFloat32Array()
+	var bass_curve := PackedFloat32Array()
+	var melody_curve := PackedFloat32Array()
+	var snare_curve := PackedFloat32Array()
+	var air_curve := PackedFloat32Array()
 	var mid_curve := PackedFloat32Array()
 	var high_curve := PackedFloat32Array()
 	var energy_curve := PackedFloat32Array()
 	flux_norm.resize(frame_count)
 	kick_curve.resize(frame_count)
+	bass_curve.resize(frame_count)
+	melody_curve.resize(frame_count)
+	snare_curve.resize(frame_count)
+	air_curve.resize(frame_count)
 	mid_curve.resize(frame_count)
 	high_curve.resize(frame_count)
 	energy_curve.resize(frame_count)
 	for frame in frame_count:
 		flux_norm[frame] = clampf(flux[frame] / flux_reference, 0.0, 2.5)
-		kick_curve[frame] = clampf(flux_low[frame] / low_reference, 0.0, 2.5) if low_active else 0.0
+		kick_curve[frame] = clampf(flux_kick[frame] / kick_reference, 0.0, 2.5) if kick_active else 0.0
+		bass_curve[frame] = clampf(flux_bass[frame] / bass_reference, 0.0, 2.5) if bass_active else 0.0
+		melody_curve[frame] = clampf(flux_melody[frame] / melody_reference, 0.0, 2.5) if melody_active else 0.0
+		snare_curve[frame] = clampf(flux_snare[frame] / snare_reference, 0.0, 2.5) if snare_active else 0.0
+		air_curve[frame] = clampf(flux_air[frame] / air_reference, 0.0, 2.5) if air_active else 0.0
 		mid_curve[frame] = clampf(flux_mid[frame] / mid_reference, 0.0, 2.5) if mid_active else 0.0
 		high_curve[frame] = clampf(flux_high[frame] / high_reference, 0.0, 2.5) if high_active else 0.0
 		energy_curve[frame] = clampf(rms_total[frame] / max_rms, 0.0, 1.0)
@@ -406,12 +493,18 @@ static func _extract_features(samples: PackedFloat32Array, analysis_rate: float)
 		"ok": true,
 		"frame_rate": frame_rate,
 		"rms_total": rms_total,
-		"rms_low": rms_low,
-		"rms_mid": rms_mid,
-		"rms_high": rms_high,
+		"rms_kick": rms_kick,
+		"rms_bass": rms_bass,
+		"rms_melody": rms_melody,
+		"rms_snare": rms_snare,
+		"rms_air": rms_air,
 		"flux_norm": flux_norm,
 		"flux_high_norm": high_curve,
 		"kick_curve": kick_curve,
+		"bass_curve": bass_curve,
+		"melody_curve": melody_curve,
+		"snare_curve": snare_curve,
+		"air_curve": air_curve,
 		"mid_curve": mid_curve,
 		"high_curve": high_curve,
 		"energy_curve": energy_curve,
@@ -779,18 +872,25 @@ static func _sample_peak(values: PackedFloat32Array, position: float) -> float:
 
 static func _build_events(peaks: Array[Dictionary], features: Dictionary, duration_sec: float) -> Array[Dictionary]:
 	var events: Array[Dictionary] = []
+	var band_names: Array[String] = ["kick", "bass", "melody", "snare", "air"]
 	var frame_rate: float = features["frame_rate"]
 	var flux_norm: PackedFloat32Array = features["flux_norm"]
 	var kick_curve: PackedFloat32Array = features["kick_curve"]
-	var mid_curve: PackedFloat32Array = features["mid_curve"]
-	var high_curve: PackedFloat32Array = features["high_curve"]
+	var bass_curve: PackedFloat32Array = features["bass_curve"]
+	var melody_curve: PackedFloat32Array = features["melody_curve"]
+	var snare_curve: PackedFloat32Array = features["snare_curve"]
+	var air_curve: PackedFloat32Array = features["air_curve"]
 	var rms_total: PackedFloat32Array = features["rms_total"]
-	var rms_low: PackedFloat32Array = features["rms_low"]
-	var rms_mid: PackedFloat32Array = features["rms_mid"]
-	var rms_high: PackedFloat32Array = features["rms_high"]
+	var rms_kick: PackedFloat32Array = features["rms_kick"]
+	var rms_bass: PackedFloat32Array = features["rms_bass"]
+	var rms_melody: PackedFloat32Array = features["rms_melody"]
+	var rms_snare: PackedFloat32Array = features["rms_snare"]
+	var rms_air: PackedFloat32Array = features["rms_air"]
 	var reference_rms: float = features["reference_rms"]
 	var absolute_factor := clampf(reference_rms / 0.28, 0.0, 1.0)
 	var time_offset_sec: float = features["time_offset_sec"]
+	var band_curves: Array = [kick_curve, bass_curve, melody_curve, snare_curve, air_curve]
+	var band_rms: Array = [rms_kick, rms_bass, rms_melody, rms_snare, rms_air]
 
 	for peak in peaks:
 		var frame := int(peak["frame"])
@@ -798,41 +898,115 @@ static func _build_events(peaks: Array[Dictionary], features: Dictionary, durati
 		if time_sec < 0.05 or time_sec > duration_sec - 0.08:
 			continue
 		var local_total := 0.0
-		var local_low := 0.0
-		var local_mid := 0.0
-		var local_high := 0.0
+		var local_band_energy := [0.0, 0.0, 0.0, 0.0, 0.0]
 		var local_count := 0
-		for sample_index in range(maxi(0, frame - 1), mini(rms_total.size(), frame + 4)):
+		var rms_start := maxi(0, frame - 1)
+		var rms_end := mini(rms_total.size(), frame + 4)
+		for sample_index in range(rms_start, rms_end):
 			local_total = maxf(local_total, rms_total[sample_index])
-			local_low += rms_low[sample_index]
-			local_mid += rms_mid[sample_index]
-			local_high += rms_high[sample_index]
+			for band_index in 5:
+				var band_curve: PackedFloat32Array = band_rms[band_index]
+				local_band_energy[band_index] += band_curve[sample_index]
 			local_count += 1
 		if local_count == 0:
 			continue
-		local_low /= float(local_count)
-		local_mid /= float(local_count)
-		local_high /= float(local_count)
+		var denominator := 0.0
+		for band_index in 5:
+			local_band_energy[band_index] = float(local_band_energy[band_index]) / float(local_count)
+			denominator += float(local_band_energy[band_index])
+		denominator = maxf(denominator, 1e-6)
+		var band_ratios := [0.0, 0.0, 0.0, 0.0, 0.0]
+		for band_index in 5:
+			band_ratios[band_index] = clampf(float(local_band_energy[band_index]) / denominator, 0.0, 1.0)
 		var relative_energy := clampf(local_total / reference_rms, 0.0, 1.0)
 		var energy := clampf(relative_energy * (0.56 + 0.44 * absolute_factor), 0.0, 1.0)
-		var denominator := maxf(local_low + local_mid + local_high, 1e-6)
-		var kick_strength := 0.0
-		var mid_strength := 0.0
-		var high_strength := 0.0
-		for curve_index in range(maxi(0, frame - 1), mini(flux_norm.size(), frame + 3)):
-			kick_strength = maxf(kick_strength, kick_curve[curve_index])
-			mid_strength = maxf(mid_strength, mid_curve[curve_index])
-			high_strength = maxf(high_strength, high_curve[curve_index])
+		var band_strengths := [0.0, 0.0, 0.0, 0.0, 0.0]
+		var curve_start := maxi(0, frame - 1)
+		var curve_end := mini(flux_norm.size(), frame + 3)
+		for band_index in 5:
+			var curve: PackedFloat32Array = band_curves[band_index]
+			var best_strength := 0.0
+			for curve_index in range(curve_start, curve_end):
+				best_strength = maxf(best_strength, curve[curve_index])
+			band_strengths[band_index] = best_strength
+		var kick_ratio := float(band_ratios[0])
+		var bass_ratio := float(band_ratios[1])
+		var melody_ratio := float(band_ratios[2])
+		var snare_ratio := float(band_ratios[3])
+		var air_ratio := float(band_ratios[4])
+		var kick_strength := float(band_strengths[0])
+		var bass_strength := float(band_strengths[1])
+		var melody_strength := float(band_strengths[2])
+		var snare_strength := float(band_strengths[3])
+		var air_strength := float(band_strengths[4])
+		var band_activities := [0.0, 0.0, 0.0, 0.0, 0.0]
+		var dominant_index := 0
+		var dominant_score := -1.0
+		var max_activity := 0.0
+		for band_index in 5:
+			var strength := float(band_strengths[band_index])
+			var band_ratio := float(band_ratios[band_index])
+			var activity_gate := clampf(band_ratio / 0.06, 0.0, 1.0)
+			var ratio_weight := 0.70 + 1.60 * band_ratio
+			var activity := strength * activity_gate * ratio_weight
+			band_activities[band_index] = activity
+			max_activity = maxf(max_activity, activity)
+			if activity > dominant_score:
+				dominant_score = activity
+				dominant_index = band_index
+		var strong_bands: Array[String] = []
+		var strong_cutoff := maxf(0.45, max_activity * 0.70)
+		for band_index in 5:
+			if float(band_activities[band_index]) >= strong_cutoff and float(band_ratios[band_index]) >= 0.06:
+				strong_bands.append(band_names[band_index])
+		var dominant_band := band_names[dominant_index]
+		var sound_type := dominant_band
+		if dominant_band == "air":
+			sound_type = "hat"
+		elif (
+			snare_strength >= 0.70
+			and snare_strength >= kick_strength * 1.25
+			and snare_strength >= bass_strength * 1.15
+			and snare_ratio >= 0.055
+		):
+			if kick_strength < 0.25 and bass_strength < 0.25 and air_strength >= 0.45:
+				sound_type = "hat"
+			else:
+				sound_type = "snare"
+		elif dominant_band == "kick" or dominant_band == "bass":
+			if kick_strength >= 0.55 and kick_ratio >= 0.16 and kick_strength >= bass_strength * 0.85:
+				sound_type = "kick"
+			elif bass_strength >= 0.55 and bass_ratio >= 0.18:
+				sound_type = "bass"
+			else:
+				sound_type = "kick"
+		elif dominant_band == "snare":
+			if kick_strength < 0.25 and bass_strength < 0.25 and air_strength >= 0.45:
+				sound_type = "hat"
+			else:
+				sound_type = "snare"
 		events.append({
 			"time_sec": time_sec,
 			"strength": float(peak["strength"]),
 			"energy": energy,
-			"low_ratio": clampf(local_low / denominator, 0.0, 1.0),
-			"mid_ratio": clampf(local_mid / denominator, 0.0, 1.0),
-			"high_ratio": clampf(local_high / denominator, 0.0, 1.0),
+			"kick_ratio": kick_ratio,
+			"bass_ratio": bass_ratio,
+			"melody_ratio": melody_ratio,
+			"snare_ratio": snare_ratio,
+			"air_ratio": air_ratio,
+			"low_ratio": kick_ratio,
+			"mid_ratio": clampf(bass_ratio + melody_ratio, 0.0, 1.0),
+			"high_ratio": clampf(snare_ratio + air_ratio, 0.0, 1.0),
 			"kick_strength": kick_strength,
-			"mid_strength": mid_strength,
-			"high_strength": high_strength,
+			"bass_strength": bass_strength,
+			"melody_strength": melody_strength,
+			"snare_strength": snare_strength,
+			"air_strength": air_strength,
+			"mid_strength": maxf(bass_strength, melody_strength),
+			"high_strength": maxf(snare_strength, air_strength),
+			"dominant_band": dominant_band,
+			"sound_type": sound_type,
+			"strong_bands": strong_bands,
 			"source": String(peak.get("source", "primary")),
 			"frame": frame,
 			"raw_flux": flux_norm[frame],

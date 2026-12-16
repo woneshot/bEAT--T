@@ -61,9 +61,13 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	var time_offset := float(analysis.get("energy_time_offset_sec", 0.0))
 	var energy_curve: PackedFloat32Array = analysis.get("energy_curve", PackedFloat32Array())
 	var flux_curve: PackedFloat32Array = analysis.get("flux_curve", PackedFloat32Array())
-	var kick_curve: PackedFloat32Array = analysis.get("kick_curve", PackedFloat32Array())
-	var mid_curve: PackedFloat32Array = analysis.get("mid_curve", PackedFloat32Array())
-	var high_curve: PackedFloat32Array = analysis.get("high_curve", PackedFloat32Array())
+	var band_curves := {
+		"kick": analysis.get("kick_curve", PackedFloat32Array()),
+		"bass": analysis.get("bass_curve", PackedFloat32Array()),
+		"melody": analysis.get("melody_curve", PackedFloat32Array()),
+		"snare": analysis.get("snare_curve", PackedFloat32Array()),
+		"air": analysis.get("air_curve", PackedFloat32Array()),
+	}
 
 	var intensity := _track_intensity(analysis, raw_events.size(), duration_sec)
 	var energy_scale := clampf(0.45 + 0.55 * intensity, 0.0, 1.0)
@@ -81,7 +85,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 			var slots: Array = []
 			for k in slot_count:
 				var t := bar_cursor + float(k) * grid_step
-				slots.append(_make_slot(k, t, grid_divisions, flux_curve, kick_curve, mid_curve, high_curve, frame_rate, time_offset))
+				slots.append(_make_slot(k, t, grid_divisions, flux_curve, band_curves, frame_rate, time_offset))
 			bars.append({
 				"bar_index": bar_index,
 				"start_sec": bar_cursor,
@@ -99,6 +103,26 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		bar_index += 1
 	if bars.is_empty():
 		return _failure("No usable musical bars were constructed for this track.")
+
+	# Intro guard: leave room for the player to read the field. A track that
+	# starts immediately with a drop gets a shorter floor, but still begins with
+	# simple single taps/holds before full pattern complexity resumes.
+	var intro_strength_sum := 0.0
+	var intro_slot_count := 0
+	var intro_strong_count := 0
+	for bar_v: Variant in bars:
+		for slot_v: Variant in ((bar_v as Dictionary)["slots"] as Array):
+			var intro_slot: Dictionary = slot_v
+			if float(intro_slot["time"]) < 2.0:
+				var slot_strength := float(intro_slot["strength"])
+				intro_strength_sum += slot_strength
+				intro_slot_count += 1
+				if slot_strength >= 0.55:
+					intro_strong_count += 1
+	var intro_average := intro_strength_sum / float(maxi(intro_slot_count, 1))
+	var hot_intro := intro_average >= 0.45 or intro_strong_count >= 4
+	var intro_min_sec := 1.5 if hot_intro else 2.5
+	var intro_simple_until_sec := intro_min_sec + 1.5
 
 	var bar_energies: Array[float] = []
 	var grid_onsets := 0
@@ -294,6 +318,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 				and dur2 >= effective_hold_min_sec
 				and t0 - last_hold_time >= hold_cooldown_sec - 0.01
 				and t0 >= MIN_NOTE_TIME_SEC
+				and t0 >= intro_simple_until_sec
 				and t0 >= blocked_until
 				and t_end <= duration_sec - END_GUARD_SEC
 			)
@@ -335,6 +360,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 					if (
 						chord_time - last_chord_time >= chord_cooldown_sec - 0.01
 						and chord_time >= MIN_NOTE_TIME_SEC
+						and chord_time >= intro_simple_until_sec
 						and chord_time >= blocked_until
 						and chord_time <= duration_sec - END_GUARD_SEC
 					):
@@ -363,6 +389,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 						and float(d) * grid_step >= effective_hold_min_sec
 						and t0 - last_hold_time >= hold_cooldown_sec - 0.01
 						and t0 >= MIN_NOTE_TIME_SEC
+						and t0 >= intro_min_sec
 						and t0 >= blocked_until
 						and t_end <= duration_sec - END_GUARD_SEC
 						and _sustain_ratio(energy_curve, frame_rate, time_offset, t0, t_end, bar_energy) >= hold_sustain_threshold
@@ -392,6 +419,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 					var roll_conflict := (
 						run_start < blocked_until
 						or run_start < MIN_NOTE_TIME_SEC
+						or run_start < intro_simple_until_sec
 						or run_end > duration_sec - END_GUARD_SEC
 					)
 					if not roll_conflict:
@@ -411,6 +439,12 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		# 2) Free-hand taps inside a single hold (Independent Hold pattern)
 		if hold_start >= 0 and not bar_has_transfer:
 			hold_taps = _select_hold_taps(slots, hold_start, hold_end, level, same_lane_gap_slots, effective_focus, beat_threshold, hold_tap_cap)
+			var filtered_hold_taps: Array[int] = []
+			for k_v: Variant in hold_taps:
+				var k := int(k_v)
+				if float((slots[k] as Dictionary)["time"]) >= intro_simple_until_sec:
+					filtered_hold_taps.append(k)
+			hold_taps = filtered_hold_taps
 			for k_v: Variant in hold_taps:
 				var k := int(k_v)
 				if chosen.has(k) or chosen.size() >= max_groups:
@@ -440,6 +474,9 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 				if int(chord_bar_caps[next_pos % chord_bar_caps.size()]) > 0:
 					continue
 			var slot: Dictionary = slots[k]
+			var slot_time := float(slot["time"])
+			if slot_time < intro_min_sec:
+				continue
 			var strength := float(slot["strength"])
 			var on_beat := bool(slot["on_beat"])
 			var on_eighth := bool(slot["on_eighth"])
@@ -452,6 +489,8 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 				eligible = strength >= eighth_threshold
 			else:
 				eligible = strength >= sixteenth_threshold
+			if slot_time < intro_simple_until_sec and not on_eighth:
+				eligible = false
 			if eligible:
 				candidates.append(k)
 		candidates.sort_custom(func(a: int, b: int) -> bool:
@@ -494,7 +533,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 			var best_strength := -1.0
 			for k in slots.size():
 				var slot: Dictionary = slots[k]
-				if float(slot["time"]) < blocked_until:
+				if float(slot["time"]) < blocked_until or float(slot["time"]) < intro_min_sec:
 					continue
 				if not bool(slot["on_eighth"]):
 					continue
@@ -506,14 +545,26 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 				prev_bar_globals = {}
 				continue
 			if best_strength < 0.14:
+				var preferred_k := 0
 				if level == LEVEL_QUIET:
-					best_k = 0 if i % 2 == 0 else mini(8, slots.size() - 1)
+					preferred_k = 0 if i % 2 == 0 else mini(8, slots.size() - 1)
+				var preferred_slot: Dictionary = slots[preferred_k]
+				if (
+					bool(preferred_slot["on_eighth"])
+					and float(preferred_slot["time"]) >= blocked_until
+					and float(preferred_slot["time"]) >= intro_min_sec
+				):
+					best_k = preferred_k
 				else:
-					best_k = 0
-				if float((slots[best_k] as Dictionary)["time"]) < blocked_until:
-					best_k = slots.size() - 1
-					while best_k > 0 and float((slots[best_k] as Dictionary)["time"]) < blocked_until:
-						best_k -= 1
+					for scan_k in range(slots.size() - 1, -1, -1):
+						var scan_slot: Dictionary = slots[scan_k]
+						if (
+							bool(scan_slot["on_eighth"])
+							and float(scan_slot["time"]) >= blocked_until
+							and float(scan_slot["time"]) >= intro_min_sec
+						):
+							best_k = scan_k
+							break
 			chosen[best_k] = _make_group(bar, best_k, slots[best_k], "tap", 0.0, i, slots_per_bar, "")
 			chosen_globals[base_global + best_k] = true
 		var keys: Array = chosen.keys()
@@ -763,6 +814,10 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		"density_class": density_class,
 		"bar_count": bars.size(),
 		"phrase_count": phrase_count,
+		"intro_min_sec": intro_min_sec,
+		"intro_simple_until_sec": intro_simple_until_sec,
+		"hot_intro": hot_intro,
+		"analysis_bands": ["kick", "bass", "melody", "snare", "air"],
 		"phrase_focus_counts": phrase_focus_counts,
 		"section_counts": {"quiet": section_counts[0], "groove": section_counts[1], "peak": section_counts[2]},
 		"source_event_count": raw_events.size(),
@@ -821,17 +876,25 @@ static func _make_slot(
 	time_sec: float,
 	grid_divisions: int,
 	flux_curve: PackedFloat32Array,
-	kick_curve: PackedFloat32Array,
-	mid_curve: PackedFloat32Array,
-	high_curve: PackedFloat32Array,
+	band_curves: Dictionary,
 	frame_rate: float,
 	time_offset: float
 ) -> Dictionary:
 	var full := _sample_curve(flux_curve, frame_rate, time_offset, time_sec)
-	var kick := _sample_curve(kick_curve, frame_rate, time_offset, time_sec)
-	var mid := _sample_curve(mid_curve, frame_rate, time_offset, time_sec)
-	var high := _sample_curve(high_curve, frame_rate, time_offset, time_sec)
-	var strength := maxf(full, maxf(0.9 * kick, maxf(0.85 * mid, 0.75 * high)))
+	var kick := _sample_band_curve(band_curves, "kick", frame_rate, time_offset, time_sec)
+	var bass := _sample_band_curve(band_curves, "bass", frame_rate, time_offset, time_sec)
+	var melody := _sample_band_curve(band_curves, "melody", frame_rate, time_offset, time_sec)
+	var snare := _sample_band_curve(band_curves, "snare", frame_rate, time_offset, time_sec)
+	var air := _sample_band_curve(band_curves, "air", frame_rate, time_offset, time_sec)
+	var mid := maxf(snare, melody)
+	var high := maxf(snare, air)
+	var strength := maxf(
+		full,
+		maxf(
+			0.92 * kick,
+			maxf(0.86 * bass, maxf(0.85 * melody, maxf(0.80 * snare, 0.72 * air)))
+		)
+	)
 	var on_beat := k % grid_divisions == 0
 	var on_eighth := k % 2 == 0
 	var strong_beat := k == 0 or k == grid_divisions * 2
@@ -843,17 +906,21 @@ static func _make_slot(
 	elif on_eighth:
 		prior = 1.0
 	var priority := strength * prior
-	if strong_beat and kick >= 0.5:
+	if strong_beat and maxf(kick, bass) >= 0.5:
 		priority += 0.10
-	if on_eighth and not on_beat and high >= 0.5:
+	if on_eighth and not on_beat and maxf(snare, air) >= 0.5:
 		priority += 0.06
-	if not on_eighth and maxf(mid, high) >= 0.6:
+	if not on_eighth and maxf(melody, snare) >= 0.6:
 		priority += 0.04
 	return {
 		"k": k,
 		"time": time_sec,
 		"full": full,
 		"kick": kick,
+		"bass": bass,
+		"melody": melody,
+		"snare": snare,
+		"air": air,
 		"mid": mid,
 		"high": high,
 		"strength": strength,
@@ -861,6 +928,17 @@ static func _make_slot(
 		"on_beat": on_beat,
 		"on_eighth": on_eighth,
 	}
+
+
+static func _sample_band_curve(
+	band_curves: Dictionary,
+	band_name: String,
+	frame_rate: float,
+	time_offset: float,
+	time_sec: float
+) -> float:
+	var curve: PackedFloat32Array = band_curves.get(band_name, PackedFloat32Array())
+	return _sample_curve(curve, frame_rate, time_offset, time_sec)
 
 
 static func _sample_curve(curve: PackedFloat32Array, frame_rate: float, time_offset: float, time_sec: float) -> float:
