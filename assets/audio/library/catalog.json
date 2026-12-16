@@ -1,0 +1,72 @@
+[
+	{
+		"id": "voxel_revolution",
+		"file": "voxel_revolution.mp3",
+		"title": "Voxel Revolution",
+		"artist": "Kevin MacLeod",
+		"genre": "Electronica",
+		"instruments": "Synths, Percussion",
+		"bpm_hint": 122,
+		"length_hint": "00:02:10",
+		"isrc": "USUAN2000025",
+		"source_url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Voxel%20Revolution.mp3",
+		"license": "CC BY 4.0",
+		"license_url": "https://creativecommons.org/licenses/by/4.0/"
+	},
+	{
+		"id": "metalmania",
+		"file": "metalmania.mp3",
+		"title": "Metalmania",
+		"artist": "Kevin MacLeod",
+		"genre": "Rock",
+		"instruments": "Drums, Bass, Guitar",
+		"bpm_hint": 150,
+		"length_hint": "00:03:10",
+		"isrc": "USUAN1700023",
+		"source_url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Metalmania.mp3",
+		"license": "CC BY 4.0",
+		"license_url": "https://creativecommons.org/licenses/by/4.0/"
+	},
+	{
+		"id": "loopster",
+		"file": "loopster.mp3",
+		"title": "Loopster",
+		"artist": "Kevin MacLeod",
+		"genre": "Funk",
+		"instruments": "Bass, Electric Piano, Drums",
+		"bpm_hint": 108,
+		"length_hint": "00:03:02",
+		"isrc": "USUAN1800007",
+		"source_url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Loopster.mp3",
+		"license": "CC BY 4.0",
+		"license_url": "https://creativecommons.org/licenses/by/4.0/"
+	},
+	{
+		"id": "hard_boiled",
+		"file": "hard_boiled.mp3",
+		"title": "Hard Boiled",
+		"artist": "Kevin MacLeod",
+		"genre": "Jazz",
+		"instruments": "Bass, Piano, Drums",
+		"bpm_hint": 126,
+		"length_hint": "00:03:01",
+		"isrc": "USUAN1700076",
+		"source_url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Hard%20Boiled.mp3",
+		"license": "CC BY 4.0",
+		"license_url": "https://creativecommons.org/licenses/by/4.0/"
+	},
+	{
+		"id": "hall_of_the_mountain_king",
+		"file": "hall_of_the_mountain_king.mp3",
+		"title": "Hall of the Mountain King",
+		"artist": "Kevin MacLeod",
+		"genre": "Classical",
+		"instruments": "Orchestra",
+		"bpm_hint": 160,
+		"length_hint": "00:02:33",
+		"isrc": "USUAN1200072",
+		"source_url": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Hall%20of%20the%20Mountain%20King.mp3",
+		"license": "CC BY 4.0",
+		"license_url": "https://creativecommons.org/licenses/by/4.0/"
+	}
+]

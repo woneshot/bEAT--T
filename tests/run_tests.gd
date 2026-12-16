@@ -8,6 +8,7 @@ const SessionScript = preload("res://scripts/gameplay/game_session.gd")
 const Analyzer = preload("res://scripts/audio/audio_analyzer.gd")
 const Generator = preload("res://scripts/gameplay/beatmap_generator.gd")
 const Pipeline = preload("res://scripts/audio/track_pipeline.gd")
+const Library = preload("res://scripts/audio/track_library.gd")
 
 var _passed := 0
 var _failed := 0
@@ -29,6 +30,7 @@ func _initialize() -> void:
 	_test_boundary_and_restart()
 	_test_fps_independence()
 	_test_audio_formats()
+	_test_track_library()
 	_test_generator_contrast()
 	_test_generator_constraints()
 	_test_generator_determinism()
@@ -386,6 +388,31 @@ func _test_fps_independence() -> void:
 	_check(mixed.perfect_count == 1 and mixed.good_count == 1 and mixed.hit_count == 1 and mixed.miss_count == 1, "mixed judgments counted")
 	_check(is_equal_approx(mixed.accuracy(), 52.5), "accuracy includes perfect, good, hit and miss")
 	_check(mixed.max_combo == 3, "max combo preserves best streak")
+
+
+func _test_track_library() -> void:
+	var bundled := Library.load_bundled_tracks()
+	_check(bundled.size() == 5, "bundled music library contains five tracks")
+	var genres := {}
+	var metadata_ok := true
+	for entry_v: Variant in bundled:
+		var entry: Dictionary = entry_v
+		var path := String(entry.get("path", ""))
+		if not FileAccess.file_exists(path):
+			metadata_ok = false
+		genres[String(entry.get("genre", "")).to_lower()] = true
+		if String(entry.get("license", "")) != "CC BY 4.0":
+			metadata_ok = false
+		if not String(entry.get("source_url", "")).begins_with("https://incompetech.com/"):
+			metadata_ok = false
+	_check(genres.size() == 5, "bundled library covers five distinct genres")
+	_check(metadata_ok, "bundled tracks exist and carry license and source metadata")
+	var menu_tracks := Library.build_menu_tracks()
+	if FileAccess.file_exists(Settings.LOCAL_SNAKE_EYES_AUDIO):
+		_check(menu_tracks.size() == 6 and String(menu_tracks[0]["path"]) == Settings.LOCAL_SNAKE_EYES_AUDIO, "local Snake Eyes is prepended to the bundled menu library")
+	else:
+		_check(menu_tracks.size() == 5, "bundled menu library remains available without Snake Eyes")
+	_check(String(Library.metadata_for_path(menu_tracks, String(bundled[0]["path"])).get("genre", "")) == String(bundled[0]["genre"]), "track metadata resolves by resource path")
 
 
 func _test_audio_formats() -> void:
