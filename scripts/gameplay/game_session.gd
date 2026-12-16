@@ -1,6 +1,8 @@
 class_name GameSession
 extends RefCounted
 
+const Settings = preload("res://scripts/gameplay/game_settings.gd")
+
 var chart: Dictionary
 var timeline: ScanTimeline
 var notes: Array[Dictionary] = []
@@ -16,6 +18,9 @@ var score := 0
 var finished := false
 var recent_judgments: Array[Dictionary] = []
 var chart_end_sec := 0.0
+var roll_input_mode := Settings.ROLL_INPUT_MODE
+var roll_chains: Array[Dictionary] = []
+var _roll_chain_by_note_id: Dictionary = {}
 
 
 func _init(chart_data: Dictionary) -> void:
@@ -43,8 +48,80 @@ func _init(chart_data: Dictionary) -> void:
 			return int(a["lane"]) < int(b["lane"])
 		return a_time < b_time
 	)
+	var generation: Dictionary = chart.get("generation", {})
+	var raw_options: Variant = generation.get("options", {})
+	var generation_options: Dictionary = raw_options if typeof(raw_options) == TYPE_DICTIONARY else {}
+	roll_input_mode = String(generation_options.get("roll_input_mode", Settings.ROLL_INPUT_MODE))
+	if roll_input_mode not in Settings.ROLL_INPUT_MODES:
+		roll_input_mode = Settings.ROLL_INPUT_MODE
+	if roll_input_mode == "hold_both":
+		_build_roll_chains()
 	total_notes = notes.size()
 	finished = total_notes == 0
+
+
+func _build_roll_chains() -> void:
+	roll_chains.clear()
+	_roll_chain_by_note_id.clear()
+	var scan: Dictionary = chart.get("scan", {})
+	var bpm := maxf(float(scan.get("bpm", 120.0)), 1.0)
+	var beat_sec := 60.0 / bpm
+	var max_chain_gap_sec := maxf(beat_sec * 0.55, 0.20)
+	var index := 0
+	while index < notes.size():
+		if String(notes[index].get("pattern", "")) != "roll":
+			index += 1
+			continue
+		var note_indices: Array[int] = [index]
+		var previous_time := float(notes[index]["time_sec"])
+		var cursor := index + 1
+		while cursor < notes.size():
+			if String(notes[cursor].get("pattern", "")) != "roll":
+				break
+			var next_time := float(notes[cursor]["time_sec"])
+			if next_time - previous_time > max_chain_gap_sec:
+				break
+			note_indices.append(cursor)
+			previous_time = next_time
+			cursor += 1
+		var chain_index := roll_chains.size()
+		var first_note: Dictionary = notes[note_indices[0]]
+		var last_note: Dictionary = notes[note_indices[note_indices.size() - 1]]
+		roll_chains.append({
+			"chain_index": chain_index,
+			"note_indices": note_indices,
+			"start_sec": float(first_note["time_sec"]),
+			"end_sec": float(last_note["time_sec"]),
+			"state": "pending",
+			"grade": "",
+			"press_times": [-1.0, -1.0],
+			"next_index": 0,
+			"resolved_at_sec": -1.0,
+		})
+		for note_index in note_indices:
+			var note: Dictionary = notes[note_index]
+			note["roll_chain_index"] = chain_index
+			_roll_chain_by_note_id[String(note["id"])] = chain_index
+		index = cursor
+
+
+func is_note_queued_roll(note: Dictionary) -> bool:
+	if roll_input_mode != "hold_both" or String(note.get("state", "")) != "pending":
+		return false
+	var chain_index := int(note.get("roll_chain_index", -1))
+	if chain_index < 0 or chain_index >= roll_chains.size():
+		return false
+	var chain: Dictionary = roll_chains[chain_index]
+	return String(chain["state"]) == "active"
+
+
+func active_roll_chain() -> Dictionary:
+	if roll_input_mode != "hold_both":
+		return {}
+	for chain: Dictionary in roll_chains:
+		if String(chain["state"]) == "active":
+			return chain
+	return {}
 
 
 func accuracy() -> float:
@@ -75,6 +152,8 @@ func last_judgment() -> Dictionary:
 func advance(audio_time_sec: float, lane_down: Array = []) -> void:
 	if finished:
 		return
+	if roll_input_mode == "hold_both":
+		_advance_roll_chains(audio_time_sec, lane_down)
 	var late_limit_sec := GameRules.HIT_WINDOW_MS / 1000.0
 	for note in notes:
 		var state := String(note["state"])
@@ -102,6 +181,11 @@ func press_lane(lane: int, audio_time_sec: float, lane_down: Array = []) -> Dict
 	if finished or not GameRules.is_valid_lane(lane):
 		return ignored_result
 
+	if roll_input_mode == "hold_both":
+		var roll_attempt := _try_roll_press(lane, audio_time_sec, lane_down)
+		if bool(roll_attempt.get("handled", false)):
+			return roll_attempt
+
 	# Mark overdue notes first so a late key press can never redeem them.
 	advance(audio_time_sec, lane_down)
 	if finished:
@@ -112,6 +196,8 @@ func press_lane(lane: int, audio_time_sec: float, lane_down: Array = []) -> Dict
 	var window_sec := GameRules.HIT_WINDOW_MS / 1000.0
 	for note in notes:
 		if String(note["state"]) != "pending" or int(note["lane"]) != lane:
+			continue
+		if roll_input_mode == "hold_both" and String(note.get("pattern", "")) == "roll":
 			continue
 		var note_time := float(note["time_sec"])
 		var delta_ms := (audio_time_sec - note_time) * 1000.0
@@ -172,6 +258,159 @@ func press_lane(lane: int, audio_time_sec: float, lane_down: Array = []) -> Dict
 	}
 	finished = judged_notes >= total_notes
 	return judgment
+
+
+func _try_roll_press(lane: int, audio_time_sec: float, lane_down: Array) -> Dictionary:
+	var ignored := {"handled": false, "judged": false}
+	var hit_window_sec := GameRules.HIT_WINDOW_MS / 1000.0
+	var best_chain: Dictionary = {}
+	var best_distance := INF
+	for chain: Dictionary in roll_chains:
+		if String(chain["state"]) != "pending":
+			continue
+		var start_sec := float(chain["start_sec"])
+		var delta := audio_time_sec - start_sec
+		if absf(delta) > hit_window_sec + 0.0005:
+			continue
+		var indices: Array = chain["note_indices"]
+		if indices.is_empty() or String(notes[int(indices[0])]["state"]) != "pending":
+			continue
+		if absf(delta) < best_distance:
+			best_chain = chain
+			best_distance = absf(delta)
+	if best_chain.is_empty():
+		return ignored
+
+	var press_times: Array = best_chain["press_times"]
+	press_times[lane] = audio_time_sec
+	var other_lane := 1 - lane
+	var other_down := float(press_times[other_lane]) >= 0.0
+	if not other_down and other_lane < lane_down.size() and bool(lane_down[other_lane]):
+		press_times[other_lane] = audio_time_sec
+		other_down = true
+	if not other_down:
+		return {
+			"handled": true,
+			"judged": false,
+			"roll_pending": true,
+			"grade": "",
+			"note_id": String(notes[int((best_chain["note_indices"] as Array)[0])]["id"]),
+			"lane": lane,
+			"delta_ms": 0.0,
+		}
+
+	var start_sec := float(best_chain["start_sec"])
+	var delta_left_ms := (float(press_times[0]) - start_sec) * 1000.0
+	var delta_right_ms := (float(press_times[1]) - start_sec) * 1000.0
+	var grade_left := GameRules.judge_delta(delta_left_ms)
+	var grade_right := GameRules.judge_delta(delta_right_ms)
+	var grade := _worse_grade(grade_left, grade_right)
+	if grade == "miss":
+		return ignored
+	return _start_roll_chain(best_chain, lane, audio_time_sec, grade)
+
+
+func _start_roll_chain(chain: Dictionary, lane: int, audio_time_sec: float, grade: String) -> Dictionary:
+	chain["state"] = "active"
+	chain["grade"] = grade
+	chain["resolved_at_sec"] = audio_time_sec
+	var indices: Array = chain["note_indices"]
+	var head: Dictionary = notes[int(indices[0])]
+	var delta_ms := (audio_time_sec - float(head["time_sec"])) * 1000.0
+	head["state"] = "hit"
+	head["grade"] = grade
+	head["delta_ms"] = delta_ms
+	head["resolved_at_sec"] = audio_time_sec
+	_record_hit(grade)
+	_append_recent_judgment({
+		"judged": true,
+		"grade": grade,
+		"note_id": String(head["id"]),
+		"lane": int(head["lane"]),
+		"delta_ms": delta_ms,
+		"time_sec": audio_time_sec,
+		"roll_started": true,
+	})
+	chain["next_index"] = 1
+	if int(chain["next_index"]) >= indices.size():
+		chain["state"] = "done"
+	finished = judged_notes >= total_notes
+	return {
+		"handled": true,
+		"judged": true,
+		"grade": grade,
+		"note_id": String(head["id"]),
+		"lane": lane,
+		"delta_ms": delta_ms,
+		"time_sec": audio_time_sec,
+		"roll_started": true,
+	}
+
+
+func _advance_roll_chains(audio_time_sec: float, lane_down: Array) -> void:
+	for chain: Dictionary in roll_chains:
+		if String(chain["state"]) == "pending":
+			var pending_presses: Array = chain["press_times"]
+			for lane in 2:
+				if float(pending_presses[lane]) >= 0.0:
+					var still_down := lane < lane_down.size() and bool(lane_down[lane])
+					if not still_down:
+						pending_presses[lane] = -1.0
+			continue
+		if String(chain["state"]) != "active":
+			continue
+		var both_down := (
+			lane_down.size() >= 2
+			and bool(lane_down[0])
+			and bool(lane_down[1])
+		)
+		if not both_down:
+			_fail_roll_chain(chain, audio_time_sec)
+			continue
+		var indices: Array = chain["note_indices"]
+		var next_index := int(chain["next_index"])
+		while next_index < indices.size():
+			var note: Dictionary = notes[int(indices[next_index])]
+			if audio_time_sec + 0.0005 < float(note["time_sec"]):
+				break
+			var grade := String(chain["grade"])
+			note["state"] = "hit"
+			note["grade"] = grade
+			note["delta_ms"] = 0.0
+			note["resolved_at_sec"] = audio_time_sec
+			_record_hit(grade)
+			_append_recent_judgment({
+				"judged": true,
+				"grade": grade,
+				"note_id": String(note["id"]),
+				"lane": int(note["lane"]),
+				"delta_ms": 0.0,
+				"time_sec": audio_time_sec,
+				"roll_chain": true,
+			})
+			next_index += 1
+		chain["next_index"] = next_index
+		if next_index >= indices.size():
+			chain["state"] = "done"
+			chain["resolved_at_sec"] = audio_time_sec
+
+
+func _fail_roll_chain(chain: Dictionary, audio_time_sec: float) -> void:
+	if String(chain["state"]) != "active":
+		return
+	chain["state"] = "failed"
+	chain["resolved_at_sec"] = audio_time_sec
+	var indices: Array = chain["note_indices"]
+	for index in range(int(chain["next_index"]), indices.size()):
+		var note: Dictionary = notes[int(indices[index])]
+		if String(note["state"]) == "pending":
+			_resolve_miss(note, audio_time_sec)
+
+
+func _append_recent_judgment(judgment: Dictionary) -> void:
+	recent_judgments.append(judgment)
+	if recent_judgments.size() > 32:
+		recent_judgments.pop_front()
 
 
 func _advance_hold(note: Dictionary, audio_time_sec: float, lane_down: Array) -> void:
@@ -244,6 +483,13 @@ func _resolve_miss(note: Dictionary, audio_time_sec: float) -> void:
 	note["grade"] = "miss"
 	note["resolved_at_sec"] = audio_time_sec
 	note["delta_ms"] = 0.0
+	if roll_input_mode == "hold_both" and String(note.get("pattern", "")) == "roll":
+		var chain_index := int(note.get("roll_chain_index", -1))
+		if chain_index >= 0 and chain_index < roll_chains.size():
+			var chain: Dictionary = roll_chains[chain_index]
+			if String(chain["state"]) == "pending":
+				chain["state"] = "failed"
+				chain["resolved_at_sec"] = audio_time_sec
 	judged_notes += 1
 	miss_count += 1
 	combo = 0

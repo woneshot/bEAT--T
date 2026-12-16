@@ -61,6 +61,10 @@ const NOTE_VIVID_RAMP_END := 0.68
 const HOLD_RAIL_HEAD_WIDTH := 4.0
 const HOLD_RAIL_TAIL_WIDTH := 24.0
 const HOLD_RAIL_SLICES := 10
+const ROLL_RADIUS := 25.0
+const COLOR_ROLL_GLOW := Color("#65d9ff")
+const COLOR_ROLL_CORE := Color("#f4fdff")
+const COLOR_ROLL_CHARGE := Color("#ffd166")
 
 enum ScreenState { MENU, PLAYING, PAUSED, RESULT, COUNTDOWN }
 
@@ -791,6 +795,10 @@ func _draw_field() -> void:
 			var half_x := field_left + float(lane) * HALF_WIDTH
 			draw_rect(Rect2(half_x + 7.0, field_top + 7.0, HALF_WIDTH - 14.0, FIELD_RECT.size.y - 14.0), Color(SIDE_COLORS[lane], 0.05), true)
 
+	var hold_both_rolls := _session != null and String(_session.roll_input_mode) == "hold_both"
+	if hold_both_rolls:
+		_draw_roll_chains(timeline)
+
 	# Cytus-style notes: every ball is blue. Light blue marks a note to hit while
 	# the scan line travels up; deep blue marks a note for the downward pass.
 	# Far notes are drawn first and kept muted; scale, saturation and opacity all
@@ -798,6 +806,8 @@ func _draw_field() -> void:
 	var visible_notes: Array[Dictionary] = []
 	for note_v: Variant in _session.notes:
 		var note: Dictionary = note_v
+		if hold_both_rolls and String(note.get("pattern", "")) == "roll":
+			continue
 		var note_state := String(note["state"])
 		if note_state != "pending" and note_state != "holding":
 			continue
@@ -903,6 +913,8 @@ func _draw_field() -> void:
 	for note: Dictionary in _session.notes:
 		var state := String(note["state"])
 		if state != "hit" and state != "miss":
+			continue
+		if hold_both_rolls and String(note.get("pattern", "")) == "roll":
 			continue
 		var resolved_at := float(note["resolved_at_sec"])
 		if resolved_at < 0.0 or _song_time_sec < resolved_at or _song_time_sec - resolved_at > 0.30:
@@ -1175,6 +1187,190 @@ func _draw_hold_ribbon(
 		previous_alpha = alpha
 
 
+func _draw_roll_chains(timeline: ScanTimeline) -> void:
+	if _session == null or String(_session.roll_input_mode) != "hold_both":
+		return
+	var appear_sec := maxf(Settings.NOTE_APPEAR_SECONDS, 0.001)
+	var hit_window_sec := Rules.HIT_WINDOW_MS / 1000.0
+	for chain_v: Variant in _session.roll_chains:
+		var chain: Dictionary = chain_v
+		var state := String(chain["state"])
+		var start_sec := float(chain["start_sec"])
+		var end_sec := float(chain["end_sec"])
+		if start_sec > _song_time_sec + appear_sec + 0.001:
+			continue
+		if state == "pending" and end_sec < _song_time_sec - 0.18:
+			continue
+		if state == "done" or state == "failed":
+			var resolved_at := float(chain.get("resolved_at_sec", end_sec))
+			if _song_time_sec - resolved_at > 0.34 or _song_time_sec > end_sec + 0.42:
+				continue
+		var indices: Array = chain["note_indices"]
+		if indices.is_empty():
+			continue
+		var points: Array[Vector2] = []
+		var node_notes: Array[Dictionary] = []
+		for index_v: Variant in indices:
+			var note: Dictionary = _session.notes[int(index_v)]
+			node_notes.append(note)
+			points.append(_note_screen_position(note, timeline))
+
+		var grow := 1.0
+		var vivid := 1.0
+		var appear_alpha := 1.0
+		if state == "pending":
+			var remaining := maxf(0.0, start_sec - _song_time_sec)
+			grow = clampf(1.0 - remaining / appear_sec, 0.0, 1.0)
+			vivid = _note_vividness(grow)
+			appear_alpha = _note_appear_alpha(grow)
+		var trail_alpha := appear_alpha
+		if state == "done" or state == "failed":
+			var resolved_at := float(chain.get("resolved_at_sec", end_sec))
+			var age := clampf((_song_time_sec - resolved_at) / 0.32, 0.0, 1.0)
+			trail_alpha *= 1.0 - age
+		if trail_alpha <= 0.001:
+			continue
+
+		var glow := _note_tone(COLOR_ROLL_GLOW, vivid, false)
+		var core := _note_tone(COLOR_ROLL_CORE, vivid, true)
+		if points.size() >= 2:
+			var packed := PackedVector2Array(points)
+			draw_polyline(packed, Color(COLOR_NOTE_EDGE, 0.74 * trail_alpha), 15.0, true)
+			draw_polyline(packed, Color(glow, 0.28 * trail_alpha), 10.0, true)
+			draw_polyline(packed, Color(core, 0.42 * trail_alpha), 3.4, true)
+
+		var progress := 0.0
+		if state == "active":
+			progress = clampf((_song_time_sec - start_sec) / maxf(end_sec - start_sec, 0.001), 0.0, 1.0)
+		elif state == "done":
+			progress = 1.0
+		if (state == "active" or state == "done") and points.size() >= 2:
+			var prefix := _roll_polyline_prefix(points, progress)
+			if prefix.size() >= 2:
+				draw_polyline(prefix, Color(COLOR_ROLL_CHARGE, 0.86 * trail_alpha), 12.5, true)
+				draw_polyline(prefix, Color(1.0, 0.99, 0.94, 0.96 * trail_alpha), 4.8, true)
+			if state == "active":
+				var charge_pos := _roll_polyline_sample(points, progress)
+				var pulse := 0.5 + 0.5 * sin(_anim_time * 19.0)
+				draw_circle(charge_pos, 32.0 + 5.0 * pulse, Color(COLOR_ROLL_CHARGE, 0.16 * trail_alpha))
+				draw_circle(charge_pos, 19.0, Color(COLOR_NOTE_EDGE, 0.94 * trail_alpha))
+				draw_circle(charge_pos, 14.0, Color(COLOR_ROLL_CHARGE, 0.98 * trail_alpha))
+				draw_circle(charge_pos, 6.0, Color(1.0, 1.0, 1.0, 0.98 * trail_alpha))
+				draw_arc(charge_pos, 22.0 + 2.0 * pulse, 0.0, TAU, 36, Color(1.0, 0.98, 0.92, 0.78 * trail_alpha), 3.0, true)
+		elif state == "pending" and points.size() >= 2:
+			for pulse_index in 2:
+				var pulse_t := fposmod(_anim_time * 1.55 + float(pulse_index) * 0.5, 1.0)
+				var pulse_pos := _roll_polyline_sample(points, pulse_t)
+				draw_circle(pulse_pos, 7.5, Color(core, 0.46 * trail_alpha))
+				draw_circle(pulse_pos, 3.5, Color(1.0, 1.0, 1.0, 0.70 * trail_alpha))
+
+		for node_index in node_notes.size():
+			var note := node_notes[node_index]
+			var pos := points[node_index]
+			var note_state := String(note["state"])
+			var node_scale := 1.0
+			var node_alpha := trail_alpha
+			if state == "pending" and note_state == "pending":
+				node_scale = lerpf(Settings.NOTE_START_SCALE, 1.0, grow)
+				node_alpha = appear_alpha
+			elif note_state == "hit":
+				node_alpha *= 0.42
+			var radius := ROLL_RADIUS * node_scale
+			if node_index == 0 and state == "pending":
+				radius *= 1.12
+			if note_state == "miss":
+				draw_arc(pos, radius, 0.0, TAU, 36, Color(COLOR_MISS, 0.86 * node_alpha), 4.2, true)
+				draw_line(pos - Vector2(9.0, 9.0), pos + Vector2(9.0, 9.0), Color(COLOR_MISS, 0.80 * node_alpha), 3.0, true)
+				draw_line(pos + Vector2(-9.0, 9.0), pos + Vector2(9.0, -9.0), Color(COLOR_MISS, 0.80 * node_alpha), 3.0, true)
+				continue
+			draw_circle(pos, radius + 9.0, Color(glow, 0.12 * node_alpha))
+			draw_circle(pos, radius + 4.0, Color(COLOR_NOTE_EDGE, lerpf(0.52, 0.94, vivid) * node_alpha))
+			draw_circle(pos, radius, Color(glow, 0.86 * node_alpha))
+			draw_circle(pos, radius * 0.46, Color(core, 0.96 * node_alpha))
+			draw_arc(
+				pos,
+				radius,
+				0.0,
+				TAU,
+				40,
+				Color(1.0, 1.0, 1.0, 0.92 * node_alpha),
+				maxf(1.8, 3.2 * node_scale),
+				true
+			)
+			draw_arc(
+				pos,
+				radius * 0.72,
+				0.0,
+				TAU,
+				32,
+				Color(core, 0.58 * node_alpha),
+				maxf(1.2, 2.0 * node_scale),
+				true
+			)
+			if node_index == 0 and state == "pending":
+				var time_distance := absf(float(note["time_sec"]) - _song_time_sec)
+				if time_distance <= hit_window_sec + 0.015:
+					var closeness := 1.0 - time_distance / (hit_window_sec + 0.015)
+					draw_arc(
+						pos,
+						radius + 10.0,
+						0.0,
+						TAU,
+						44,
+						Color(1.0, 1.0, 1.0, (0.34 + 0.58 * closeness) * node_alpha),
+						3.6,
+						true
+					)
+
+
+func _roll_polyline_sample(points: Array[Vector2], progress: float) -> Vector2:
+	if points.is_empty():
+		return Vector2.ZERO
+	if points.size() == 1:
+		return points[0]
+	var total_length := 0.0
+	for i in range(1, points.size()):
+		total_length += points[i - 1].distance_to(points[i])
+	if total_length <= 0.001:
+		return points[0]
+	var target := clampf(progress, 0.0, 1.0) * total_length
+	var traversed := 0.0
+	for i in range(1, points.size()):
+		var segment := points[i - 1].distance_to(points[i])
+		if target <= traversed + segment:
+			var local := (target - traversed) / maxf(segment, 0.0001)
+			return points[i - 1].lerp(points[i], local)
+		traversed += segment
+	return points[points.size() - 1]
+
+
+func _roll_polyline_prefix(points: Array[Vector2], progress: float) -> PackedVector2Array:
+	if points.is_empty():
+		return PackedVector2Array()
+	var clamped := clampf(progress, 0.0, 1.0)
+	if clamped <= 0.0001:
+		return PackedVector2Array([points[0]])
+	if clamped >= 0.9999:
+		return PackedVector2Array(points)
+	var total_length := 0.0
+	for i in range(1, points.size()):
+		total_length += points[i - 1].distance_to(points[i])
+	if total_length <= 0.001:
+		return PackedVector2Array(points)
+	var target := clamped * total_length
+	var result := PackedVector2Array([points[0]])
+	var traversed := 0.0
+	for i in range(1, points.size()):
+		var segment := points[i - 1].distance_to(points[i])
+		if traversed + segment >= target:
+			var local := (target - traversed) / maxf(segment, 0.0001)
+			result.append(points[i - 1].lerp(points[i], local))
+			break
+		result.append(points[i])
+		traversed += segment
+	return result
+
+
 func _chord_partner(note: Dictionary) -> Dictionary:
 	if _session == null:
 		return {}
@@ -1253,12 +1449,20 @@ func _draw_transfer_link(a: Vector2, b: Vector2, alpha: float, vivid: float) -> 
 		color
 	)
 
+func _is_note_queued_roll(note: Dictionary) -> bool:
+	if _session == null or String(note.get("pattern", "")) != "roll":
+		return false
+	return bool(_session.is_note_queued_roll(note))
+
+
 func _next_pending_group() -> Dictionary:
 	var group: Array[Dictionary] = []
 	var group_time := -1.0
 	if _session != null:
 		for note: Dictionary in _session.notes:
 			if String(note["state"]) != "pending":
+				continue
+			if _is_note_queued_roll(note):
 				continue
 			var note_time := float(note["time_sec"])
 			if group_time < 0.0:
@@ -1276,12 +1480,21 @@ func _group_lane_flags(group: Dictionary) -> Array[bool]:
 		flags.append(false)
 	var notes: Array = group.get("notes", [])
 	for note: Variant in notes:
-		var lane := clampi(int((note as Dictionary)["lane"]), 0, Rules.LANE_COUNT - 1)
+		var note_dict: Dictionary = note
+		if String(note_dict.get("pattern", "")) == "roll":
+			flags[0] = true
+			flags[1] = true
+			continue
+		var lane := clampi(int(note_dict["lane"]), 0, Rules.LANE_COUNT - 1)
 		flags[lane] = true
 	return flags
 
 
 func _format_group_keys(group: Dictionary) -> String:
+	var notes: Array = group.get("notes", [])
+	for note_v: Variant in notes:
+		if String((note_v as Dictionary).get("pattern", "")) == "roll":
+			return "F + J ROLL"
 	var flags := _group_lane_flags(group)
 	var keys: Array[String] = []
 	for lane in Rules.LANE_COUNT:
@@ -1298,13 +1511,30 @@ func _upcoming_group_labels(after_time: float, limit: int) -> Array[String]:
 	for note: Dictionary in _session.notes:
 		if String(note["state"]) != "pending":
 			continue
+		if _is_note_queued_roll(note):
+			continue
 		var note_time := float(note["time_sec"])
 		if note_time < previous_group_time:
 			continue
+		if String(note.get("pattern", "")) == "roll":
+			var chain_index := int(note.get("roll_chain_index", -1))
+			if chain_index >= 0 and chain_index < _session.roll_chains.size():
+				var chain: Dictionary = _session.roll_chains[chain_index]
+				if String(chain["state"]) == "pending":
+					if float(chain["start_sec"]) > after_time + 0.0015:
+						labels.append("F + J ROLL")
+						if labels.size() >= limit:
+							break
+					previous_group_time = float(chain["end_sec"]) + 0.0015
+					continue
 		var group: Array[Dictionary] = []
 		var group_time := note_time
 		for other: Dictionary in _session.notes:
-			if String(other["state"]) == "pending" and absf(float(other["time_sec"]) - group_time) < 0.0015:
+			if (
+				String(other["state"]) == "pending"
+				and not _is_note_queued_roll(other)
+				and absf(float(other["time_sec"]) - group_time) < 0.0015
+			):
 				group.append(other)
 		if not group.is_empty():
 			labels.append(_format_group_keys({"notes": group}))
@@ -1337,13 +1567,18 @@ func _draw_hud() -> void:
 	_draw_text(Vector2(1702.0, 55.0), "ACC", 16, Color(1.0, 0.82, 0.92, 0.64))
 	_draw_text(Vector2(1702.0, 96.0), "%.2f%%" % float(_session.accuracy()), 31, COLOR_CYAN)
 
-	var next_group := _next_pending_group()
-	var next_notes: Array = next_group.get("notes", [])
-	if not next_notes.is_empty():
-		_draw_centered_text("NEXT   " + _format_group_keys(next_group), 82.0, 33, Color.WHITE)
-		var following := _upcoming_group_labels(float(next_group["time_sec"]), 5)
-		if not following.is_empty():
-			_draw_centered_text("THEN   " + "   ·   ".join(following), 116.0, 18, Color(1.0, 0.88, 0.95, 0.68))
+	var active_roll: Dictionary = _session.active_roll_chain()
+	if not active_roll.is_empty():
+		var roll_color := 0.72 + 0.28 * (0.5 + 0.5 * sin(_anim_time * 16.0))
+		_draw_centered_text("ROLL   KEEP F + J HELD", 82.0, 33, Color(COLOR_ROLL_CHARGE, 0.72 + 0.28 * roll_color))
+	else:
+		var next_group := _next_pending_group()
+		var next_notes: Array = next_group.get("notes", [])
+		if not next_notes.is_empty():
+			_draw_centered_text("NEXT   " + _format_group_keys(next_group), 82.0, 33, Color.WHITE)
+			var following := _upcoming_group_labels(float(next_group["time_sec"]), 5)
+			if not following.is_empty():
+				_draw_centered_text("THEN   " + "   ·   ".join(following), 116.0, 18, Color(1.0, 0.88, 0.95, 0.68))
 
 	var last: Dictionary = _session.last_judgment()
 	if not last.is_empty():
@@ -1384,7 +1619,10 @@ func _draw_pause_overlay() -> void:
 	_draw_centered_text("F = LEFT HALF     J = RIGHT HALF     /     TAP BALLS ON THE SCAN LINE", 512.0, 20, Color(1.0, 0.9, 0.95, 0.78))
 	_draw_centered_text("LIGHT BLUE = LINE UP     DEEP BLUE = LINE DOWN     /     LINKED BALLS = CHORD", 544.0, 20, Color(1.0, 0.9, 0.95, 0.78))
 	_draw_centered_text("HOLD: PRESS ON HEAD, RELEASE ON TAIL (RELEASE TIMING COUNTS)", 576.0, 20, Color(1.0, 0.9, 0.95, 0.78))
-	_draw_centered_text("CHEVRONS = ROLL (F-J-F-J)     DASHED LINK = TRANSFER HOLD", 608.0, 20, Color(1.0, 0.9, 0.95, 0.78))
+	if String(_session.roll_input_mode) == "hold_both":
+		_draw_centered_text("ROLL: PRESS F + J ON THE HEAD AND KEEP BOTH HELD THROUGH THE CHARGE", 608.0, 20, Color(1.0, 0.9, 0.95, 0.78))
+	else:
+		_draw_centered_text("ROLL: ALTERNATE F-J-F-J     DASHED LINK = TRANSFER HOLD", 608.0, 20, Color(1.0, 0.9, 0.95, 0.78))
 	_draw_centered_text("Audio clock and note states are frozen until you resume.", 646.0, 18, Color(1.0, 0.86, 0.93, 0.6))
 	_draw_centered_text("Score %07d    Combo %d    %.2f%%" % [int(_session.score), int(_session.combo), float(_session.accuracy())], 704.0, 26, COLOR_CYAN)
 

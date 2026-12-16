@@ -45,16 +45,76 @@ func _initialize() -> void:
 				var chart: Dictionary = result["chart"]
 				var stats: Dictionary = chart["stats"]
 				var generation: Dictionary = chart["generation"]
+				var roll_error := _roll_layout_error(chart)
 				print(
-					"  %-5s %-5s | notes %3d | chords %2d | holds %2d | rolls %2d | transfers %d | indep %2d" % [
+					"  %-5s %-5s | notes %3d | chords %2d | holds %2d | rolls %2d (%2d runs, max %2d) | transfers %d | indep %2d%s" % [
 						difficulty,
 						speed,
 						int(stats["note_count"]),
 						int(stats["chord_count"]),
 						int(stats["hold_count"]),
 						int(generation.get("roll_note_count", 0)),
+						int(generation.get("roll_run_count", 0)),
+						int(generation.get("max_roll_run_length", 0)),
 						int(generation.get("transfer_pair_count", 0)),
 						int(generation.get("independent_hold_count", 0)),
+						" | INVALID: " + roll_error if not roll_error.is_empty() else "",
 					]
 				)
 	quit(0)
+
+
+func _roll_layout_error(chart: Dictionary) -> String:
+	var notes: Array = chart["notes"]
+	var passes: Array = chart["scan"]["passes"]
+	var bpm := float(chart["scan"]["bpm"])
+	var max_gap := maxf(0.55 * 60.0 / bpm, 0.20)
+	var guard_sec := 0.36
+	var index := 0
+	while index < notes.size():
+		var note: Dictionary = notes[index]
+		if String(note.get("pattern", "")) != "roll":
+			index += 1
+			continue
+		var run_start_index := index
+		var previous_time := float(note["time_sec"])
+		index += 1
+		while index < notes.size():
+			var next_note: Dictionary = notes[index]
+			if String(next_note.get("pattern", "")) != "roll":
+				break
+			var next_time := float(next_note["time_sec"])
+			if next_time - previous_time > max_gap:
+				break
+			previous_time = next_time
+			index += 1
+		var first_note: Dictionary = notes[run_start_index]
+		var last_note: Dictionary = notes[index - 1]
+		var run_start := float(first_note["time_sec"])
+		var run_end := float(last_note["time_sec"])
+		if _pass_index_for_time(passes, run_start) != _pass_index_for_time(passes, run_end):
+			return "roll crosses scan pass"
+		for r in range(run_start_index, index):
+			var roll_note: Dictionary = notes[r]
+			if r > run_start_index:
+				var previous_roll: Dictionary = notes[r - 1]
+				if int(roll_note["lane"]) == int(previous_roll["lane"]):
+					return "roll does not weave lanes"
+		for other_v: Variant in notes:
+			var other: Dictionary = other_v
+			var other_start := float(other["time_sec"])
+			if String(other.get("pattern", "")) == "roll" and other_start >= run_start - 0.001 and other_start <= run_end + 0.001:
+				continue
+			var other_end := other_start + float(other.get("duration_sec", 0.0))
+			if other_end > run_start - guard_sec + 0.003 and other_start < run_end + guard_sec - 0.003:
+				return "roll guard overlaps another note"
+	return ""
+
+
+func _pass_index_for_time(passes: Array, time_sec: float) -> int:
+	for index in range(passes.size() - 1):
+		if time_sec < float(passes[index]["end_sec"]):
+			return index
+	if not passes.is_empty():
+		return passes.size() - 1
+	return -1

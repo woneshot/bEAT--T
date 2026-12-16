@@ -19,6 +19,10 @@ const SCAN_BEATS_PER_PASS := 4.0
 const NOTE_APPEAR_SECONDS := 1.5
 const NOTE_START_SCALE := 0.30
 const START_COUNTDOWN_SECONDS := 3.0
+# Rolls are two-hand hold chains. "hold_both" is the active rule; "alternate"
+# restores the legacy tap-by-tap F-J-F-J behaviour for easy comparison.
+const ROLL_INPUT_MODE := "hold_both"
+const ROLL_INPUT_MODES := ["hold_both", "alternate"]
 
 # Calibration sign: positive offset delays the scan line and notes relative to
 # the audible audio output. AudioServer's output latency is subtracted separately.
@@ -73,7 +77,7 @@ const DIFFICULTY_CONFIG := {
 		"eighth_threshold": 0.32,
 		"sixteenth_threshold": 0.52,
 		"chord_threshold": 0.55,
-		"roll_max": 4,
+		"roll_max": 6,
 		"roll_threshold": 0.30,
 		"chord_bar_caps": [2, 0, 2, 0],
 		"groove_focus_cycle": ["groove", "independent"],
@@ -88,11 +92,11 @@ const DIFFICULTY_CONFIG := {
 		"eighth_threshold": 0.28,
 		"sixteenth_threshold": 0.42,
 		"chord_threshold": 0.50,
-		"roll_max": 6,
+		"roll_max": 8,
 		"roll_threshold": 0.26,
 		"chord_bar_caps": [2, 2, 2, 2],
 		"groove_focus_cycle": ["groove", "independent", "roll"],
-		"peak_focus_cycle": ["chords", "independent", "transfer", "roll", "chords"],
+		"peak_focus_cycle": ["chords", "independent", "transfer", "roll", "chords", "roll"],
 	},
 	"extra": {
 		"max_groups_per_second": 4.6,
@@ -103,11 +107,11 @@ const DIFFICULTY_CONFIG := {
 		"eighth_threshold": 0.26,
 		"sixteenth_threshold": 0.34,
 		"chord_threshold": 0.45,
-		"roll_max": 8,
+		"roll_max": 12,
 		"roll_threshold": 0.22,
 		"chord_bar_caps": [4, 0, 2, 2],
 		"groove_focus_cycle": ["independent", "groove", "roll"],
-		"peak_focus_cycle": ["chords", "roll", "transfer", "roll", "independent", "chords"],
+		"peak_focus_cycle": ["chords", "roll", "independent", "transfer", "roll", "chords", "roll"],
 	},
 }
 
@@ -126,6 +130,8 @@ const PATTERN_OPTIONS := {
 	"chord_cooldown_beats": 1.0,
 	"max_chord_ratio": 0.24,
 	"max_burst_notes": 4,
+	"roll_input_mode": ROLL_INPUT_MODE,
+	"roll_guard_sec": 0.36,
 	"hold_duration_beats": 2.0,
 	"hold_min_duration_ms": 550.0,
 	"hold_cooldown_beats": 8.0,

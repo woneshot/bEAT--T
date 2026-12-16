@@ -35,9 +35,13 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	var beats_per_pass := Settings.speed_beats_per_pass(speed)
 	if overrides.has("beats_per_pass"):
 		beats_per_pass = float(overrides["beats_per_pass"])
+	var roll_input_mode := String(options.get("roll_input_mode", Settings.ROLL_INPUT_MODE))
+	if roll_input_mode not in Settings.ROLL_INPUT_MODES:
+		roll_input_mode = Settings.ROLL_INPUT_MODE
 	options["difficulty"] = difficulty
 	options["speed"] = speed
 	options["beats_per_pass"] = beats_per_pass
+	options["roll_input_mode"] = roll_input_mode
 
 	var duration_sec := float(analysis.get("duration_sec", 0.0))
 	var bpm := maxf(float(analysis.get("bpm", 120.0)), 1.0)
@@ -180,11 +184,10 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	var tempo_group_cap := maxi(2, int(round(float(diff["max_groups_per_second"]) * bar_sec)))
 	var pass_duration_sec := beats_per_pass * beat_period
 	var effective_hold_min_sec := minf(hold_min_duration_sec, pass_duration_sec * 0.9)
-	var roll_step_slots := maxi(1, maxi(
-		int(ceil(min_global_gap_sec / grid_step - 0.001)),
-		int(ceil(min_same_lane_sec / (2.0 * grid_step) - 0.001))
-	))
-	var roll_max_len := mini(int(diff["roll_max"]), 8)
+	var roll_step_slots := maxi(1, int(ceil(min_global_gap_sec / grid_step - 0.001)))
+	var roll_max_len := mini(int(diff["roll_max"]), 12)
+	var roll_guard_sec := maxf(float(options.get("roll_guard_sec", 0.36)), 0.0)
+	var roll_guard_slots := maxi(1, int(ceil(roll_guard_sec / grid_step - 0.001)))
 	var beat_threshold := float(diff["beat_threshold"])
 	var eighth_threshold := float(diff["eighth_threshold"])
 	var sixteenth_threshold := float(diff["sixteenth_threshold"])
@@ -201,6 +204,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	var section_counts := [0, 0, 0]
 	var last_chord_time := -1000.0
 	var last_hold_time := -1000.0
+	var blocked_until := -1000.0
 	var prev_bar_globals := {}
 	for i in bars.size():
 		var bar: Dictionary = bars[i]
@@ -239,6 +243,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 					if (
 						chord_time - last_chord_time >= chord_cooldown_sec - 0.01
 						and chord_time >= MIN_NOTE_TIME_SEC
+						and chord_time >= blocked_until
 						and chord_time <= duration_sec - END_GUARD_SEC
 					):
 						chosen[chord_k] = _make_group(bar, chord_k, slots[chord_k], "chord", 0.0, i, slots_per_bar, "")
@@ -266,6 +271,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 						and float(d) * grid_step >= effective_hold_min_sec
 						and t0 - last_hold_time >= hold_cooldown_sec - 0.01
 						and t0 >= MIN_NOTE_TIME_SEC
+						and t0 >= blocked_until
 						and t_end <= duration_sec - END_GUARD_SEC
 						and _sustain_ratio(energy_curve, frame_rate, time_offset, t0, t_end, bar_energy) >= hold_sustain_threshold
 					):
@@ -277,14 +283,41 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 							reserved[rk] = true
 		elif focus == "roll":
 			if phrase_pos % 2 == 1 and roll_max_len >= ROLL_MIN_LENGTH:
-				var roll_run := _find_roll_run(slots, roll_step_slots, roll_max_len, roll_threshold)
+				var roll_run := _find_roll_run(slots, passes, roll_step_slots, roll_max_len, roll_threshold)
 				if not roll_run.is_empty():
-					for rk_v: Variant in roll_run:
-						var rk := int(rk_v)
-						chosen[rk] = _make_group(bar, rk, slots[rk], "tap", 0.0, i, slots_per_bar, "roll")
-						reserved[rk] = true
-					reserved[int(roll_run[0]) - 1] = true
-					reserved[int(roll_run[roll_run.size() - 1]) + 1] = true
+					var roll_first := int(roll_run[0])
+					var roll_last := int(roll_run[roll_run.size() - 1])
+					var run_start := float((slots[roll_first] as Dictionary)["time"])
+					var run_end := float((slots[roll_last] as Dictionary)["time"])
+					var roll_conflict := run_start < blocked_until
+					if not roll_conflict:
+						for gi in range(groups.size() - 1, -1, -1):
+							var previous_group: Dictionary = groups[gi]
+							var previous_start := float(previous_group["time"])
+							var previous_end := previous_start
+							if String(previous_group["type"]) == "hold":
+								previous_end += float(previous_group["duration"])
+							if previous_end > run_start - roll_guard_sec and previous_start < run_start:
+								roll_conflict = true
+								break
+							if previous_end <= run_start - roll_guard_sec:
+								break
+					if (
+						not roll_conflict
+						and run_start >= MIN_NOTE_TIME_SEC
+						and run_end <= duration_sec - END_GUARD_SEC
+					):
+						for order in roll_run.size():
+							var rk := int(roll_run[order])
+							var roll_group := _make_group(bar, rk, slots[rk], "tap", 0.0, i, slots_per_bar, "roll")
+							roll_group["roll_order"] = order
+							chosen[rk] = roll_group
+						for guard_k in range(
+							maxi(0, roll_first - roll_guard_slots),
+							mini(slots.size(), roll_last + roll_guard_slots + 1)
+						):
+							reserved[guard_k] = true
+						blocked_until = maxf(blocked_until, run_end + roll_guard_sec)
 		elif focus == "transfer":
 			if phrase_pos == 2 and level >= LEVEL_GROOVE and not bar_has_transfer:
 				var t0 := float((slots[0] as Dictionary)["time"])
@@ -307,6 +340,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 							and evidence
 							and t0 - last_hold_time >= hold_cooldown_sec - 0.01
 							and t0 >= MIN_NOTE_TIME_SEC
+							and t0 >= blocked_until
 							and t0 + float(k_mid + d2) * grid_step <= duration_sec - END_GUARD_SEC
 						):
 							bar_has_transfer = true
@@ -334,6 +368,8 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		var candidates: Array[int] = []
 		for k in slots.size():
 			if chosen.has(k) or reserved.has(k):
+				continue
+			if float((slots[k] as Dictionary)["time"]) < blocked_until:
 				continue
 			# Keep the 16th right before a chord-focused bar free so the next
 			# bar's opening chord is not demoted by the same-lane guard.
@@ -396,21 +432,30 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 			chosen_globals[g] = true
 		# 4) Coverage fallback: never leave a non-silent bar completely empty.
 		if chosen.is_empty():
-			var best_k := 0
+			var best_k := -1
 			var best_strength := -1.0
 			for k in slots.size():
 				var slot: Dictionary = slots[k]
+				if float(slot["time"]) < blocked_until:
+					continue
 				if not bool(slot["on_eighth"]):
 					continue
 				var st := float(slot["strength"])
 				if st > best_strength:
 					best_strength = st
 					best_k = k
+			if best_k < 0:
+				prev_bar_globals = {}
+				continue
 			if best_strength < 0.14:
 				if level == LEVEL_QUIET:
 					best_k = 0 if i % 2 == 0 else mini(8, slots.size() - 1)
 				else:
 					best_k = 0
+				if float((slots[best_k] as Dictionary)["time"]) < blocked_until:
+					best_k = slots.size() - 1
+					while best_k > 0 and float((slots[best_k] as Dictionary)["time"]) < blocked_until:
+						best_k -= 1
 			chosen[best_k] = _make_group(bar, best_k, slots[best_k], "tap", 0.0, i, slots_per_bar, "")
 			chosen_globals[base_global + best_k] = true
 		var keys: Array = chosen.keys()
@@ -473,6 +518,8 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	var current_phrase := -1
 	var phrase_x_style := 0
 	var phrase_x_flip := 1.0
+	var roll_lane_cursor := -1
+	var last_roll_time := -100.0
 	for group_v: Variant in groups:
 		var group: Dictionary = group_v
 		var bar_i := int(group["bar_index"])
@@ -484,6 +531,19 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 			phrase_x_flip = -1.0 if rng.randi_range(0, 1) == 0 else 1.0
 		var gtype := String(group["type"])
 		var t := float(group["time"])
+		if String(group.get("pattern", "")) == "roll":
+			if roll_lane_cursor < 0 or t - last_roll_time > maxf(grid_step * 1.5, 0.12):
+				roll_lane_cursor = preferred
+			else:
+				roll_lane_cursor = 1 - roll_lane_cursor
+			last_roll_time = t
+			var roll_x := 0.15 if roll_lane_cursor == 0 else 0.85
+			notes.append(_make_note(group, roll_lane_cursor, roll_x, "tap"))
+			last_lane_time[roll_lane_cursor] = t
+			last_single_lane = roll_lane_cursor
+			same_lane_streak = 1
+			preferred = 1 - roll_lane_cursor
+			continue
 		if gtype == "chord":
 			var chord_ok := _lane_free(0, t, last_lane_time, lane_busy_until, min_same_lane_sec) and _lane_free(1, t, last_lane_time, lane_busy_until, min_same_lane_sec)
 			if chord_ok:
@@ -559,6 +619,10 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		notes[note_index]["id"] = "n%04d" % (note_index + 1)
 
 	var roll_note_count := 0
+	var roll_run_count := 0
+	var current_roll_length := 0
+	var max_roll_run_length := 0
+	var previous_roll_time := -100.0
 	var transfer_hold_count := 0
 	var independent_hold_count := 0
 	for note_v: Variant in notes:
@@ -566,15 +630,26 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		match String(note.get("pattern", "")):
 			"roll":
 				roll_note_count += 1
+				var roll_time := float(note["time_sec"])
+				if current_roll_length == 0 or roll_time - previous_roll_time > grid_step * 1.5:
+					roll_run_count += 1
+					current_roll_length = 1
+				else:
+					current_roll_length += 1
+				max_roll_run_length = maxi(max_roll_run_length, current_roll_length)
+				previous_roll_time = roll_time
 			"transfer":
 				transfer_hold_count += 1
 			"independent":
 				independent_hold_count += 1
+		if String(note.get("pattern", "")) != "roll":
+			current_roll_length = 0
+			previous_roll_time = -100.0
 
 	var max_generated_chord := 2 if chord_count > 0 else 1
 	var density_class := "calm" if intensity < 0.45 else ("standard" if intensity < 0.90 else "dense")
 	var generation_metadata := {
-		"engine": "music_rhythm_phrases_v4",
+		"engine": "music_rhythm_phrases_v5",
 		"seed": int(options["seed"]),
 		"key_count": GameRules.LANE_COUNT,
 		"difficulty": difficulty,
@@ -591,6 +666,10 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		"chord_count": chord_count,
 		"hold_count": hold_count,
 		"roll_note_count": roll_note_count,
+		"roll_run_count": roll_run_count,
+		"max_roll_run_length": max_roll_run_length,
+		"roll_input_mode": roll_input_mode,
+		"roll_step_ms": float(roll_step_slots) * grid_step * 1000.0,
 		"transfer_pair_count": transfer_hold_count / 2,
 		"independent_hold_count": independent_hold_count,
 		"max_chord_size": max_generated_chord,
@@ -850,13 +929,19 @@ static func _select_hold_taps(
 	return result
 
 
-static func _find_roll_run(slots: Array, step_slots: int, max_len: int, threshold: float) -> Array[int]:
+static func _find_roll_run(
+	slots: Array,
+	passes: Array[Dictionary],
+	step_slots: int,
+	max_len: int,
+	threshold: float
+) -> Array[int]:
 	var best_run: Array[int] = []
 	var best_score := -1.0
 	var n_slots := slots.size()
 	if max_len < ROLL_MIN_LENGTH:
 		return best_run
-	var start_min := mini(8, maxi(0, n_slots - 1))
+	var start_min := mini(4, maxi(0, n_slots - 1))
 	for length in range(ROLL_MIN_LENGTH, max_len + 1):
 		for start in range(start_min, n_slots):
 			var run: Array[int] = []
@@ -878,6 +963,10 @@ static func _find_roll_run(slots: Array, step_slots: int, max_len: int, threshol
 					strong_count += 1
 				k += step_slots
 			if not fits:
+				continue
+			var first_time := float((slots[run[0]] as Dictionary)["time"])
+			var last_time := float((slots[run[run.size() - 1]] as Dictionary)["time"])
+			if _pass_index_for_time(passes, first_time) != _pass_index_for_time(passes, last_time):
 				continue
 			var first_strength := float((slots[run[0]] as Dictionary)["strength"])
 			var last_strength := float((slots[run[run.size() - 1]] as Dictionary)["strength"])

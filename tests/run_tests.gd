@@ -26,6 +26,7 @@ func _initialize() -> void:
 	_test_single_tap_windows()
 	_test_chords()
 	_test_holds()
+	_test_rolls()
 	_test_transfer()
 	_test_boundary_and_restart()
 	_test_fps_independence()
@@ -318,6 +319,73 @@ func _test_holds() -> void:
 	_check(mixed.finished and mixed.perfect_count == 2 and mixed.score == 2000, "hold completes alongside independent tap")
 
 
+func _test_rolls() -> void:
+	var roll_notes := [
+		{"id": "r1", "time_sec": 1.0, "lane": 0, "type": "tap", "pattern": "roll"},
+		{"id": "r2", "time_sec": 1.125, "lane": 1, "type": "tap", "pattern": "roll"},
+		{"id": "r3", "time_sec": 1.25, "lane": 0, "type": "tap", "pattern": "roll"},
+		{"id": "r4", "time_sec": 1.375, "lane": 1, "type": "tap", "pattern": "roll"},
+	]
+	var completed: RefCounted = SessionScript.new(_raw_chart(roll_notes))
+	_check(String(completed.roll_input_mode) == "hold_both", "roll defaults to two-hand hold mode")
+	_check(completed.roll_chains.size() == 1, "roll series is grouped into one charge chain")
+	var first_press: Dictionary = completed.press_lane(0, 1.0, [true, false])
+	_check(
+		bool(first_press.get("roll_pending", false)) and completed.judged_notes == 0,
+		"first roll key waits for the partner key"
+	)
+	var started: Dictionary = completed.press_lane(1, 1.01, [true, true])
+	_check(
+		bool(started.get("roll_started", false)) and completed.perfect_count == 1,
+		"pressing F + J together starts the roll chain"
+	)
+	_check(
+		bool(completed.is_note_queued_roll(completed.notes[1]))
+		and not bool(completed.is_note_queued_roll(completed.notes[0])),
+		"actively swept roll nodes stay out of the NEXT queue"
+	)
+	completed.advance(1.13, [true, true])
+	completed.advance(1.26, [true, true])
+	completed.advance(1.39, [true, true])
+	_check(
+		completed.finished and completed.perfect_count == 4 and completed.combo == 4 and completed.score == 4000,
+		"holding F + J sweeps all roll nodes automatically"
+	)
+
+	var early_release: RefCounted = SessionScript.new(_raw_chart(roll_notes))
+	early_release.press_lane(0, 1.0, [true, false])
+	early_release.press_lane(1, 1.0, [true, true])
+	early_release.advance(1.13, [true, true])
+	early_release.advance(1.14, [true, false])
+	_check(
+		early_release.perfect_count == 2 and early_release.miss_count == 2 and early_release.finished,
+		"releasing either key early misses the remaining roll nodes"
+	)
+
+	var single_key: RefCounted = SessionScript.new(_raw_chart(roll_notes))
+	single_key.press_lane(0, 1.0, [true, false])
+	single_key.advance(1.20, [true, false])
+	_check(
+		single_key.perfect_count == 0 and String(single_key.notes[0]["state"]) == "miss",
+		"holding only one key cannot clear a roll chain"
+	)
+	var canceled_wait: RefCounted = SessionScript.new(_raw_chart(roll_notes))
+	canceled_wait.press_lane(0, 1.0, [true, false])
+	canceled_wait.advance(1.02, [false, false])
+	canceled_wait.press_lane(1, 1.03, [false, true])
+	_check(canceled_wait.judged_notes == 0, "releasing the first key cancels a half-pressed roll head")
+
+	var legacy_chart := _raw_chart(roll_notes)
+	legacy_chart["generation"] = {"options": {"roll_input_mode": "alternate"}}
+	var legacy: RefCounted = SessionScript.new(legacy_chart)
+	_check(String(legacy.roll_input_mode) == "alternate" and legacy.roll_chains.is_empty(), "legacy alternate roll mode stays available")
+	legacy.press_lane(0, 1.0, [true, false])
+	legacy.press_lane(1, 1.125, [false, true])
+	legacy.press_lane(0, 1.25, [true, false])
+	legacy.press_lane(1, 1.375, [false, true])
+	_check(legacy.perfect_count == 4 and legacy.finished, "alternate roll mode judges individual F-J-F-J taps")
+
+
 func _test_transfer() -> void:
 	var transfer_notes := [
 		{"id": "a", "time_sec": 1.0, "lane": 0, "type": "hold", "duration_sec": 0.8},
@@ -602,7 +670,8 @@ func _test_generator_rhythm() -> void:
 			var snapped_time := snappedf(t, 0.0001)
 			time_counts[snapped_time] = int(time_counts.get(snapped_time, 0)) + 1
 			intervals.append([t, t + float(note["duration_sec"])])
-			times.append(t)
+			if String(note.get("pattern", "")) != "roll":
+				times.append(t)
 		for snapped_time: Variant in time_counts.keys():
 			if int(time_counts[snapped_time]) > 1:
 				var chord_slot := int(round((float(snapped_time) - beat_zero) / step))
@@ -773,6 +842,7 @@ func _check_pattern_constraints(chart: Dictionary, label: String, options: Dicti
 	var hold_data_ok := true
 	var hold_pass_bounds_ok := true
 	var holds_single_only := true
+	var group_is_roll := false
 	var actual_hold_count := 0
 	var previous_time := -100.0
 	var previous_single_lane := -1
@@ -784,12 +854,16 @@ func _check_pattern_constraints(chart: Dictionary, label: String, options: Dicti
 		var group_time := float(notes[index]["time_sec"])
 		var group_lanes: Array[int] = []
 		var group_has_hold := false
+		group_is_roll = false
 		group_count += 1
 		if group_count > 1 and group_time - previous_time < min_global_gap_sec - 0.003:
 			global_gap_ok = false
 		while index < notes.size() and absf(float(notes[index]["time_sec"]) - group_time) < 0.001:
 			var note: Dictionary = notes[index]
 			var lane := int(note["lane"])
+			var is_roll := String(note.get("pattern", "")) == "roll"
+			if is_roll:
+				group_is_roll = true
 			if lanes_valid and not Rules.is_valid_lane(lane):
 				lanes_valid = false
 			if ids.has(String(note["id"])):
@@ -803,7 +877,7 @@ func _check_pattern_constraints(chart: Dictionary, label: String, options: Dicti
 			var delta := group_time - last_lane_time[lane]
 			if delta <= 0.0005:
 				no_same_lane_overlap = false
-			elif delta < min_same_lane_sec - 0.003:
+			elif not is_roll and delta < min_same_lane_sec - 0.003:
 				same_lane_spacing_ok = false
 			last_lane_time[lane] = group_time
 			if String(note.get("type", "tap")) == "hold":
@@ -828,7 +902,9 @@ func _check_pattern_constraints(chart: Dictionary, label: String, options: Dicti
 			chord_size_ok = false
 		if group_has_hold and group_lanes.size() != 1:
 			holds_single_only = false
-		if group_lanes.size() == 1:
+		if group_is_roll:
+			previous_single_lane = -1
+		elif group_lanes.size() == 1:
 			if previous_single_lane == group_lanes[0]:
 				var other_lane := 1 - group_lanes[0]
 				var other_busy := (
@@ -859,6 +935,11 @@ func _check_pattern_constraints(chart: Dictionary, label: String, options: Dicti
 	_check(hold_data_ok, label + ": hold durations are positive")
 	_check(hold_pass_bounds_ok, label + ": holds end inside their scan pass")
 	_check(holds_single_only, label + ": holds do not share a chord group")
+	_check(_roll_runs_fit_single_pass(chart), label + ": roll charges stay inside one scan pass")
+	_check(
+		_roll_runs_have_clear_guard(chart, float(options.get("roll_guard_sec", 0.36))),
+		label + ": roll chains keep a clear entry/exit guard"
+	)
 	_check(int(chart["stats"].get("hold_count", 0)) == actual_hold_count, label + ": hold count statistic matches notes")
 	_check(
 		chord_count == 0 or float(chord_count) / float(maxi(group_count, 1)) <= float(options["max_chord_ratio"]) + 0.0001,
@@ -929,6 +1010,73 @@ func _roll_runs_alternate_lanes(chart: Dictionary) -> bool:
 	return true
 
 
+func _collect_roll_runs(chart: Dictionary) -> Array[Dictionary]:
+	var beat := 60.0 / float(chart["scan"]["bpm"])
+	var max_gap := maxf(beat * 0.55, 0.20)
+	var runs: Array[Dictionary] = []
+	var current: Array[Dictionary] = []
+	var previous_time := -100.0
+	for note_v: Variant in chart["notes"]:
+		var note: Dictionary = note_v
+		if String(note.get("pattern", "")) != "roll":
+			if not current.is_empty():
+				runs.append({
+					"start_sec": float(current[0]["time_sec"]),
+					"end_sec": float(current[current.size() - 1]["time_sec"]),
+					"notes": current.duplicate(),
+				})
+				current.clear()
+			previous_time = -100.0
+			continue
+		var note_time := float(note["time_sec"])
+		if not current.is_empty() and note_time - previous_time > max_gap:
+			runs.append({
+				"start_sec": float(current[0]["time_sec"]),
+				"end_sec": float(current[current.size() - 1]["time_sec"]),
+				"notes": current.duplicate(),
+			})
+			current.clear()
+		current.append(note)
+		previous_time = note_time
+	if not current.is_empty():
+		runs.append({
+			"start_sec": float(current[0]["time_sec"]),
+			"end_sec": float(current[current.size() - 1]["time_sec"]),
+			"notes": current.duplicate(),
+		})
+	return runs
+
+
+func _roll_runs_fit_single_pass(chart: Dictionary) -> bool:
+	for run: Dictionary in _collect_roll_runs(chart):
+		var start_pass := _pass_index_for_chart_time(chart, float(run["start_sec"]))
+		var end_pass := _pass_index_for_chart_time(chart, float(run["end_sec"]))
+		if start_pass < 0 or start_pass != end_pass:
+			return false
+	return true
+
+
+func _roll_runs_have_clear_guard(chart: Dictionary, guard_sec: float) -> bool:
+	var notes: Array = chart["notes"]
+	for run: Dictionary in _collect_roll_runs(chart):
+		var run_start := float(run["start_sec"])
+		var run_end := float(run["end_sec"])
+		for note_v: Variant in notes:
+			var note: Dictionary = note_v
+			var note_start := float(note["time_sec"])
+			var note_end := note_start + float(note.get("duration_sec", 0.0))
+			var inside_roll := (
+				String(note.get("pattern", "")) == "roll"
+				and note_start >= run_start - 0.001
+				and note_start <= run_end + 0.001
+			)
+			if inside_roll:
+				continue
+			if note_end > run_start - guard_sec + 0.003 and note_start < run_end + guard_sec - 0.003:
+				return false
+	return true
+
+
 func _max_chord_run(chart: Dictionary) -> int:
 	var beat := 60.0 / float(chart["scan"]["bpm"])
 	var counts := {}
@@ -974,6 +1122,8 @@ func _raw_chart(notes: Array) -> Dictionary:
 		}
 		if input.has("x_offset"):
 			note["x_offset"] = float(input["x_offset"])
+		if input.has("pattern"):
+			note["pattern"] = String(input["pattern"])
 		normalized.append(note)
 	return {
 		"version": 2,
