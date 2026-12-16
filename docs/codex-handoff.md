@@ -1,331 +1,155 @@
-# Передача контекста для GPT в Codex Desktop
+# bEAT-!T — Agent Handoff
+
+> Единая точка входа для агента, который продолжает работу над проектом.
+> Сначала прочитай этот файл целиком, затем последние 1–2 записи `docs/dev-log.md`.
+>
+> **Система логов — ровно два файла:**
+> - `docs/codex-handoff.md` (этот файл) — живое состояние, инварианты, решения, следующий шаг;
+> - `docs/dev-log.md` — полная хронология этапов, исследований и проверок.
+>
+> Новые лог-файлы не создавать. Полная история хранится только в `docs/dev-log.md`.
+
+## 0. QUICK START
+
+1. Проверь состояние: `git -c safe.directory="C:/Users/woneshot/Documents/BEat!t" status --short`.
+2. Прочитай ниже `CURRENT STATE`, `ACTIVE WORK / NEXT ACTION` и `INVARIANTS`.
+3. Нужный исторический контекст ищи через `rg '^## ' docs/dev-log.md`.
+4. После изменений прогони:
+   ```sh
+   godot --headless --path . --import
+   godot --headless --path . --script res://tests/run_tests.gd
+   godot --headless --path . --script res://tests/run_app_flow.gd
+   ```
+5. Обнови оба файла по `LOGGING PROTOCOL` и закоммить их вместе со своим этапом.
+
+## 1. CURRENT STATE
+
+**Обновлено:** 2026-12-16. Последний кодовый коммит: `d3be157` (исследование маппинга); активной незавершённой работы нет.
+
+**Продукт:** Godot 4.7.2, Forward+, Jolt Physics, 2-key Active Scan (F — левая половина, J — правая), автогенерация карт из MP3/WAV/OGG.
+
+- **Геймплей:** раскладко-независимый ввод F/J, 3-секундный отсчёт, пауза/продолжение/рестарт, механики Tap / Chord / Hold / Roll / Transfer / Independent Hold / Release, интро-пауза без сложных паттернов.
+- **Анализ и генератор:** пятиполосный анализатор (`kick/bass/melody/snare/air`), BPM/phase/confidence, расчёт карты в фоновом `Thread` с кэшами анализов и карт, `music_rhythm_phrases_v7`, детерминированный seed.
+- **Длительности удержаний:** обычный hold 25% прохода, independent 50%, возможны полноэкранные hold, редкие hold на 2–3 экрана; transfer обычно 25%+25%, иногда 50%+50% (весь проход). Многопроходный hold рисуется по сегментам с `HOLD xN`.
+- **Окна оценки:** тап/голова `45/90/140 мс`; отпускание hold `110/190/280 мс`, передержка дольше окна даёт итог не выше Good. Цель отпускания золотая, с сужающимся кольцом и пульсом в окне.
+- **Ролл:** механика удержания `F+J` (`hold_both`), визуально две параллельные hold-капсулы с аккордовой связкой и общим курсором; legacy-режим `alternate` сохранён.
+- **Сцены/UI:** `scenes/ui/parallax_backdrop.tscn` — многослойный `Parallax2D`-фон; `scenes/ui/hub.tscn` + `hub_theme.tres` + `scripts/ui/hub.gd` — HUB `PLAY / LIBRARY / SETTINGS` на реальных `Control`, `Button`, `ItemList`, `ProgressBar`. Меню больше не рисуется через `_draw()`.
+- **Что ещё рисуется в `_draw()`:** игровое поле, ноты, HUD, пауза, отсчёт и экран результата в `scripts/main.gd` — следующие кандидаты на перенос в сцены.
+- **Библиотека:** 5 встроенных треков Kevin MacLeod (CC BY 4.0), локальный Snake Eyes (ignored, не коммитится), fallback Monkeys, опциональная загрузка пользовательских файлов.
+- **Исследованный разрыв:** классика/джаз ломаются из-за смешения спектральных полос с музыкальными ролями и фиксированной 16-й сетки; детали и цифры — в `docs/dev-log.md`, запись «исследование: почему классика…».
+
+## 2. ACTIVE WORK / NEXT ACTION
+
+**Активная работа:** нет. Рабочее дерево после этого этапа должно содержать только чужие локальные изменения (`project.godot`, при наличии — `AGENTS.md`/`.ai`), которые не коммитить.
+
+**Следующий запланированный этап (НЕ начат):** genre-aware маппинг по итогам исследования:
+
+- Musical Event Graph: роли `drums/bass/melody/harmony/percussion`, pitch/register, длительность, уверенность и причина каждой ноты.
+- Timing confidence: высокая → сетка; низкая (классика/rubato) → onset-anchored режим; свинг → триольная/12-я сетка.
+- Section Mapping Plan / Chart Identity: `DRUMS | MELODY | BASS/HARMONY | HYBRID`, стабильный ведущий слой внутри секции.
+- Грамматика 2 клавиш: мелодия по регистру/контуру, барабаны по тембру, holds для протяжённых слоёв, chords/rolls/transfers для акцентов и ответов.
+- QA-метрики: близость нот к реальным атакам, доля нот ведущего слоя, ноты без слышимой причины, свинг, playability.
+
+**Перед стартом:** сверить с идеями владельца и выбрать объём: сначала native Godot (HPSS/chroma/timing confidence) или гибрид с offline deep-analysis кэшем.
+
+> **Если работа прервана на середине — замени этот раздел на:**
+> - `[x] Сделано и проверено:` …
+> - `[~] В процессе (НЕ проверено):` …
+> - `[ ] Осталось:` …
+> - `Грязные файлы / не коммитить:` …
+> - `Точная следующая команда / действие:` …
+
+## 3. INVARIANTS
+
+- **Управление:** только две игровые клавиши F/J; ввод не зависит от раскладки (действия + physical key + кириллический fallback). Мышь в геймплее не участвует.
+- **Тайминг:** 3-секундный отсчёт; пауза замораживает часы; тап/голова 45/90/140 мс; отпускание hold 110/190/280 мс; ранний срыв дальше окна — Miss; передержка — не выше Good.
+- **Механики:** Roll — одновременное удержание F+J; Transfer — отпустить исходную и удерживать целевую; Independent Hold разрешает тапы другой рукой; Chord — две ноты F+J.
+- **Карты:** формат `2k_active_scan` v2, валидация `ChartLoader`; генерация детерминирована seed; `scan.passes` — явные границы проходов; переменный темп пока не поддерживается.
+- **Архитектура:** правила/тайминг отделены от рендера; UI и фон — редактируемые сцены/узлы, не процедульные `_draw()`-меню/фон; игровое поле и HUD пока остаются в `main.gd`.
+- **Git/workspace:** `git -c safe.directory="C:/Users/woneshot/Documents/BEat!t"`; локальную правку `project.godot` не коммитить и не откатывать; посторонние `AGENTS.md`/`.ai` не включать в коммиты.
+- **Логи:** только эти два файла; факты, цифры, пути и проверки; без пересказа чата.
+
+## 4. ARCHITECTURE MAP
+
+| Область | Ключевые файлы |
+|---|---|
+| Точка входа/оркестрация | `scenes/main/main.tscn`, `scripts/main.gd` (состояние, ввод, расчёт, игровой рендер, HUD/оверлеи) |
+| HUB | `scenes/ui/hub.tscn`, `scenes/ui/hub_theme.tres`, `scripts/ui/hub.gd` |
+| Фон | `scenes/ui/parallax_backdrop.tscn`, `scripts/ui/parallax_backdrop.gd`, `scenes/ui/components/*` |
+| Настройки/тюнинг | `scripts/gameplay/game_settings.gd` (сложности, скорости, `PATTERN_OPTIONS`, окна, размеры hold, параллакс, пути) |
+| Правила/сессия | `scripts/gameplay/game_rules.gd`, `game_session.gd` (оценки, hold, roll, transfer, release) |
+| Таймлайн/формат | `scripts/gameplay/scan_timeline.gd`, `chart_loader.gd` (проходы, валидация v2) |
+| Генератор | `scripts/gameplay/beatmap_generator.gd` (`music_rhythm_phrases_v7`) |
+| Аудио | `scripts/audio/audio_analyzer.gd`, `track_pipeline.gd`, `track_library.gd` |
+| Библиотека | `assets/audio/library/catalog.json`, `CREDITS.md` (5 CC BY 4.0 треков) |
+| Проверки | `tests/run_tests.gd`, `tests/run_app_flow.gd`, `tools/audit_music_library.gd` |
+
+## 5. DECISIONS
+
+- **D-001 — Две клавиши F/J навсегда.** Никаких дополнительных игровых клавиш; раскладка не должна влиять на ввод. Причина: выбранная механика 2-key Active Scan.
+- **D-002 — Детерминированная валидируемая генерация.** Один seed + анализ + опции дают одинаковую карту; формат v2 проверяется загрузчиком. Переменный темп пока вне рамок.
+- **D-003 — Ролл = удержание аккорда.** Механика `hold_both`; визуал — две параллельные hold-капсулы, аккордовая линия на голове и общий курсор. Лестница/россыпь шариков отвергнуты; `alternate` оставлен только как обратимый legacy-переключатель.
+- **D-004 — Отпускание hold добрее к Perfect.** Отдельные окна 110/190/280 мс; позднее удержание ограничивает итог Good; золотая цель и сужающееся кольцо показывают момент отпускания.
+- **D-005 — Длины hold/transfer по долям прохода.** По умолчанию 25% (independent 50%); допускаются полные hold и редкие 2–3-экранные, transfer 25%+25% или 50%+50%. Выбор длинный/короткий детерминирован (не от seed), `hold_busy_until` исключает пересечение hold.
+- **D-006 — UI и фон только сценами.** Процедурные меню/фон удалены; HUB и `Parallax2D`-фон редактируются в Godot. Игровое поле/HUD/оверлеи ещё предстоит перенести из `main.gd`.
+- **D-007 — Производительность важна.** Меню не перерисовывается каждый кадр ради параллакса; кэши сессии/анализов/карт; `PARALLAX_MENU_FPS = 20`.
+- **D-008 — Проблема классики/джаза признана архитектурной.** Пяти полос и фиксированной 16-й сетки недостаточно: `Hall of the Mountain King` — confidence 0.154, 44.9% атак в 25 мс, 31/311 нот без атаки в 90 мс, 242/566 событий ошибочно `kick`. Нужны роли инструментов, timing confidence/onset-anchored, section mapping plan и объяснимые ноты. Решение о native/deep-варианте ещё не принято.
+
+## 6. VERIFICATION BASELINE
+
+Последний полный прогон (после этапа 23 / HUB):
+
+```sh
+godot --headless --path . --import
+# OK, без ошибок
+godot --headless --path . --script res://tests/run_tests.gd
+# ALL TESTS PASSED (598 checks)
+godot --headless --path . --script res://tests/run_app_flow.gd
+# APP FLOW PASSED (95 checks)
+godot --headless --path . --script res://tools/audit_music_library.gd
+# 45/45 комбинаций без ошибок (последний прогон на этапе 22, генератор с тех пор не менялся)
+```
 
-Короткий лог для модели GPT, которая продолжает работу над bEAT-!T в Codex Desktop. Новые записи сверху. Перед планированием прочитай последнюю запись; полная история и детали проверок лежат в `docs/dev-log.md`.
+Визуально проверены 1920×1080: HUB `PLAY / LIBRARY / SETTINGS`, оверлей расчёта, `LEVEL READY`, длинный 3-экранный hold (`HOLD x3/x2`), цель отпускания.
 
-Запись добавляется после значимого этапа, механики или явного одобрения владельцем («да, топ, это заебись»). Формат: дата и этап; одобрение владельца; текущее состояние (что работает, ключевые файлы, параметры, решения и ограничения); проверка; открытые вопросы и следующий шаг.
+Ограничения: экспортного профиля нет; переменный темп не поддержан; классика/джаз требуют нового маппинга.
 
-## 2026-12-16 — исследование: маппинг классики и неоднородных жанров
+## 7. RECENT HANDOFFS
 
-**Статус:** код не менялся; ждём идеи/выбор владельца.
+> Держать здесь не больше 4 последних записей; подробности и старые этапы — в `docs/dev-log.md`.
 
-**Диагноз (HIGH/MID, временный прогон):** `Voxel Revolution` — confidence 0.727, 98.1% атак в 25 мс, карта читается по `kick/hat/snare/melody`; `Hall of the Mountain King` — confidence **0.154**, только 44.9% атак в 25 мс, 31 из 311 нот без атаки в 90 мс, 242/566 событий ошибочно классифицированы как `kick` (оркестровые низы/литавры); `Hard Boiled` — confidence 0.392, 306 `kick`/167 `hat`/10 `melody`, свинг не поддержан 16-й сеткой.
+### 2026-12-16 — инфраструктура: двухфайловая система логов
+- **Сделано:** `codex-handoff.md` превращён в короткую живую сводку (состояние, активная работа, инварианты, архитектура, решения, baseline, протокол); `dev-log.md` остаётся полной хронологией. Старые дублирующие handoff-записи убраны из handoff и доступны в `dev-log.md`.
+- **Проверка:** docs-only; проверено наличие обязательных секций и ссылок.
+- **Следующий шаг:** ждём идеи владельца по genre-aware маппингу.
 
-**Изучено:** madmom (onset/beat/downbeat confidence), Essentia (HPCP/chroma, MIR descriptors; AGPLv3), Spotify Basic Pitch (polyphonic note transcription), Demucs (stems drums/bass/vocals/other), librosa/BeatMapSynthesizer (auto-mapping), Beat Saber BSMG mapping guide (one main instrument, emphasis/consistency/sight-readability, re-align timing grid).
+### 2026-12-16 — исследование: маппинг классики и неоднородных жанров (`d3be157`)
+- **Диагноз:** `Hall of the Mountain King` — confidence 0.154, 44.9% атак в 25 мс, 31/311 нот без атаки в 90 мс, 242/566 событий ошибочно `kick`; `Hard Boiled` — confidence 0.392, 306 `kick`/167 `hat`/10 `melody`, свинг не поддержан.
+- **Изучено:** madmom, Essentia (AGPLv3), Basic Pitch, Demucs, librosa/BeatMapSynthesizer, Beat Saber BSMG mapping guide.
+- **Предложение:** Musical Event Graph, timing confidence/onset-anchored, section mapping plan, грамматика F/J, слои от одного скелета, QA-метрики. Код не менялся.
 
-**Предложение:** musical event graph с ролями инструментов; timing confidence и onset-anchored режим для классики/rubato + триольная сетка для свинга; section mapping plan / chart identity (`DRUMS`, `MELODY`, `BASS/HARMONY`, `HYBRID`); осмысленная грамматика F/J для мелодии и барабанов; общий ритмический скелет для LOW..EXTRA; объяснимые причины нот и QA-метрики. Native Godot вариант — HPSS/chroma/multi-resolution onsets; deep-вариант — offline Demucs/Basic Pitch/madmom с кэшем.
+### 2026-12-16 — этап 23: HUB-сцена (`33bdf2e`)
+- **Сделано:** `scenes/ui/hub.tscn`, `hub_theme.tres`, `scripts/ui/hub.gd`; вкладки `PLAY / LIBRARY / SETTINGS`, `ItemList`, `ProgressBar`, `CalcOverlay`; `main.tscn` инстанцирует HUB; `_draw_menu` и menu-hit-rect удалены.
+- **Проверка:** `run_tests` 598, `run_app_flow` 95; визуально проверены все вкладки, calc overlay и ready.
 
-**Следующий шаг:** обсудить идеи владельца и выбрать первый вертикальный этап.
+### 2026-12-16 — этап 22: отпускание hold и длинные удержания (`5163aab`)
+- **Сделано:** release-окна 110/190/280 мс, поздний hold ≤ Good, золотая цель с сужающимся кольцом; полноэкранные и редкие 2–3-экранные hold (`HOLD xN`), полноэкранные transfer-пары; генератор v7.
+- **Проверка:** `run_tests` 598, `run_app_flow` 80, аудит 45/45; визуально проверены 3-экранный hold и release cue.
 
-## 2026-12-16 — этап 23: HUB-сцена и удаление процедурного меню
+## 8. LOGGING PROTOCOL
 
-**Одобрение владельца:** запрос на адекватный HUB-шаблон без декоративной красоты; идеи развития ещё не выбраны.
+**Во время сложной работы:**
+- сразу обновляй `ACTIVE WORK / NEXT ACTION`: что сделано, что в процессе (непроверено), что осталось, какие файлы грязные, какая следующая команда;
+- не оставляй «недоописанное» состояние: если сессия оборвётся, следующий агент должен продолжить с точной команды.
 
-**Что работает сейчас:**
-- `scenes/ui/hub.tscn` + `scenes/ui/hub_theme.tres` + `scripts/ui/hub.gd`: реальные `Control`-узлы, `ButtonGroup`, `ItemList`, `ProgressBar`, многовкладочная навигация `PLAY / LIBRARY / SETTINGS`, карточка трека, опции сложности/скорости/offset, сводка карты, список библиотеки, настройки параллакса/fullscreen и отдельный `CalcOverlay`.
-- `scenes/main/main.tscn` инстанцирует HUB; `scripts/main.gd` подключает сигналы HUB, передаёт состояние через `_refresh_hub()`, скрывает HUB в игре и возвращает в меню. Процедурные `_draw_menu`, `_draw_calculation_overlay`, `_draw_track_selector`, `_draw_option_row`, `_option_button_rect` и menu-rect константы удалены.
-- Клавиатура и кэш сохранены: `C`, `Enter/Space`, `TAB + LEFT/RIGHT`, `O`, `[ / ]`, `F2`, `F11`; `PLAY` активен только после готовности карты.
-- `tests/run_app_flow.gd` — 95 проверок (HUB, вкладки, calc overlay, Settings parallax, TAB focus); `tests/run_tests.gd` — 598.
+**Когда этап завершён:**
+1. Добавь новую запись в начало `docs/dev-log.md` по шаблону из его шапки.
+2. Обнови в этом файле: `CURRENT STATE`, `ACTIVE WORK / NEXT ACTION`, `VERIFICATION BASELINE`, при необходимости `DECISIONS` и `ARCHITECTURE MAP`.
+3. Добавь краткую запись в `RECENT HANDOFFS` и удали самую старую, если записей стало больше 4 (подробности уже в `dev-log.md`).
+4. Закоммить оба файла вместе с кодом этапа и запушь.
 
-**Проверка:** import чистый; `run_tests.gd` — **598**; `run_app_flow.gd` — **95**; визуально проверены 1920×1080 `PLAY` (idle/ready), `LIBRARY`, `SETTINGS`, `CALCULATING LEVEL`.
+**Для исследования:**
+- в `dev-log.md`: вопрос, цифры/замеры, источники, выводы, отвергнутые варианты, следующий шаг;
+- в `codex-handoff.md`: только итог и влияние на следующее решение.
 
-**Открытые вопросы / следующий шаг:** оценка HUB и выбор финального визуального направления; возможные идеи — обложки/превью, рекорды, избранное/плейлисты, preview-плеер. Далее переносить поле, HUD, паузу, отсчёт и результат в сцены. `project.godot` не коммитить.
-
-## 2026-12-16 — этап 22: щедрое отпускание и длинные hold
-
-**Одобрение владельца:** ролл и компактные hold/transfer понравились («уже лучше, намного»); новые замечания: вернуть полноэкранные и редкие 2–3-экранные удержания, упростить Perfect-отпускание.
-
-**Что работает сейчас:**
-- `GameSettings` + `GameRules` + `GameSession`: отдельные окна отпускания hold `HOLD_RELEASE_PERFECT_WINDOW_MS=110`, `GOOD=190`, `HIT=280`; тапы/голова остаются 45/90/140. Ранний срыв >280 мс — Miss; удержание дольше окна даёт итог не выше Good. `GameRules.judge_hold_release_delta()`.
-- `scripts/main.gd`: на хвосте hold/roll/transfer всегда золотой ободок цели; при удержании за 0.45 с сужается кольцо, в окне ±280 мс пульсирует бело-золотой ореол. Многопроходные hold рисуются по сегментам текущего прохода: смена направления/тона, шевроны и `HOLD xN`, хвост и hit-эффект в финальном проходе (`_hold_position_at_time`).
-- `beatmap_generator.gd` (`music_rhythm_phrases_v7`): `hold_max_screen_ratio=1.0`, `long_hold_enabled=true`, `long_hold_max_screens=3`, `hold_full_screen_percent=18`, `hold_two_screen_percent=5`, `hold_three_screen_percent=11`, `transfer_full_screen_pair_percent=25`. Полные hold на один проход, редкие 2–3 прохода; transfer иногда 50%+50% (весь экран). Выбор длины детерминированный, `hold_busy_until` исключает пересечение hold.
-- `tests/run_tests.gd` расширен до **598** проверок; README обновлён.
-
-**Проверка:** import чистый; `run_tests.gd` — **598**; `run_app_flow.gd` — **80**; аудит 45/45; визуально проверены 3-экранный hold (pending/second/final) и цель отпускания 1920×1080.
-
-**Открытые вопросы / следующий шаг:** плейтест окна ±110 мс и частоты длинных hold; далее заменить `_draw_menu()` на редактируемую HUB-сцену (PLAY / LIBRARY / SETTINGS) с реальными Control-узлами.
-
-## 2026-12-16 — этап 21: ролл-удержание аккорда и компактные hold/transfer
-
-**Одобрение владельца:** пока нет; запросы: ролл визуально как удержание аккорда, hold/transfer не на весь экран, а компактными участками вплоть до 25% экрана.
-
-**Что работает сейчас:**
-- `scripts/main.gd`: `_draw_roll_chains()` рисует ролл как две параллельные hold-капсулы в половинах F/J (позиции 0.72/0.28 как у аккорда), с шарами и аккордовой линией на голове, общим курсором и связкой курсоров при удержании. Старая лестница, отдельные шарики-шаги и золотой заряд удалены; общие визуалы вынесены в `_draw_note_ball()` и `_draw_hold_cursor()`. Ожидающий ролл даёт `NEXT F + J ROLL` и `HOLD` на обеих панелях, `THEN` больше не дублирует цепочку. Legacy `ROLL_INPUT_MODE = "alternate"` сохранён.
-- `scripts/gameplay/game_settings.gd` + `beatmap_generator.gd` (`music_rhythm_phrases_v6`): hold задаются долями прохода: `hold_min_screen_ratio=0.25`, `hold_max_screen_ratio=0.50`, `hold_screen_ratio=0.25`, `independent_hold_screen_ratio=0.50`, `transfer_segment_screen_ratio=0.25`. Обычный hold и каждый сегмент transfer занимают 25% высоты поля, independent hold — 50%, пара transfer — не более 50%. Паттерн пропускается, если выбранный компактный слот не помещается в проход; на FAST/EXTRA нет полноэкранных hold/transfer.
-- `tests/run_tests.gd`: добавлены проверки 25–50% компактности hold, наличия четверть-полевых сегментов, компактности transfer; 540 проверок.
-- `README.md` обновлён; `project.godot` и посторонние `AGENTS.md`/`.ai` не трогать/не коммитить.
-
-**Проверка:** import чистый; `run_tests.gd` — **540**; `run_app_flow.gd` — **80**; `tools/audit_music_library.gd` — 45/45 комбинаций без ошибок; визуально проверены 1920×1080 ролл pending/active и transfer pending/active.
-
-**Открытые вопросы / следующий шаг:** ручной плейтест нового ролла и компактных hold/transfer; тайминги ролла (`min_same_lane_interval_ms=205`, 16-я сетка) не менялись. Далее — перевод меню/поля/HUD/оверлеев из `_draw()` в сцены.
-
-## 2026-12-16 — этап 20: фон переведён на сцены и узлы
-
-**Одобрение владельца:** пока нет; требование работать через сцены/узлы/слои движка вместо процедурного `_draw()`, плюс новые замечания по роллу и длине hold/transfer.
-
-**Что работает сейчас:**
-- `scenes/ui/parallax_backdrop.tscn`: `Sky` (`TextureRect` + `GradientTexture2D`), `Frame` (`ColorRect`), `FarLayer`/`MidLayer`/`NearLayer`/`SparkleLayer` (`Parallax2D`), `EqualizerLayer` (`Control` с `ColorRect`-барами), `MidLayer/CardLeft|CardRight`, `MidLayer/Hearts`. Компоненты: `scenes/ui/components/heart_shape.tscn`, `sparkle_shape.tscn`, `leopard_cluster.tscn`.
-- `scripts/ui/parallax_backdrop.gd` анимирует узлы и `scroll_offset`; `F2` скрывает только декоративные слои (`Sky`/`Frame` остаются). Меню обновляет декор с `PARALLAX_MENU_FPS`, игра — каждый кадр.
-- `scenes/main/main.tscn` инстанцирует фон на `CanvasLayer.layer = -10`; `scripts/main.gd` очищен от фоновых `PARALLAX_*` таблиц и painter-функций, оставлен `_sync_backdrop_driver()`.
-- `GameSettings`: `PARALLAX_ENABLED = true`, `PARALLAX_STRENGTH = 1.0`, `PARALLAX_MENU_FPS = 20.0`.
-
-**Проверка:** import чистый; `run_tests.gd` — **521**; `run_app_flow.gd` — **80** (структура сцены фона + `scroll_offset` + `F2`); визуально проверено меню 1920×1080 с фоном и `F2`-fallback.
-
-**Открытые вопросы / следующий шаг:** переделать визуал ролла в две параллельные дорожки удержания аккорда `F+J`; ограничить hold/transfer сегментами до 25% высоты поля; затем переводить меню/поле/HUD/оверлеи из `_draw()` в сцены. Локальная правка `project.godot` не коммитится; посторонние `AGENTS.md`/`.ai` не включать в коммиты этапа.
-
-## 2026-12-16 — этап 19: многослойный параллакс-шаблон
-
-**Одобрение владельца:** пока нет; запрос на не сухой Y2K/gyaru-фон.
-
-**Что работает сейчас:**
-- `scripts/main.gd`: `_draw_backdrop()` делит фон на `sky → far → mid → frame → near → accents`; слои содержат боке, студийные лучи, наклонные photo-card рамки с сердцем, сердца, леопардовые розетки, угловые ленты, LED-эквалайзеры и искры. Позиции/цвета вынесены в `PARALLAX_*` таблицы; `_draw_backdrop_plain()` — быстрый плоский fallback.
-- Драйвер параллакса: в игре линия скана + прогресс трека, в меню медленный дрейф. `GameSettings`: `PARALLAX_ENABLED = true`, `PARALLAX_STRENGTH = 1.0`, `PARALLAX_MENU_FPS = 20.0`. `F2` переключает параллакс/плоский фон; при выключенном меню не перерисовывается в простое.
-
-**Проверка:** `run_tests.gd` — **521**; `run_app_flow.gd` — **74** (+2 проверки F2); визуально проверены меню с параллаксом, игровое поле и плоский фон 1920×1080.
-
-**Открытые вопросы / следующий шаг:** ручной плейтест фона, силы дрейфа и общей читаемости; замена примитивов на готовый арт при сохранении слоёв. Локальная правка `project.godot` не коммитится.
-
-## 2026-12-16 — этап 18: пять полос анализатора и интро-пауза
-
-**Одобрение владельца:** пока нет; запрос на 5 полос, лучшее распознавание звуков и безопасный старт карты.
-
-**Что работает сейчас:**
-- `scripts/audio/audio_analyzer.gd`: 5 полос `kick` ≤140, `bass` 140–320, `melody` 320–1800, `snare` 1800–5500, `air` >5500 Гц; кривые атак, RMS, event-поля по каждой полосе, `dominant_band`, `sound_type` (`kick/bass/melody/snare/hat`), `strong_bands`. Классификация фикстур: calm melody, regular kick/snare, dense kick/snare/hat; на Loopster/Metalmania есть все 5 типов. Темп не изменился (122/108/150/125.99/80/120/170).
-- `scripts/gameplay/beatmap_generator.gd`: слоты используют 5 полос; `hot_intro` определяется по первым 2 с; `intro_min_sec` = 2.5 (обычный) или 1.5 (дроп сразу), `intro_simple_until_sec = intro_min_sec + 1.5`; до конца простого окна только одиночные шары на долях/восьмых и простые hold, без аккордов/роллов/transfer/independent. Метаданные: `hot_intro`, `intro_min_sec`, `intro_simple_until_sec`, `analysis_bands`.
-
-**Проверка:** `run_tests.gd` — **521**; `run_app_flow.gd` — **72**; аудит 45/45. Calm: 10 нот, старт 2.68 с; regular: 30 нот, старт 1.76 с (hot); dense: 56 нот, старт 1.62 с (hot).
-
-**Открытые вопросы / следующий шаг:** многослойный параллакс-фон (аниме/Y2K gyaru шаблон). Локальная правка `project.godot` не коммитится.
-
-## 2026-12-16 — этап 17: меню CALCULATE, аккордовый ролл, фикс Snake Eyes
-
-**Одобрение владельца:** пока нет; правки по свежим замечаниям (лаги меню, неочевидный ролл, просадка генератора на Snake Eyes).
-
-**Что работает сейчас:**
-- `scripts/main.gd`: меню не запускает анализ само; выбор трека/сложности/скорости только сохраняет выбор. Кнопка `CALCULATE`/`C` (или Enter при пустой карте) запускает `_calculate_worker` в `Thread`, показывает оверлей с таймером и анимированной полосой; `_analysis_cache` (≤8) и `_chart_cache` (≤24) дают мгновенное восстановление комбинаций; `PLAY` активен только после расчёта. В простое меню не перерисовывается каждый кадр.
-- `scripts/main.gd`: ролл рисуется как двухколоночная аккордовая лестница F/J — парные гнёзда, поперечные перекладины, две направляющие, золотая аккордовая планка заряда; панели показывают `HOLD`.
-- `game_settings.gd` + `beatmap_generator.gd`: роллы 4/6/8, прежние фокус-циклы, строгий отбор без слабых шагов, старт с сильной 8-й доли, приоритет 16-й сетки с запасным 8-м шагом; transfer только с сильным акцентом (`required_anchor 0.35–0.42`) и на сильнейшей играбельной границе дропа, тихие пустые transfer убраны; `roll_run_count` учитывает 8-й шаг.
-
-**Проверка:** `run_tests.gd` — **497**; `run_app_flow.gd` — **72**; аудит 45/45. Snake Eyes HIGH/MID: 570 нот, 16 roll notes (3 серии, avg 0.91, weak 0%), 3 transfer-пары (avg 1.024), strongBeatCover 183/200 (старый `cbc2645`: 182/200). Визуально проверены idle/calculating/ready меню и новый ролл.
-
-**Открытые вопросы / следующий шаг:** 5-полосный анализатор (kick/bass/melody/snare/air) + классификация звуков, интро-пауза 2–3 с с простыми нотами, многослойный параллакс-фон. Локальная правка `project.godot` не коммитится.
-
-## 2026-12-16 — этап 16: кэш кадра, оптимизация и чистка
-
-**Одобрение владельца:** пока нет; финальный технический этап перед утренним плейтестом.
-
-**Что работает сейчас:**
-- `scripts/main.gd`: `_build_session_cache()` один раз индексирует заметки, группы, hold-ноты, chord и transfer партнёров; `_next_pending_group()` использует `_hud_group_cursor` (O(1) амортизированно), `_upcoming_group_labels()` читает ≤5 групп из кэша и сворачивает ролл, видимые ноты ищутся бинарным поиском по окну, эффекты идут из `recent_judgments` (≤32), `_draw_panel` переиспользует `StyleBoxFlat` (кэш ≤256).
-- Активный ролл показывает `HOLD` на обеих панелях; `game_session.gd` чистит дублирование через `_append_recent_judgment`; `track_pipeline.gd` использует `Loaded Track`; временные debug/preview файлы удалены.
-
-**Проверка:** import ок; `run_tests.gd` — **497**; `run_app_flow.gd` — **49** (добавлены 2 проверки кэша). Визуально проверены финальные меню и активный ролл 1920×1080; hold/transfer проверены ранее.
-
-**Открытые вопросы / следующий шаг:** ручной плейтест HIGH/EXTRA (аккорды, роллы, hold, transfer). При медленных роллах — 32-я под-сетка; при мешающем transfer — сузить `transfer_enabled`/циклы или увеличить `transfer_guard_sec`. Переменный темп не поддерживается. Локальная правка `project.godot` не коммитится.
-
-## 2026-12-16 — этап 15: устойчивый темп и границы проходов
-
-**Одобрение владельца:** пока нет; продолжение автономного улучшения генератора.
-
-**Что работает сейчас:**
-- `scripts/audio/audio_analyzer.gd`: tempo candidate scoring = `(comb(flux) + 0.25 * comb(high_band)) * lognormal_prior(120, σ=1 октава)`; high-band автокорреляция считается в том же проходе. `Voxel Revolution` теперь 121.998 BPM (было 61), `Loopster` — 107.996 (было 143.43); фикстуры 80/120/170, Monkeys 143.999, Snake Eyes 87.018 сохранены. `Hall of the Mountain King` 127.54 / confidence 0.15 — переменный темп, ограничение зафиксировано.
-- `beatmap_generator.gd` + `scan_timeline.gd` + tests/audit: `_pass_index_for_time` использует допуск 0.5 мс у границы прохода, что устранило пропадание slow-hold у точной границы после сдвига BPM.
-- Исследованы Quaver judgement windows, StepMania hold/grace timing, osu!mania ranking criteria; наши окна и guard-логика согласуются, механики не менялись.
-
-**Проверка:** `run_tests.gd` — **497**; `run_app_flow.gd` — **47**; аудит 45/45 валиден. Voxel HIGH/MID 419 нот / 64 roll notes / 2 transfer; Loopster HIGH/MID 534 / 90 / 3.
-
-**Открытые вопросы / следующий шаг:** оптимизация отрисовки и поиска заметок, чистка дублирующего кода, финальный визуальный/логический аудит. Локальная правка `project.godot` не коммитится.
-
-## 2026-12-16 — этап 14: структурный transfer и SWITCH-подсказки
-
-**Одобрение владельца:** пока нет; правка по замечанию о неудобном transfer в быстрых плотных местах.
-
-**Что работает сейчас:**
-- `scripts/gameplay/beatmap_generator.gd`: `transfer_enabled` в `DIFFICULTY_CONFIG` (LOW `false`, MID/HIGH/EXTRA `true`). В quiet-фразах transfer ставится на каждой второй (позиция 2 или последний играбельный такт), в энергичных — только на первую/последнюю играбельную границу фразы с фокусом `transfer` (чередование opener/closer). `transfer_guard_sec = 0.60`; helper `_clear_guard_before_transfer` убирает только тапы/аккорды у входа и пропускает transfer при конфликте с hold/roll; `blocked_until` защищает выход. Пары получают противоположные половины и `x_offset 0.75/0.25`. Метаданные: `transfer_section_counts`, `transfer_edge_count`.
-- `scripts/main.gd`: бегущая золотая пунктирная стрелка, золотая панель `SWITCH`, HUD `TRANSFER RELEASE F · HOLD J` / `J · F`, обновлённая подсказка паузы.
-
-**Проверка:** `run_tests.gd` — **495** (LOW/high transfer, section totals, edge anchor, guard 0.60); `run_app_flow.gd` — **47**; аудит 45/45 валиден. Визуально проверен active-transfer кадр 1920×1080.
-
-**Открытые вопросы / следующий шаг:** плейтест transfer; далее фикс темпа анализатора, оптимизация `main.gd`/сессии, чистка кода. Локальная правка `project.godot` не коммитится.
-
-## 2026-12-16 — этап 13: новый визуал hold
-
-**Одобрение владельца:** пока нет; исправление по замечанию «удержание визуально не понравилось».
-
-**Что работает сейчас:**
-- `scripts/main.gd`: `_draw_hold_rail` рисует ровную капсульную дорожку (`HOLD_TRACK_EDGE_WIDTH 28`, `BODY 18`, `CORE 5`, 4 насечки) вместо клина; хвост — отдельная цель release с пульсацией; при удержании — яркое заполнение от головы до курсора, приглушённый остаток, компактный курсор на линии, старая голова скрыта. Функция `_draw_hold_ribbon` и старые константы удалены.
-
-**Проверка:** `run_tests.gd` — **478**; `run_app_flow.gd` — **47**; визуально проверены pending и active hold-кадры 1920×1080.
-
-**Открытые вопросы / следующий шаг:** плейтест hold; далее структурное размещение transfer и его визуальные подсказки, затем фикс темпа/оптимизация. Локальная правка `project.godot` не коммитится.
-
-## 2026-12-16 — этап 12: роллы = удержание F + J с цепным зарядом
-
-**Одобрение владельца:** пока нет; запрос после плейтеста этапа 10.
-
-**Что работает сейчас:**
-- `scripts/gameplay/game_session.gd`: `ROLL_INPUT_MODE = "hold_both"` (в `game_settings.gd`). Голова ролла берётся одновременным F+J в окнах ±45/±90/±140 мс; пока обе клавиши зажаты, узлы `pattern: "roll"` засчитываются автоматически; ранний отпуск любой клавиши — Miss оставшимся узлам. Режим `"alternate"` оставлен как обратимый legacy-переключатель в `GameSettings.ROLL_INPUT_MODE` / `PATTERN_OPTIONS["roll_input_mode"]`.
-- `scripts/gameplay/beatmap_generator.gd` v5: роллы MID 6 / HIGH 8 / EXTRA 12 узлов, 16-я сетка, чередование половин с `x_offset 0.15/0.85`, максимум один проход сканирования, guard 0.36 с до/после, запрет других нот внутри/рядом. `min_same_lane_interval_ms = 205` не применяется к узлам ролла в hold-режиме. Метаданные: `roll_run_count`, `max_roll_run_length`, `roll_input_mode`, `roll_step_ms`.
-- `scripts/main.gd`: роллы связаны голубым контуром, узлы — двойные кольца; в ожидании бегут импульсы, при удержании золотой заряд с бегущим остриём идёт от первого узла к текущему; взрывных hit/miss колец у роллов нет. HUD: `ROLL KEEP F + J HELD`, `NEXT F + J ROLL`, обе панели F/J светятся NEXT.
-
-**Проверка:** `run_tests.gd` — **478**; `run_app_flow.gd` — **47**; `tools/audit_music_library.gd` — 45/45 карт без нарушений roll-layout. Визуально проверены pending/active кадры ролла.
-
-**Открытые вопросы / следующий шаг:** плейтест скорости/длины роллов; при жалобе на медленность — 32-я под-сетка. Далее визуал hold, структурный transfer, фикс темпа и оптимизация. Локальная правка `project.godot` не коммитится.
-
-## 2026-12-16 — этап 11: встроенная библиотека из пяти треков разных жанров
-
-**Одобрение владельца:** пока нет; запрос на добавление пяти треков разных жанров и дальнейшую прокачку генератора.
-
-**Что работает сейчас:**
-- `assets/audio/library/`: пять оригинальных MP3 от Kevin MacLeod (Incompetech, CC BY 4.0) — `voxel_revolution.mp3` (Electronica, 122 BPM), `metalmania.mp3` (Rock, 150), `loopster.mp3` (Funk, 108), `hard_boiled.mp3` (Jazz, 126), `hall_of_the_mountain_king.mp3` (Classical, 160). Рядом лежат `catalog.json`, `CREDITS.md` и `.import`-файлы.
-- `scripts/audio/track_library.gd` читает каталог и строит меню: локальный Snake Eyes (если есть) + пять встроенных; при отсутствии — fallback `assets/audio/real_test/monkeys_spinning_monkeys.mp3`.
-- `scripts/main.gd`: добавлен ряд `TRACK` в меню; `TAB` цикл `TRACK → DIFFICULTY → SCAN SPEED`, `←/→` или `<` / `>` переключают встроенный трек; выбор сразу анализирует файл и генерирует карту. `LOAD TRACK`/`O` работает как раньше.
-- `tools/audit_music_library.gd`: headless-аудит анализатора и генератора по всем встроенным трекам.
-
-**Проверка:** import ок; `run_tests.gd` — **441**; `run_app_flow.gd` — **47**. Аудит выявил ошибки темпа: Voxel Revolution 61 BPM (half-time к 122), Loopster 143.43 при 108 (confidence 0.11), Hall of the Mountain King 127.54 при 160; Metalmania 150.00 и Hard Boiled 125.99 точны.
-
-**Открытые вопросы / следующий шаг:** общий фикс выбора октавы/темпа анализатором; роллы как удержание F+J с цепной анимацией заряда; визуал hold; структурный transfer с безопасными окнами; чистка и ускорение отрисовки/генератора. Локальная правка `project.godot` не коммитится.
-
-## 2026-12-16 — этап 10: читаемость плотных нот, тонкий hold, серии аккордов и длинные роллы
-
-**Одобрение владельца:** пока нет; запрос на доработку после плейтеста этапа 9.
-
-**Что работает сейчас:**
-- `scripts/main.gd`: маленькие дальние шарики теряют насыщенность и прозрачность (`NOTE_FAR_TONE #5d5a72`, `NOTE_FAR_LIGHT #8b879f`, `NOTE_FAR_ALPHA 0.42`), возвращая цвет к `NOTE_VIVID_RAMP_END = 0.68` прогресса подлёта; блики, обводка, chord-link, transfer-link и шевроны ролла приглушаются вместе с нотой. Видимые ноты рисуются от дальних к ближним.
-- `scripts/main.gd`: hold-лента `_draw_hold_ribbon` тонкая у головы (4 px) и плавно расширяется к отпусканию (24 px, степень 1.55); кольцо release — самая толстая часть. После нажатия голова-шар скрывается, остаются полоса, компактный курсор и цель отпускания.
-- `scripts/gameplay/game_settings.gd`: `ROLL_MIN_LENGTH = 4`; `roll_max` LOW/MID/HIGH/EXTRA = 0/4/6/8; `chord_cooldown_beats = 1.0`; `max_chord_ratio = 0.24`; `chord_bar_caps` по позиции в 4-тактовой фразе: LOW `[1,0,1,0]`, MID `[2,0,2,0]`, HIGH `[2,2,2,2]`, EXTRA `[4,0,2,2]`.
-- `scripts/gameplay/beatmap_generator.gd`: `_choose_chord_slots` выбирает сильные доли и предпочитает соседние для серий «аккорд–аккорд»; `_find_roll_run` строит серии ≥4 с шагом 16-й сетки (172 мс Snake Eyes, 104 мс Monkeys), строго чередуя F/J, допуская слабые промежуточные слоты при сильных краях и большинстве акцентов.
-- Цифры Snake Eyes speed MID (headless): MID/MID — 526 нот / 24 аккорда / 24 ноты роллов (6×4); HIGH/MID — 577 / 40 / 27 (5–6); EXTRA/MID — 620 / 34 / 72 (9×8). Макс. серия аккордов: MID 2, HIGH/EXTRA 4. Monkeys MID/MID — 346 / 19 / 16 (4×4).
-
-**Проверка:** `run_tests.gd` — 436 (добавлены длина/чередование роллов и серии аккордов); `run_app_flow.gd` — 41 (диапазон нот MP3-фикстуры 30–44). Визуально проверены кадры серии аккордов, плотного EXTRA/EXTRA с роллом, pending hold и активного hold: дальние ноты приглушены, лента hold не перекрывает поле, лишняя голова активного hold убрана.
-
-**Открытые вопросы / следующий шаг:** ручной плейтест HIGH/EXTRA — не перегружают ли пары/тройки аккордов и достаточно ли быстр 16-й шаг ролла; ускорение ниже 16-й потребует под-сетки и пересмотра `min_same_lane_interval_ms = 205`. Локальная правка `project.godot` не коммитится.
-
-## 2026-12-16 — этап 9: старт с меню, отсчёт 3 с, пауза и раскладка
-
-**Запрос владельца:** почему нет меню при запуске; Esc/P не работают; F/J работают только с английской раскладкой; нужна 3-секундная задержка перед стартом.
-
-**Исправлено:**
-- `_load_default_track` и `_on_track_file_selected` теперь загружают трек/карту в меню (`auto_start=false`). Приложение открывается в меню с Snake Eyes (или fallback), рядами DIFFICULTY/SCAN SPEED, PLAY и LOAD TRACK; старт по Enter/PLAY.
-- `_input`: убран ранний `return` из игровой ветки, из-за которого Esc/P были недостижимы; Esc/P теперь обрабатываются до lane-логики, в том числе во время отсчёта.
-- Ввод не зависит от раскладки: `_key_matches` (keycode ИЛИ physical_keycode) для хоткеев, `_event_lane` (action ИЛИ physical F/J ИЛИ кириллический unicode «А/а» для F и «О/о» для J), `Input.is_physical_key_pressed` при resume.
-- 3-секундный отсчёт: `ScreenState.COUNTDOWN`, `Settings.START_COUNTDOWN_SECONDS = 3.0`; `_start_game` создаёт сессию и запускает отсчёт без звука, `_process` уменьшает `_countdown_remaining`, `_begin_playback` запускает аудио; оверлей «GET READY» + цифра 3/2/1 + F/J + ESC/P PAUSE. Пауза во время отсчёта сохраняет остаток и возвращается в COUNTDOWN.
-
-**Проверка:** `run_tests.gd` — 429; `run_app_flow.gd` — 41 (старт в меню, отсчёт ≈3 с, запуск звука после отсчёта, физические F/J при кириллическом unicode, пауза по физической P и возврат по Esc, fixture через отсчёт, опции меню). Визуально проверены меню и кадр отсчёта.
-
-**Замечание:** в `user://beat_settings.cfg` сохраняются выбранные сложность/скорость; при первом запуске по умолчанию MID/MID.
-## 2026-12-16 — этап 8: механики 2K (Roll/Transfer/Independent/Release), тона, линия аккорда, сложность и скорость
-
-**Запрос владельца:** синие шарики двух тонов (подъём/спуск линии), линия между шариками аккорда, механики Tap/Chord/Independent Hold/Roll/Transfer/Release в генераторе, выбор сложности (LOW/MID/HIGH/EXTRA) и скорости скана (SLOW/MID/FAST/EXTRA) с матрицей доступности, фразовая структура генератора по 4 такта.
-
-**Что работает сейчас:**
-- `main.gd`: тона синего — `COLOR_NOTE_UP #7fe3ff` (линия вверх) и `COLOR_NOTE_DOWN #4e7dff` (линия вниз), блики `#d6f8ff`/`#a9c2ff`. Аккорд — белая линия `_draw_chord_link` между шариками. Roll — шевроны `_draw_roll_mark` (указывают на следующую половину). Transfer — пунктирная золотая стрелка `_draw_transfer_link` от хвоста первого hold к голове второго. Release — пульсирующее кольцо на хвосте hold. Independent Hold — hold + тапы на другой половине. HUD показывает difficulty/speed; пауза — легенду механик.
-- `game_session.gd`: Release-окна ±45/±90/±140 мс от конца hold; ранний срыв >140 мс — Miss; удержание дольше окна — Hit; итог = худшая из head/release (`_worse_grade`, ранг: perfect 3, good 2, hit 1, miss 0). Ввод в `main.gd` вызывает `_session.advance` на отпускание клавиши.
-- `chart_loader.gd`: необязательное поле `pattern` (`roll`/`transfer`/`independent`); `build_passes` выравнивает границы проходов по `fposmod(beat_zero, pass_length)`.
-- `game_settings.gd`: `DIFFICULTIES`, `SPEEDS`, `SPEED_BEATS_PER_PASS` (slow 8, mid 4, fast 2, extra 1), `DIFFICULTY_ALLOWED_SPEEDS` (low: slow/mid; mid: slow/mid/fast; high/extra: все), `DIFFICULTY_CONFIG` (плотность, пороги, roll_max, focus cycles), `normalize_speed`, `load/save_play_options`.
-- `beatmap_generator.gd` v4 (`music_rhythm_phrases_v4`): музыкальные такты 4/4 отдельно от проходов скана; фразы по 4 такта с фокусом (`holds`, `groove`, `independent`, `chords`, `roll`, `transfer`) по циклу сложности; аккорды на самых сильных долях тактов 0/2 фразы; роллы в филлах (позиции 1/3, длина 3/4/6, низкий порог у EXTRA); трансфер в такте 2 (две hold-ноты встык, длительности подогнаны под проходы); hold с ответами свободной рукой; guard-слоты и лимиты. Добавлены метрики `roll_note_count`, `transfer_pair_count`, `independent_hold_count`, `phrase_focus_counts`, `difficulty`, `speed`.
-- Меню: ряды кнопок DIFFICULTY и SCAN SPEED (TAB + ←/→ или клик), недоступные скорости приглушены; смена опции перегенерирует карту из кэшированного `_analysis` без повторного анализа (`_regenerate_chart`, `_apply_play_options(difficulty, speed, persist=true)`), сохраняет в `user://beat_settings.cfg`.
-
-**Цифры (headless):** Snake Eyes MID/MID — 523 ноты, 22 hold, 9 аккордов, 12 нот роллов, 1 трансфер, 20 независимых hold, 97 проходов (windowed 518 нот). LOW/MID — 320/17/6/0/0; HIGH/MID — 573/23/7/12/3/17; EXTRA/MID — 623/25/6/22/2. Скорости (HIGH): проходов 49/97/193/385 (slow/mid/fast/extra). Фикстуры: calm 11, regular 33 (2 аккорда), dense MID 59 (4 аккорда, 6 нот роллов), dense HIGH 60 (1 трансфер, 2 независимых hold); Monkeys MID 334 ноты, 14 hold, 7 аккордов, 13 роллов, 2 трансфера.
-
-**Проверка:** `run_tests.gd` — 429; `run_app_flow.gd` — 26; визуальные предпросмотры меню/аккорда/ролла/трансфера/release проверены.
-
-**Неидеальность и ограничения:** генератор эвристический (пороги/фокусы подобраны на Snake Eyes, Monkeys, фикстурах); переменный темп не поддерживается; на EXTRA-скорости hold — 1 доля; в первом дропе Snake Eyes аккорды на 4-й доле из-за смещённого акцента; на быстрых плотных треках роллы шагают 8-ми при нарушении min_same_lane_interval. Нужен ручной плейтест и тюнинг.
-## 2026-12-16 — этап 7: ритмическое ядро (точный темп, сетка 16-х, секции, аккорды/hold)
-
-**Запрос владельца:** битмап был не в ритм, молчал на интро и ямах, шёл только по кикам/снейрам; аккорды и удержания должны быть в тему — это кор-механика. Просьба: правые кнопки коричнево-молочные.
-
-**Что работает сейчас:**
-- `scripts/audio/audio_analyzer.gd`: темп = автокорреляция атак с гармоническим гребнем + дробное уточнение + финальное уточнение по 16-й сетке (`_estimate_bpm_from_autocorrelation`, `_refine_bpm_by_grid`). Snake Eyes 87.018 BPM (было 139.17), `beat_zero` 1.854; Monkeys 143.999; фикстуры 80.004 / 120.021 / 169.922. Фаза — `_best_phase(flux)`; даунбит — `_best_bar_offset` по `flux + 0.8*kick`.
-- Три полосы: кик ≤150 Гц, тело/мелодия 150–1800 Гц, хэты >1800 Гц. Анализ возвращает `flux_curve`, `kick_curve`, `mid_curve`, `high_curve` (172 fps) и события с `kick_strength/mid_strength/high_strength/mid_ratio`.
-- `scripts/gameplay/beatmap_generator.gd` (engine `music_rhythm_grid_v3`): 16-я сетка от `beat_zero`; слоты сэмплируются ±30 мс, сила = `max(full, 0.9*kick, 0.85*mid, 0.75*high)`; секции quiet/groove/peak по сглаженной энергии / p85 × (0.45 + 0.55×intensity), пороги 0.26/0.64.
-  - quiet: hold 3 доли через такт + тапы на 2/3 доли, в промежуточных тактах одиночный тап (fallback);
-  - groove/peak: до 6/8 групп/такт и ≤3.2 групп/с; 8-е/16-е по всем полосам; серии 16-х ≤ `max_burst_notes` (4), в том числе через границу такта;
-  - аккорды F+J: только peak, сильные доли 0/4/8/12, такты фразы 0/2, порог 0.80/1.10, cooldown 8 долей, доля ≤0.16, выбирается сильнейшая доля такта;
-  - hold: 2 доли (groove: 3-й такт фразы или разреженный; peak: 2-й такт при даунбите ≥0.45), 3 доли в quiet; `sustain_ratio ≥ 0.62`; тапы свободной рукой внутри hold;
-  - точные времена нот без snapping; guard-слоты от `min_same_lane_interval_ms`; хвост такта перед аккордом на даунбите освобождается;
-  - seed меняет стартовую половину и стиль `x_offset` по фразам (sweep/wave/steps), не меняя ритм и число нот.
-- `scripts/gameplay/game_settings.gd`: `grid_divisions = 4`, `chord_cooldown_beats = 8`, `max_chord_ratio = 0.16`, `hold_duration_beats = 2.0`, `max_hold_ratio = 0.16`, `hold_sustain_threshold = 0.62`.
-- `scripts/main.gd`: `COLOR_RIGHT = #b88a67` (коричнево-молочный), `COLOR_LEFT = #ff4fa3` (розовый); в меню подпись MILKY BROWN.
-
-**Цифры:** Snake Eyes — 521 нота, 29 hold, 18 аккордов, 97 проходов; секции 29/18/49; все ноты на 16-й сетке; макс. серия 16-х 4; макс. пауза 2.41 с; 0–20 с — 15 групп/4 hold; 110–135 с — 22/5; 60–110 с — 121 группа, 5 аккордов; 200–240 с — 105 групп, 7 аккордов. Фикстуры: calm 11/1/0, regular 33/2/4, dense 55/3/6; Monkeys 350/17/17.
-
-**Проверка:** `run_tests.gd` — 258; `run_app_flow.gd` — 23; визуальный предпросмотр Snake Eyes t=212.1 (дроп) — 5 растущих шариков, J коричнево-молочная.
-
-**Ограничения / дальше:** переменный темп не поддерживается (глобальная сетка); аккорды в первом дропе стоят на сильной 4-й доле такта, т.к. там акцент смещён; нужен ручной плейтест и тюнинг порогов. Локальная правка `project.godot` остаётся вне коммитов.
-## 2026-12-16 — этап 6б: шарики вырастают заранее (Cytus growth)
-
-**Обратная связь владельца:** шарики должны, как в Cytus, вырастать заранее, иначе невозможно угадать момент нажатия.
-
-**Состояние:**
-- `scripts/gameplay/game_settings.gd`: `NOTE_APPEAR_SECONDS = 1.5`, `NOTE_START_SCALE = 0.30` (вместо окна 1.0 / fade-in 0.18).
-- `scripts/main.gd` `_draw_field`: для pending-нот `grow = clamp(1 - remaining / NOTE_APPEAR_SECONDS, 0, 1)`, `alpha = clamp(grow / 0.15, 0, 1)`, `scale = lerp(NOTE_START_SCALE, 1, grow)`, `radius = NOTE_RADIUS * scale`; halo/обводка/кольца масштабируются. Полный размер (радиус 38) — точно в `remaining = 0`, когда линия через центр.
-- `_draw_hold_rail(note, timeline, note_state, alpha, scale)` — полоса и хвост масштабируются вместе с головой; в состоянии `holding` scale = 1.
-- Ноты видны по времени (`remaining <= 1.5`), без привязки к pass_index: ранние ноты следующего прохода появляются только у границы прохода.
-- Один голубой цвет шариков и отсутствие призраков/сходящихся колец из этапа 6 не менялись.
-
-**Проверка:** `tests/run_tests.gd` — 236 проверок; `tests/run_app_flow.gd` — 20; визуальные кадры Snake Eyes t=26.4 и t=27.25 (2560×1440) подтверждают рост.
-
-**Следующий шаг:** переработка генератора «веселее» (фразы, секции, hold + тапы) и ручной плейтест.
-## 2026-12-16 — этап 6: шарики Cytus, один цвет и позднее появление нот
-
-**Одобрение владельца:** убрать цветовую путаницу и ранние ноты, взять шарики и механику 1:1 как в Cytus, сделать шарики больше, чтобы читался Perfect.
-
-**Что работает сейчас (после этапа 6):**
-- Все ноты — одинаковые крупные голубые шарики Cytus-стиля: `NOTE_RADIUS = 38`, `COLOR_NOTE = #7fe3ff`, `COLOR_NOTE_LIGHT = #d6f8ff`, `COLOR_NOTE_EDGE = #0c0a1a`, белый ободок 5.5 px. Цвет не зависит от половины/направления. Золотого кольца аккорда нет.
-- Удалены тёплые/холодные палитры: нет `NOTE_PALETTE`, `Rules.is_warm_pass`, `shade_variant` (нет в генераторе, загрузчике, `prototype.json`, тестах). `x_offset` остался.
-- Появление нот: только текущий проход (плюс перенос просроченной в окне промаха и активный hold), окно `NOTE_APPEAR_SECONDS = 1.0` с, мягкое проявление `NOTE_FADE_IN_SECONDS = 0.18` с (`scripts/gameplay/game_settings.gd`). Нот следующего прохода и сходящихся колец нет.
-- Ориентир Perfect: когда линия в пределах `HIT_WINDOW_MS`, внешний ободок шарика ярчеет (`closeness`), максимум — линия через центр.
-- Hold: голубая полоса (тёмная окантовка 38 px, тело 30/18 px, белая ось) с большим шаром-головой и закруглённым хвостом; прогресс — светлый курсор.
-- Эффекты попадания/промаха увеличены (`NOTE_RADIUS + 4 .. + 36`).
-- Поле/пады F/J не менялись с этапа 5 (розовая левая половина, янтарно-бронзовая правая, крупные пады с NEXT).
-
-**Проверка:** `tests/run_tests.gd` — 235 проверок; `tests/run_app_flow.gd` — 20 проверок; предпросмотр 2560×1440 на Snake Eyes (t=27.0, hold) — визуально проверен.
-
-**Ограничения / что дальше:**
-- Генератор по-прежнему использует прежний отбор событий (онсеты/кики) и чередование половин — музыкальная переработка «веселее» ещё не сделана (следующий этап).
-- Локальная правка `project.godot` (убран `window/stretch/aspect`) остаётся вне коммитов.
-## 2026-12-16 — этап 5: две клавиши F/J, мягкие половины и автозапуск Snake Eyes
-
-**Одобрение владельца:** «давай» на переход F/J + автозапуск Snake Eyes + читаемый дизайн; отдельно уточнено: ноты на подъёме линии — тёплые оттенки (2), на спуске — холодные (2).
-
-**Что работает сейчас:**
-- 2 клавиши: `F` — левая половина (розовая), `J` — правая (янтарно-бронзовая). `GameRules.LANE_COUNT = 2`, `LANE_KEYS = ["F", "J"]`, InputMap `scan_lane_0/1` (физические F=70, J=74).
-- Формат карты `2k_active_scan` v2 (`scripts/gameplay/chart_loader.gd`); у нот обязательные после загрузки поля `x_offset` (0..1) и `shade_variant` (0/1). Аккорд в двух половинах — только `F + J`.
-- `scripts/main.gd`: `FIELD_RECT = Rect2(360, 166, 1200, 700)`, половины по 600 px, середина x=960. Мягкий градиент: слева `#ff4fa3` (COLOR_LEFT), справа `#e2a25a` (COLOR_RIGHT), тонкий шов и подписи `F · LEFT` / `RIGHT · J`. Пады 320×84 под половинами: большая буква, подпись LEFT/RIGHT, подсветка нажатия, пульсация и тег NEXT.
-- Позиция ноты: `_note_x_for(note)` — `x_offset` 0..1 с отступом 20% от краёв половины; фактические диапазоны x: 480..840 (левая) и 1080..1440 (правая).
-- Цвета: `_note_color(note)` берёт `NOTE_PALETTE[lane][temperature][variant]`. `Rules.is_warm_pass(pass_index)`: нечётный проход — линия идёт вверх, тёплые оттенки; чётный — вниз, холодные. Левая: cold `#8b7dff`/`#c2b3ff`, warm `#ff6a8e`/`#ffa3a3`. Правая: cold `#33b8c4`/`#7fe0d2`, warm `#ff9c3f`/`#ffd166`. `shade_variant = 1` для акцентов и сильных долей, иначе 0.
-- Генератор (`scripts/gameplay/beatmap_generator.gd`): две половины, аккорд `[0, 1]` на акцентах по cooldown, строгое чередование одиночных нот, исключение «повтор той же половины» когда другая половина занята hold (можно тапать одной рукой во время удержания). Каждой ноте при генерации назначаются `x_offset` (обычные 0.18..0.82; hold 0.24..0.76; аккорды зеркально 0.72/0.28 к центру) и `shade_variant`.
-- Старт: `_load_default_track()` вызывает `_load_track_file(..., auto_start=true)` — Snake Eyes (или fallback) анализируется и игра запускается сразу, без меню. `LOAD TRACK` доступен клавишей `O` в меню (меню открывается через `Q` из паузы/результата).
-
-**Проверка:** `tests/run_tests.gd` — 244 проверки; `tests/run_app_flow.gd` — 20 проверок; визуальный кадр Movie Maker 1280×720 проверен (автозапуск Snake Eyes, половины, пады, NEXT, нота).
-
-**Цифры Snake Eyes (headless):** 139.2 BPM, 458 нот, 23 hold, 22 аккорда, 155 проходов, 265 с; половины 233/225. Фикстуры: calm 11 (1 hold), regular 34 (4 аккорда), dense 49 (6 аккордов); Monkeys 261 (23 hold, 5 аккордов).
-
-**Ограничения / что дальше:**
-- Отбор событий и ритмический рисунок генератора пока прежние (онсеты/кики, чередование). Музыкальная переработка «веселее» — фразовые паттерны, секции, 8-е/16-е, hold + тапы, перекличка — следующий этап.
-- Локальная правка `project.godot` (убран `window/stretch/aspect`) остаётся незакоммиченной в рабочем дереве.
-## 2026-12-15 — этап 4: глобальные кольца подхода, hold-ноты и обогащение событий
-
-**Статус:** этап завершён, ожидает ручного плейтеста владельцем.
-
-**Что работает:**
-- 4K Active Scan (D/F/J/K), вертикальные каналы, сканирующая линия ходит сверху вниз и снизу вверх; один проход — 4 бита (`SCAN_BEATS_PER_PASS` в `scripts/gameplay/game_settings.gd`).
-- Типы нот: tap, chord (2 ноты, пары [1,2], [0,2], [1,3], [0,3]), hold (удержание; отпуск после половины — Good, раньше — Miss; другие каналы работают во время удержания).
-- Кольца подхода глобальные: у каждой ноты в окне 1.8 с (`NOTE_APPROACH_SECONDS`) своё кольцо по `note.time_sec - song_time_sec`; быстрая серия не сбрасывает таймеры следующих нот (`scripts/main.gd`, `GameRules.approach_progress`).
-- HUD: NEXT, очередь THEN до 5 групп, подсветка клавиш, счёт, комбо, точность.
-- F5 — полноэкранный запуск, F11 — переключение окна и полного экрана.
-- Аудио: WAV/MP3/OGG определяются по сигнатуре, MP3/OGG декодируются нативно через `AudioStreamPlayback.mix_audio` (`scripts/audio/audio_analyzer.gd`).
-- Трек по умолчанию — локальный `assets/audio/local/snake_eyes.mp3` (ignored, не коммитится), fallback — `assets/audio/real_test/monkeys_spinning_monkeys.mp3`; `LOAD TRACK`/`O` выбирает файл, анализирует и сразу запускает.
-- Генератор (`scripts/gameplay/beatmap_generator.gd`): детерминированный (seed + анализ + `PATTERN_OPTIONS`), учитывает энергию, акценты, primary и high_band события, создаёт tap/chord/hold с ограничениями по пальцам, аккордам и hold.
-
-**Цифры Snake Eyes:**
-- В рабочем меню: ~144.9 BPM, 468 нот, 28 hold, 24 аккорда, 161 проход, 265 с.
-- В headless-регрессии: 465 нот, 23 hold, 23 аккорда (разница связана с частотой микширования аудиодрайвера).
-
-**Проверка:** `tests/run_tests.gd` — 244 проверки; `tests/run_app_flow.gd` — 18 проверок; визуально проверен кадр с пятью tap-нотами и hold.
-
-**Ограничения и открытые вопросы:**
-- Переменный темп не поддерживается; Drag/Flick отсутствуют; экспортного профиля нет; арт из концептов не встроен.
-- Генератор эвристический: после ручного плейтеста оценить плотность hold, аккордов, скорость линии и музыкальность high-band паттернов.
-- На момент записи в рабочем дереве есть локальная правка `project.godot` (убран `window/stretch/aspect`) — не коммитить её вместе с другими изменениями.
-
-**Следующий шаг:** ручной плейтест Snake Eyes и переработка генератора, чтобы паттерны были музыкальнее, а не просто точками на киках.
+**Бюджет:** `codex-handoff.md` — до ~220 строк; `dev-log.md` — без ограничения, но каждая запись должна быть фактологической и самодостаточной. Больше двух лог-файлов не создавать.
