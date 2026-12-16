@@ -50,6 +50,14 @@ func _run() -> void:
 			loaded_path == first_bundled or loaded_path == Settings.DEFAULT_FALLBACK_AUDIO,
 			"bundled licensed track is selected when local Snake Eyes is absent"
 		)
+	var parallax_before := bool(main.get("_parallax_enabled"))
+	var f2_toggle := InputEventKey.new()
+	f2_toggle.keycode = KEY_F2
+	f2_toggle.pressed = true
+	main.call("_input", f2_toggle)
+	_check(bool(main.get("_parallax_enabled")) != parallax_before, "F2 toggles the parallax backdrop")
+	main.call("_input", f2_toggle)
+	_check(bool(main.get("_parallax_enabled")) == parallax_before, "F2 restores the parallax backdrop")
 	main.call("_start_game")
 	_check(int(main.get("_screen")) == 0, "PLAY is ignored until a level is calculated")
 

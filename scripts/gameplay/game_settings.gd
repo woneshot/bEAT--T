@@ -23,6 +23,11 @@ const START_COUNTDOWN_SECONDS := 3.0
 # restores the legacy tap-by-tap F-J-F-J behaviour for easy comparison.
 const ROLL_INPUT_MODE := "hold_both"
 const ROLL_INPUT_MODES := ["hold_both", "alternate"]
+# Layered anime/Y2K backdrop template. Disable with PARALLAX_ENABLED=false or
+# toggle at runtime with F2; the plain gradient backdrop remains available.
+const PARALLAX_ENABLED := true
+const PARALLAX_STRENGTH := 1.0
+const PARALLAX_MENU_FPS := 20.0
 
 # Calibration sign: positive offset delays the scan line and notes relative to
 # the audible audio output. AudioServer's output latency is subtracted separately.
