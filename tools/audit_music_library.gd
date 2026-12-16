@@ -5,17 +5,25 @@ extends SceneTree
 
 const Library = preload("res://scripts/audio/track_library.gd")
 const Analyzer = preload("res://scripts/audio/audio_analyzer.gd")
+const Intelligence = preload("res://scripts/audio/music_intelligence.gd")
 const Generator = preload("res://scripts/gameplay/beatmap_generator.gd")
 
 
 func _initialize() -> void:
 	var tracks := Library.load_bundled_tracks()
+	var filter := ""
+	for raw_arg: Variant in OS.get_cmdline_user_args():
+		if String(raw_arg).begins_with("--track="):
+			filter = String(raw_arg).trim_prefix("--track=").to_lower()
 	for entry: Dictionary in tracks:
+		if not filter.is_empty() and not String(entry["id"]).to_lower().contains(filter) and not String(entry["title"]).to_lower().contains(filter):
+			continue
 		var path := String(entry["path"])
 		var analysis := Analyzer.analyze_file(path)
 		if not bool(analysis["ok"]):
 			print("%s | ANALYSIS FAILED: %s" % [entry["title"], analysis["error"]])
 			continue
+		var prepared := Intelligence.prepare(analysis)
 		print(
 			"\n%s | %s | %.2f BPM | %.1fs | %.2f confidence | offset %.3f | events %d" % [
 				entry["title"],
@@ -30,7 +38,7 @@ func _initialize() -> void:
 		for difficulty in ["mid", "high", "extra"]:
 			for speed in ["mid", "fast", "extra"]:
 				var result := Generator.generate(
-					analysis,
+					prepared,
 					path,
 					{
 						"title": entry["title"],

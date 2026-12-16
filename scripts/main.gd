@@ -4,8 +4,11 @@ const Rules = preload("res://scripts/gameplay/game_rules.gd")
 const Settings = preload("res://scripts/gameplay/game_settings.gd")
 const SessionScript = preload("res://scripts/gameplay/game_session.gd")
 const Analyzer = preload("res://scripts/audio/audio_analyzer.gd")
+const AdvancedAnalyzer = preload("res://scripts/audio/advanced_analyzer_bridge.gd")
+const Intelligence = preload("res://scripts/audio/music_intelligence.gd")
 const Pipeline = preload("res://scripts/audio/track_pipeline.gd")
 const Generator = preload("res://scripts/gameplay/beatmap_generator.gd")
+const ResultStore = preload("res://scripts/gameplay/result_store.gd")
 const Library = preload("res://scripts/audio/track_library.gd")
 const ParallaxBackdrop = preload("res://scripts/ui/parallax_backdrop.gd")
 const HubScript = preload("res://scripts/ui/hub.gd")
@@ -77,6 +80,7 @@ var _menu_tracks: Array[Dictionary] = []
 var _track_index := -1
 var _difficulty := "mid"
 var _speed := "mid"
+var _seed := Settings.DEFAULT_CHART_SEED
 var _option_row := OPTION_ROW_DIFFICULTY
 var _song_time_sec := 0.0
 var _paused_song_time_sec := 0.0
@@ -97,12 +101,16 @@ var _transfer_target_by_id: Dictionary = {}
 var _hud_group_cursor := 0
 var _panel_style_cache: Dictionary = {}
 var _analysis_cache: Dictionary = {}
+var _event_graph_cache: Dictionary = {}
+var _skeleton_cache: Dictionary = {}
 var _chart_cache: Dictionary = {}
 var _calc_thread: Thread = null
 var _calc_path := ""
 var _calc_key := ""
 var _calc_elapsed_sec := 0.0
 var _audio_track_path := ""
+var _result_recorded := false
+var _debug_overlay_enabled := false
 
 
 func _ready() -> void:
@@ -115,6 +123,7 @@ func _ready() -> void:
 	_offset_ms = Settings.load_audio_offset_ms()
 	_difficulty = Settings.load_difficulty()
 	_speed = Settings.load_speed(_difficulty)
+	_seed = Settings.load_chart_seed()
 	_menu_tracks = Library.build_menu_tracks()
 	_audio = AudioStreamPlayer.new()
 	add_child(_audio)
@@ -134,6 +143,7 @@ func _connect_hub_signals() -> void:
 	_hub.track_selected.connect(_on_hub_track_selected)
 	_hub.difficulty_selected.connect(_on_hub_difficulty_selected)
 	_hub.speed_selected.connect(_on_hub_speed_selected)
+	_hub.seed_selected.connect(_on_hub_seed_selected)
 	_hub.offset_changed.connect(_adjust_offset)
 	_hub.parallax_toggle_requested.connect(_on_hub_parallax_toggle)
 	_hub.fullscreen_toggle_requested.connect(_toggle_fullscreen)
@@ -156,6 +166,7 @@ func _refresh_hub() -> void:
 		and not _loaded_track_path.is_empty()
 		and FileAccess.file_exists(_loaded_track_path)
 	)
+	var seed_progress: Dictionary = ResultStore.progress_for(_loaded_track_path, _difficulty)
 	_hub.render_state({
 		"tracks": _menu_tracks,
 		"track_index": _track_index,
@@ -165,6 +176,9 @@ func _refresh_hub() -> void:
 		"loaded_track_path": _loaded_track_path,
 		"difficulty": _difficulty,
 		"speed": _speed,
+		"seed": _seed,
+		"seeds": Settings.CHART_SEEDS,
+		"seed_progress": seed_progress,
 		"allowed_speeds": Settings.allowed_speeds(_difficulty),
 		"offset_ms": _offset_ms,
 		"option_row": _option_row,
@@ -191,6 +205,10 @@ func _on_hub_difficulty_selected(value: String) -> void:
 func _on_hub_speed_selected(value: String) -> void:
 	if Settings.is_speed_allowed(_difficulty, value):
 		_apply_play_options(_difficulty, value)
+
+
+func _on_hub_seed_selected(value: int) -> void:
+	_apply_chart_seed(value)
 
 
 func _on_hub_parallax_toggle() -> void:
@@ -336,10 +354,13 @@ func _cycle_track(direction: int) -> void:
 
 
 func _selection_key() -> String:
-	return "%s|%s|%s|%s|%s" % [
+	return "%s|%s|%s|s%d|g%d|i%d|%s|%s" % [
 		_loaded_track_path,
 		_difficulty,
 		_speed,
+		_seed,
+		Generator.GENERATOR_VERSION,
+		Intelligence.VERSION,
 		_track_title,
 		_track_artist,
 	]
@@ -378,6 +399,8 @@ func _restore_cached_selection() -> bool:
 
 func _cache_analysis(path: String, analysis: Dictionary) -> void:
 	_analysis_cache[path] = analysis
+	_event_graph_cache[path] = analysis.get("events", [])
+	_skeleton_cache[path] = analysis.get("musical_skeleton", [])
 	if _analysis_cache.size() <= 8:
 		return
 	var evict := ""
@@ -388,6 +411,19 @@ func _cache_analysis(path: String, analysis: Dictionary) -> void:
 			break
 	if not evict.is_empty():
 		_analysis_cache.erase(evict)
+		_event_graph_cache.erase(evict)
+		_skeleton_cache.erase(evict)
+
+
+func _analysis_cache_compatible(analysis: Dictionary) -> bool:
+	if not bool(analysis.get("ok", false)):
+		return false
+	if int(analysis.get("analysis_version", 0)) != Analyzer.ANALYSIS_VERSION:
+		return false
+	var intelligence: Variant = analysis.get("intelligence", {})
+	if typeof(intelligence) != TYPE_DICTIONARY:
+		return false
+	return int((intelligence as Dictionary).get("version", 0)) == Intelligence.VERSION
 
 
 func _cache_chart(key: String, chart: Dictionary) -> void:
@@ -419,6 +455,7 @@ func _start_calculation() -> bool:
 	var overrides: Dictionary = {
 		"difficulty": _difficulty,
 		"speed": _speed,
+		"seed": _seed,
 	}
 	if not _track_title.is_empty():
 		overrides["title"] = _track_title
@@ -428,6 +465,10 @@ func _start_calculation() -> bool:
 	_calc_path = _loaded_track_path
 	_calc_elapsed_sec = 0.0
 	_error_message = ""
+	if _analysis_cache.has(_calc_path) and not _analysis_cache_compatible(_analysis_cache[_calc_path]):
+		_analysis_cache.erase(_calc_path)
+		_event_graph_cache.erase(_calc_path)
+		_skeleton_cache.erase(_calc_path)
 	if _analysis_cache.has(_calc_path):
 		var generated: Dictionary = Generator.generate(_analysis_cache[_calc_path], _calc_path, overrides)
 		if not bool(generated["ok"]):
@@ -452,9 +493,11 @@ func _start_calculation() -> bool:
 
 
 func _calculate_worker(path: String, overrides: Dictionary) -> Dictionary:
-	var analysis: Dictionary = Analyzer.analyze_file(path)
+	var analysis_result: Dictionary = AdvancedAnalyzer.analyze_or_native(path)
+	var analysis: Dictionary = analysis_result.get("analysis", {})
 	if not bool(analysis.get("ok", false)):
 		return {"ok": false, "error": String(analysis.get("error", "Audio analysis failed."))}
+	analysis = Intelligence.prepare(analysis)
 	var generated: Dictionary = Generator.generate(analysis, path, overrides)
 	if not bool(generated.get("ok", false)):
 		return {"ok": false, "error": String(generated.get("error", "Chart generation failed."))}
@@ -500,6 +543,31 @@ func _apply_play_options(difficulty: String, speed: String, persist: bool = true
 		_chart = {}
 		_analysis = {}
 	_refresh_hub()
+
+
+func _apply_chart_seed(value: int, persist: bool = true) -> void:
+	if _is_analyzing:
+		return
+	var normalized := Settings.normalize_chart_seed(value)
+	if normalized == _seed:
+		return
+	_seed = normalized
+	if persist:
+		Settings.save_chart_seed(_seed)
+	_session = null
+	_clear_session_cache()
+	_screen = ScreenState.MENU
+	_error_message = ""
+	if not _restore_cached_selection():
+		_chart = {}
+		_analysis = {}
+	_refresh_hub()
+
+
+func _cycle_seed(direction: int) -> void:
+	var index := Settings.chart_seed_index(_seed)
+	var next_index := posmod(index + direction, Settings.CHART_SEEDS.size())
+	_apply_chart_seed(int(Settings.CHART_SEEDS[next_index]))
 
 
 func _cycle_option(row: int, direction: int) -> void:
@@ -585,6 +653,7 @@ func _start_game() -> void:
 	_countdown_remaining = Settings.START_COUNTDOWN_SECONDS
 	_paused_countdown_remaining = 0.0
 	_finish_timer = 0.0
+	_result_recorded = false
 	for lane in Rules.LANE_COUNT:
 		_lane_down[lane] = false
 		_lane_flash_until[lane] = 0.0
@@ -639,6 +708,9 @@ func _finish_game() -> void:
 	_audio.stream_paused = false
 	_countdown_remaining = 0.0
 	_screen = ScreenState.RESULT
+	if not _result_recorded and _session != null and bool(_session.finished):
+		_result_recorded = true
+		ResultStore.record_result(_chart, _session, _seed)
 	for lane in Rules.LANE_COUNT:
 		_lane_down[lane] = false
 		_lane_flash_until[lane] = 0.0
@@ -718,6 +790,9 @@ func _input(event: InputEvent) -> void:
 		_backdrop.toggle_backdrop()
 		_refresh_hub()
 		return
+	if _key_matches(key, KEY_F3) and key.pressed:
+		_debug_overlay_enabled = not _debug_overlay_enabled
+		return
 	if _is_analyzing:
 		return
 
@@ -765,6 +840,8 @@ func _input(event: InputEvent) -> void:
 			_cycle_option(_option_row, 1)
 		elif _key_matches(key, KEY_O):
 			_open_track_dialog()
+		elif _key_matches(key, KEY_S):
+			_cycle_seed(1)
 		elif _key_matches(key, KEY_BRACKETLEFT) or _key_matches(key, KEY_MINUS):
 			_adjust_offset(-Settings.AUDIO_OFFSET_STEP_MS)
 		elif _key_matches(key, KEY_BRACKETRIGHT) or _key_matches(key, KEY_EQUAL):
@@ -851,6 +928,8 @@ func _draw() -> void:
 	elif _screen == ScreenState.RESULT:
 		_draw_gameplay()
 		_draw_result_overlay()
+	if _debug_overlay_enabled:
+		_draw_debug_overlay()
 
 
 func _sync_backdrop_driver() -> void:
@@ -1965,13 +2044,23 @@ func _draw_hud() -> void:
 	var hud_gen: Dictionary = _chart.get("generation", {})
 	_draw_text(
 		Vector2(55.0, 91.0),
-		"2-KEY ACTIVE SCAN  /  %.1f BPM  /  %s  /  SPEED %s" % [
+		"2-KEY ACTIVE SCAN  /  %.1f BPM  /  %s  /  SPEED %s  /  %s" % [
 			float(_chart["scan"]["bpm"]),
 			String(hud_gen.get("difficulty", "mid")).to_upper(),
 			String(hud_gen.get("speed", "mid")).to_upper(),
+			Settings.chart_seed_label(int(hud_gen.get("seed", _seed))),
 		],
 		18,
 		Color(1.0, 0.82, 0.91, 0.62)
+	)
+	_draw_text(
+		Vector2(55.0, 116.0),
+		"CHART FOCUS  %s   /   TIMING  %s" % [
+			String(hud_gen.get("chart_focus", "AUTO")),
+			String(hud_gen.get("timing_mode", "grid")).to_upper(),
+		],
+		14,
+		Color(1.0, 0.82, 0.91, 0.48)
 	)
 	_draw_text(Vector2(1236.0, 55.0), "SCORE", 16, Color(1.0, 0.82, 0.92, 0.64))
 	_draw_text(Vector2(1236.0, 96.0), "%07d" % int(_session.score), 39, Color.WHITE)
@@ -2070,6 +2159,17 @@ func _draw_result_overlay() -> void:
 	draw_rect(Rect2(0.0, 0.0, 1920.0, 1080.0), Color(0.02, 0.008, 0.04, 0.80), true)
 	_draw_panel(Rect2(360.0, 126.0, 1200.0, 824.0), Color(0.08, 0.028, 0.13, 0.96), Color(1.0, 0.34, 0.7, 0.72), 40)
 	_draw_centered_text("TRACK COMPLETE", 218.0, 35, COLOR_PINK_LIGHT)
+	var result_generation: Dictionary = _chart.get("generation", {})
+	_draw_centered_text(
+		"%s   /   %s   /   CHART FOCUS %s" % [
+			String(result_generation.get("difficulty", "mid")).to_upper(),
+			Settings.chart_seed_label(int(result_generation.get("seed", _seed))),
+			String(result_generation.get("chart_focus", "AUTO")),
+		],
+		252.0,
+		18,
+		Color(1.0, 0.85, 0.93, 0.68)
+	)
 	_draw_centered_text(String(_session.rank()), 448.0, 188, COLOR_GOLD, Vector2(0.0, 9.0))
 	_draw_centered_text(String(_session.rank()), 439.0, 188, Color("#fff2bb"))
 	_draw_centered_text("RANK", 502.0, 22, Color(1.0, 0.84, 0.92, 0.65))
@@ -2092,6 +2192,131 @@ func _draw_result_overlay() -> void:
 	_draw_panel(MENU_BUTTON, Color("#321841"), COLOR_GOLD.darkened(0.15), 22)
 	_draw_text_in_rect(MENU_BUTTON, "MENU", 29, COLOR_GOLD)
 	_draw_centered_text("ENTER / R  RETRY       ESC / Q  MENU", 950.0, 18, Color(1.0, 0.85, 0.93, 0.56))
+
+
+func _draw_debug_overlay() -> void:
+	if _screen == ScreenState.MENU or _chart.is_empty():
+		return
+	var panel := Rect2(42.0, 136.0, 860.0, 438.0)
+	_draw_panel(panel, Color(0.025, 0.018, 0.055, 0.92), Color(0.46, 0.90, 1.0, 0.72), 18)
+	var generation: Dictionary = _chart.get("generation", {})
+	var scan: Dictionary = _chart.get("scan", {})
+	var stats: Dictionary = _chart.get("stats", {})
+	_draw_text(Vector2(64.0, 170.0), "DEVELOPER DIAGNOSTICS  [F3]", 21, COLOR_CYAN)
+	_draw_text(
+		Vector2(64.0, 198.0),
+		"CHART %s   HASH %s" % [
+			String(_chart.get("chart_id", "")),
+			String(_chart.get("chart_hash", "")).substr(0, 16),
+		],
+		14,
+		Color(1.0, 0.86, 0.94, 0.72)
+	)
+	_draw_text(
+		Vector2(64.0, 222.0),
+		"SEED %s (%s)   /   %s   /   FOCUS %s   /   %s CONF %.2f" % [
+			Settings.chart_seed_label(int(generation.get("seed", _seed))),
+			String(generation.get("seed_profile", "")),
+			String(generation.get("difficulty", "mid")).to_upper(),
+			String(generation.get("chart_focus", "AUTO")),
+			String(generation.get("timing_mode", "grid")).to_upper(),
+			float(generation.get("timing_confidence", 0.0)),
+		],
+		14,
+		Color(1.0, 0.86, 0.94, 0.82)
+	)
+	_draw_text(
+		Vector2(64.0, 246.0),
+		"ENGINE %s   ANALYZER %s   GRID %d%s   VARIABLE %s   SEGMENTS %d" % [
+			String(generation.get("engine", "")),
+			String(generation.get("analyzer_backend", "native_gdscript")),
+			int(scan.get("grid_divisions", 4)),
+			(" / SWING %.2f" % float(scan.get("swing_ratio", 0.5))) if is_equal_approx(float(scan.get("swing_ratio", 0.5)), 2.0 / 3.0) else "",
+			str(bool(generation.get("variable_tempo", false))),
+			int(generation.get("timing_segments", 1)),
+		],
+		13,
+		Color(0.75, 0.93, 1.0, 0.76)
+	)
+	var lane_counts := [0, 0]
+	var role_counts: Dictionary = {}
+	var reason_counts: Dictionary = {}
+	var all_notes: Array = _session.notes if _session != null else []
+	for note_v: Variant in all_notes:
+		var note: Dictionary = note_v
+		if int(note.get("lane", 0)) == 0:
+			lane_counts[0] += 1
+		else:
+			lane_counts[1] += 1
+		var role := String(note.get("role", "UNKNOWN"))
+		role_counts[role] = int(role_counts.get(role, 0)) + 1
+		var reason := String(note.get("mapping_reason", "musical_event"))
+		reason_counts[reason] = int(reason_counts.get(reason, 0)) + 1
+	_draw_text(
+		Vector2(64.0, 274.0),
+		"NOTES %d   HOLDS %d   CHORDS %d   ROLLS %d   PASSES %d   F/J %d/%d" % [
+			int(stats.get("note_count", 0)),
+			int(stats.get("hold_count", 0)),
+			int(stats.get("chord_count", 0)),
+			int(generation.get("roll_note_count", 0)),
+			int(stats.get("pass_count", 0)),
+			lane_counts[0],
+			lane_counts[1],
+		],
+		14,
+		Color.WHITE
+	)
+	var role_parts: Array[String] = []
+	for role: String in role_counts.keys():
+		role_parts.append("%s:%d" % [role, int(role_counts[role])])
+	_draw_text(Vector2(64.0, 298.0), "ROLES " + "  ".join(role_parts), 12, Color(1.0, 0.86, 0.94, 0.68))
+	_draw_text(
+		Vector2(64.0, 320.0),
+		"NOTE PROVENANCE (NEXT GROUPS)",
+		14,
+		COLOR_GOLD
+	)
+	var y := 344.0
+	if _session != null:
+		var printed := 0
+		var start_index := 0
+		var next_group := _next_pending_group()
+		if not next_group.is_empty():
+			start_index = int(next_group.get("group_index", 0))
+		for group_index in range(start_index, mini(start_index + 6, _session_groups.size())):
+			var group: Dictionary = _session_groups[group_index]
+			var group_notes: Array = group.get("notes", [])
+			if group_notes.is_empty():
+				continue
+			var first: Dictionary = group_notes[0]
+			var lanes_text := ""
+			for note_v: Variant in group_notes:
+				var note: Dictionary = note_v
+				lanes_text += ("F" if int(note["lane"]) == 0 else "J") + String(note["type"]).substr(0, 1).to_upper()
+			_draw_text(
+				Vector2(64.0, y),
+				"%.2fs  %-5s %-13s tier %-2d %-8s %-22s %s" % [
+					float(first["time_sec"]),
+					lanes_text,
+					String(first.get("role", "UNKNOWN")).substr(0, 13),
+					int(first.get("skeleton_tier", 9)),
+					String(first.get("focus", "PULSE")).substr(0, 8),
+					String(first.get("timing_mode", "grid")).substr(0, 13),
+					String(first.get("mapping_reason", "musical_event")).substr(0, 24),
+				],
+				12,
+				Color(0.92, 0.92, 0.98, 0.82)
+			)
+			y += 22.0
+			printed += 1
+			if printed >= 6:
+				break
+	_draw_text(
+		Vector2(64.0, 506.0),
+		"REASONS " + str(reason_counts),
+		11,
+		Color(0.72, 0.88, 0.98, 0.58)
+	)
 
 
 func _grade_color(grade: String) -> Color:

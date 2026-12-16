@@ -52,6 +52,9 @@ const DIFFICULTIES := ["low", "mid", "high", "extra"]
 const SPEEDS := ["slow", "mid", "fast", "extra"]
 const DIFFICULTY_LABELS := {"low": "LOW", "mid": "MID", "high": "HIGH", "extra": "EXTRA"}
 const SPEED_LABELS := {"slow": "SLOW", "mid": "MID", "fast": "FAST", "extra": "EXTRA"}
+const CHART_SEEDS := [101, 202, 303]
+const DEFAULT_CHART_SEED := 101
+const CHART_SEED_LABELS := {101: "SEED 01", 202: "SEED 02", 303: "SEED 03"}
 # One scan pass spans this many beats; fewer beats = faster scan line.
 const SPEED_BEATS_PER_PASS := {"slow": 8.0, "mid": 4.0, "fast": 2.0, "extra": 1.0}
 const DIFFICULTY_ALLOWED_SPEEDS := {
@@ -248,4 +251,32 @@ static func save_play_options(difficulty: String, speed: String) -> void:
 	config.load(SETTINGS_PATH)
 	config.set_value("gameplay", "difficulty", dif)
 	config.set_value("gameplay", "speed", spd)
+	config.save(SETTINGS_PATH)
+
+
+static func normalize_chart_seed(value: int) -> int:
+	return value if value in CHART_SEEDS else DEFAULT_CHART_SEED
+
+
+static func chart_seed_label(seed_value: int) -> String:
+	var normalized := normalize_chart_seed(seed_value)
+	return String(CHART_SEED_LABELS.get(normalized, "SEED 01"))
+
+
+static func chart_seed_index(seed_value: int) -> int:
+	var index := CHART_SEEDS.find(normalize_chart_seed(seed_value))
+	return index if index >= 0 else 0
+
+
+static func load_chart_seed() -> int:
+	var config := ConfigFile.new()
+	if config.load(SETTINGS_PATH) != OK:
+		return DEFAULT_CHART_SEED
+	return normalize_chart_seed(int(config.get_value("gameplay", "chart_seed", DEFAULT_CHART_SEED)))
+
+
+static func save_chart_seed(seed_value: int) -> void:
+	var config := ConfigFile.new()
+	config.load(SETTINGS_PATH)
+	config.set_value("gameplay", "chart_seed", normalize_chart_seed(seed_value))
 	config.save(SETTINGS_PATH)

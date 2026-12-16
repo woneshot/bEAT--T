@@ -43,7 +43,7 @@ godot --path .
 ## Настраиваемые параметры
 
 - Окна оценки и очки: `scripts/gameplay/game_settings.gd` (`PERFECT_WINDOW_MS = 45`, `GOOD_WINDOW_MS = 90`, `HIT_WINDOW_MS = 140`).
-- Скорость линии задаёт число долей в проходе: `SPEED_BEATS_PER_PASS` — SLOW 8, MID 4 (как раньше), FAST 2, EXTRA 1. Музыкальная сетка генератора всегда 4/4 с 16-ми долями.
+- Скорость линии задаёт число долей в проходе: `SPEED_BEATS_PER_PASS` — SLOW 8, MID 4 (как раньше), FAST 2, EXTRA 1. Генератор выбирает straight 16th, ternary/swing или onset-anchored сетку по timing confidence; переменный темп получает локальные сегменты и contiguous `scan.passes`.
 - Ограничения паттернов, сложности и матрица доступности скоростей: `PATTERN_OPTIONS`, `DIFFICULTY_CONFIG`, `DIFFICULTY_ALLOWED_SPEEDS` в `scripts/gameplay/game_settings.gd`.
 - Hold/transfer, длинные удержания, окно появления и отсчёт старта: `hold_min_screen_ratio = 0.25`, `hold_max_screen_ratio = 1.0`, `long_hold_enabled = true`, `long_hold_max_screens = 3`, `hold_full_screen_percent = 18`, `hold_two_screen_percent = 5`, `hold_three_screen_percent = 11`, `transfer_full_screen_pair_percent = 25`, `hold_screen_ratio = 0.25`, `independent_hold_screen_ratio = 0.50`, `transfer_segment_screen_ratio = 0.25`, `HOLD_RELEASE_PERFECT_WINDOW_MS = 110`, `HOLD_RELEASE_GOOD_WINDOW_MS = 190`, `HOLD_RELEASE_HIT_WINDOW_MS = 280`, `NOTE_APPEAR_SECONDS`, `NOTE_START_SCALE`, `START_COUNTDOWN_SECONDS` (3 с).
 - Параллакс-фон: редактируемая сцена `scenes/ui/parallax_backdrop.tscn` с отдельными `Parallax2D`-слоями (`FarLayer`, `MidLayer`, `NearLayer`, `SparkleLayer`), узлами `Sky`, `Frame`, `EqualizerLayer` и переиспользуемыми компонентами в `scenes/ui/components/`. Скрипт `scripts/ui/parallax_backdrop.gd` только анимирует узлы; переключатели `PARALLAX_ENABLED`, `PARALLAX_STRENGTH`, `PARALLAX_MENU_FPS` остаются в `scripts/gameplay/game_settings.gd`.
@@ -63,17 +63,50 @@ godot --headless --path . --script res://tests/run_app_flow.gd
 
 - Формат определяется по сигнатуре файла, а не по ручному выбору игрока; поддерживаются WAV, MP3 и OGG.
 - MP3 и OGG декодируются встроенным офлайн-микшером Godot, без FFmpeg и без ручного ввода BPM.
-- Анализатор определяет темп по автокорреляции атак с гармоническим гребнем, широким лог-нормальным приором вокруг 120 BPM и отдельным весом высокочастотной полосы (разрешает half-time и 4:3-подмены), затем уточняет его по 16-й сетке; фаза и даунбит подбираются по акцентам. Звук раскладывается на **пять полос**: `kick` (≤140 Гц), `bass` (140–320 Гц), `melody` (320–1800 Гц), `snare` (1800–5500 Гц) и `air` (>5500 Гц). Для каждой полосы считаются нормированная кривая атак и энергия; каждое событие получает `kick/bass/melody/snare/air`-доли, силы, `dominant_band`, `sound_type` (`kick`, `bass`, `melody`, `snare`, `hat`) и список `strong_bands`. Переменный темп пока не поддерживается (у таких треков вроде Hall of the Mountain King остаётся низкая `tempo_confidence` и приблизительный средний BPM).
-- Генератор строит карту строго по 16-й сетке и делит трек на секции quiet/groove/peak.
+- Анализатор определяет темп по автокорреляции атак с гармоническим гребнем, широким лог-нормальным приором вокруг 120 BPM и отдельным весом высокочастотной полосы (разрешает half-time и 4:3-подмены), затем уточняет его по 16-й сетке; фаза и даунбит подбираются по акцентам. Звук раскладывается на **пять полос**: `kick` (≤140 Гц), `bass` (140–320 Гц), `melody` (320–1800 Гц), `snare` (1800–5500 Гц) и `air` (>5500 Гц). Для каждой полосы считаются нормированная кривая атак и энергия; каждое событие получает `kick/bass/melody/snare/air`-доли, силы, `dominant_band`, `sound_type` (`kick`, `bass`, `melody`, `snare`, `hat`) и список `strong_bands`. Переменный темп/rubato поддерживаются локальной картой темпа, мягким квантованием и onset-anchored режимом; при низкой уверенности нота остаётся на реальной атаке.
+- Генератор V2 строит общий Musical Event Graph, секции/фразы/мотивы, адаптивный focus и единый skeleton, из которого выводятся все сложности и сиды.
 - **Вводный щадящий участок:** до `intro_min_sec` нот нет вовсе — 2.5 с для обычного трека и 1.5 с, если трек сразу начинается с плотного дропа (`hot_intro`). До `intro_simple_until_sec` (на 1.5 с дольше) запрещены аккорды, роллы, transfer и ответы независимого hold: остаются только одиночные шары на 8-х/долях и простые удержания.
 - **Фразы по 4 такта.** Каждая фраза получает один фокус-паттерн по циклу сложности: `holds` (тихие интро/ямы — hold + ответы-тапы), `groove` (тапы по атакам), `independent` (независимые удержания), `chords` (аккорды на сильных долях каждые 2 такта внутри фразы), `roll` (роллы в филлах), `transfer` (перенос удержания). Игрок видит зависимость: одна фраза — про удержания, следующая — про аккорды/роллы и т.д., а не случайная мешанина инструментов.
 - Сложность меняет плотность (LOW ~1.6 групп/с … EXTRA ~4.6), пороги атак, длину роллов (0 / 4 / 6 / 8) и набор фокусов. LOW — без роллов и трансферов, MID+ добавляет роллы/трансферы. Ролл ищется в первую очередь по 16-й сетке (с запасным 8-м шагом, если музыка звучит только на 8-х), начинается с сильной восьмой доли, не содержит провальных слотов, помещается в один проход и получает чистое окно входа/выхода.
 - **Transfer** в энергичных фразах ставится только на более сильную из первой/последней играбельных границ дроп-фразы; если края равны, opener/closer чередуются. Пара требует сильного акцента на старте одного из hold (`required_anchor 0.35–0.42`), поэтому не появляется в музыкальной пустоте. В тихих фразах transfer ставится на каждой второй, но тоже только при наличии акцента. Перед парой и после неё выдерживается чистое окно `transfer_guard_sec = 0.60`.
 - Скорость линии меняет длину прохода и частоту смены направления сканирования, не меняя музыкальную сетку и фокусы; hold автоматически подстраиваются под границы прохода (на EXTRA — 1 доля).
 - Аккорды `F + J` ставятся только в энергичных фразах на сильных долях с cooldown и лимитом доли; hold-ноты длятся 2–3 доли на устойчивой энергии, свободная рука продолжает тапать.
-- Seed меняет фразировку (стартовую половину и траекторию `x_offset` по фразам), не меняя ритм и число нот.
+- Seed выбирает одну из трёх музыкальных интерпретаций (`SEED 01/02/03`: melodic arc, groove pulse, ensemble weave): слой/события, аккордовые доли, длительности holds и lane-рисунок; плотность остаётся сопоставимой.
 - Результат детерминирован для одинакового аудио, seed и настроек.
 
 Настройки плотности и ограничений паттернов: `PATTERN_OPTIONS` и `DIFFICULTY_CONFIG` в `scripts/gameplay/game_settings.gd`. Реальный тестовый трек и лицензию см. в `assets/audio/real_test/CREDITS.md`.
 
 Ручная карта `assets/charts/prototype.json` и синтетические фикстуры оставлены для регрессионных тестов; активный экран игры использует автоматически сгенерированную карту.
+
+
+## Musical Intelligence V2
+
+Актуальный пайплайн: `Native AudioAnalyzer -> MusicIntelligence (Event Graph,
+Adaptive Tempo Map, Structure/Phrases/Motifs, Adaptive Focus, Unified Skeleton)
+-> BeatmapGenerator V2 (two-key grammar, motif memory, 3 seeds, provenance)
+-> Active Scan`. Полное описание и метрики:
+`docs/architecture/musical-intelligence-v2.md`.
+
+- В HUB доступны `SEED 01`, `SEED 02`, `SEED 03` (внутренние 101/202/303);
+  клавиша `S` циклически меняет сид. Результаты и Full Combo хранятся отдельно
+  по `chart_id` в `user://beat_results_v2.json`, HUB показывает mastery N/3.
+- `chart_id` и `chart_hash` стабильны и версионированы; анализ и музыкальная
+  интерпретация кэшируются и переиспользуются между сложностями и сидами.
+- F3 в игре включает developer diagnostics overlay (chart/hash, focus, timing,
+  роли и provenance следующих групп).
+- Optional Advanced Analyzer: `BEAT_ADVANCED_ANALYZER=1` (Python + NumPy +
+  SciPy + soundfile). При отсутствии зависимостей/ошибке автоматически
+  используется Native.
+- Аудиопроверка: `python tools/export_chart_clicks.py chart.json mix.wav`
+  (отдельные F/J клики и release-тики, `--clicks-only` для соло).
+
+Дополнительные команды:
+
+```sh
+godot --headless --path . --script res://tests/run_v2_tests.gd
+godot --headless --path . --script res://tools/benchmark_musical_engine.gd --   --output=res://docs/benchmarks/v2_final.json --label=v2_final
+```
+
+Benchmark V2 (156 карт): ghost-note эвристика 9.2% -> 0.41%, onset within
+50 ms 87.1% -> 99.4%, seed non-mirror diff ~20%, determinism 13/13. Метрики
+сравнивают ноты с событиями анализатора и не заменяют человеческий плейтест.

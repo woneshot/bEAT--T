@@ -61,8 +61,16 @@ static func validate(raw: Variant) -> Dictionary:
 		"beat_zero_sec": float(beat_zero_value),
 		"beats_per_pass": float(beats_per_pass_value),
 		"offset_ms": float(offset_value),
-		"variable_tempo_supported": false,
+		"variable_tempo_supported": bool(raw_scan.get("variable_tempo_supported", false)),
 	}
+	if raw_scan.has("timing_mode"):
+		scan["timing_mode"] = String(raw_scan.get("timing_mode", "grid"))
+	if raw_scan.has("timing_confidence"):
+		scan["timing_confidence"] = clampf(float(raw_scan.get("timing_confidence", 0.0)), 0.0, 1.0)
+	if raw_scan.has("grid_divisions"):
+		scan["grid_divisions"] = clampi(int(raw_scan.get("grid_divisions", 4)), 1, 24)
+	if raw_scan.has("swing_ratio"):
+		scan["swing_ratio"] = clampf(float(raw_scan.get("swing_ratio", 0.5)), 0.5, 0.8)
 	if raw_scan.has("passes"):
 		var passes_result := _validate_passes(raw_scan.get("passes"), duration_sec)
 		if not bool(passes_result["ok"]):
@@ -145,11 +153,27 @@ static func validate(raw: Variant) -> Dictionary:
 			"x_offset": x_offset,
 			"pattern": pattern,
 		}
-		for metadata_key in ["strength", "energy", "low_ratio", "high_ratio", "raw_flux", "source_event_index", "sustain_score"]:
+		for metadata_key in [
+			"strength", "energy", "low_ratio", "high_ratio", "raw_flux", "source_event_index",
+			"sustain_score", "role_confidence", "pitch", "quantization_error_sec",
+		]:
 			if input_note.has(metadata_key):
 				var metadata_value: Variant = _as_float(input_note[metadata_key])
 				if metadata_value != null:
 					clean_note[metadata_key] = float(metadata_value)
+		for integer_key in ["pitch_class", "skeleton_tier", "focus_match_tier", "motif_id", "seed", "bar_index", "phrase_id"]:
+			if input_note.has(integer_key):
+				var integer_value: Variant = _as_int(input_note[integer_key])
+				if integer_value != null:
+					clean_note[integer_key] = int(integer_value)
+		for string_key in [
+			"role", "register", "focus", "seed_profile", "timing_mode", "mapping_reason",
+		]:
+			if input_note.has(string_key):
+				clean_note[string_key] = String(input_note[string_key])
+		for bool_key in ["anchored"]:
+			if input_note.has(bool_key):
+				clean_note[bool_key] = bool(input_note[bool_key])
 		if input_note.has("accent"):
 			clean_note["accent"] = bool(input_note["accent"])
 		notes.append(clean_note)
@@ -175,6 +199,9 @@ static func validate(raw: Variant) -> Dictionary:
 		else:
 			group_size = 1
 
+	var generation: Dictionary = (input.get("generation", {}) as Dictionary).duplicate(true) if typeof(input.get("generation", {})) == TYPE_DICTIONARY else {}
+	var chart_id := String(input.get("chart_id", generation.get("chart_id", "")))
+	var chart_hash := String(input.get("chart_hash", generation.get("chart_hash", "")))
 	return {
 		"ok": true,
 		"error": "",
@@ -186,7 +213,9 @@ static func validate(raw: Variant) -> Dictionary:
 			"audio": audio_path,
 			"duration_sec": duration_sec,
 			"scan": scan,
-			"generation": (input.get("generation", {}) as Dictionary).duplicate(true) if typeof(input.get("generation", {})) == TYPE_DICTIONARY else {},
+			"generation": generation,
+			"chart_id": chart_id,
+			"chart_hash": chart_hash,
 			"notes": notes,
 			"stats": {
 				"note_count": notes.size(),

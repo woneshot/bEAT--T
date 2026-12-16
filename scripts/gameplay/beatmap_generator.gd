@@ -3,10 +3,16 @@ extends RefCounted
 
 const Settings = preload("res://scripts/gameplay/game_settings.gd")
 const Loader = preload("res://scripts/gameplay/chart_loader.gd")
+const Intelligence = preload("res://scripts/audio/music_intelligence.gd")
 
 const LEVEL_QUIET := 0
 const LEVEL_GROOVE := 1
 const LEVEL_PEAK := 2
+const ENGINE_NAME := "musical_intelligence_chart_v2"
+const GENERATOR_VERSION := 2
+const GRAMMAR_VERSION := 1
+const USER_SEEDS := [101, 202, 303]
+const SEED_PROFILE_NAMES := ["melodic_arc", "groove_pulse", "ensemble_weave"]
 
 const SAMPLE_RADIUS_SEC := 0.030
 const MIN_NOTE_TIME_SEC := 0.20
@@ -20,6 +26,8 @@ const ROLL_MIN_LENGTH := 4
 static func generate(analysis: Dictionary, audio_path: String, overrides: Dictionary = {}) -> Dictionary:
 	if not bool(analysis.get("ok", false)):
 		return _failure("Cannot generate a beatmap from failed audio analysis.")
+	var prepared := Intelligence.prepare(analysis)
+	analysis = prepared
 	var raw_events: Array = analysis.get("events", [])
 	if raw_events.is_empty() and not analysis.has("flux_curve"):
 		return _failure("No musical onsets were detected in this track.")
@@ -46,12 +54,45 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	var bpm := maxf(float(analysis.get("bpm", 120.0)), 1.0)
 	var beat_zero_sec := float(analysis.get("beat_zero_sec", 0.0))
 	var beat_period := 60.0 / bpm
-	var grid_divisions := maxi(1, int(options["grid_divisions"]))
+	var timing: Dictionary = analysis.get("tempo_map", {})
+	var intelligence: Dictionary = analysis.get("intelligence", {})
+	var musical_structure: Dictionary = analysis.get("musical_structure", {})
+	var section_plan: Dictionary = analysis.get("section_plan", {})
+	var skeleton: Array = analysis.get("musical_skeleton", [])
+	var timing_mode := String(timing.get("overall_mode", "grid"))
+	var variable_tempo := bool(timing.get("variable_tempo", false))
+	var arrangement_grid := maxi(1, int(timing.get("grid_divisions", 4)))
+	var grid_divisions := arrangement_grid
+	if overrides.has("grid_divisions"):
+		grid_divisions = maxi(1, int(options["grid_divisions"]))
 	var grid_step := beat_period / float(grid_divisions)
 	var slots_per_bar := maxi(1, int(round(MUSICAL_BAR_BEATS * float(grid_divisions))))
-	var passes: Array[Dictionary] = Loader.build_passes(duration_sec, bpm, beat_zero_sec, beats_per_pass)
+	var passes: Array[Dictionary]
+	if variable_tempo:
+		passes = _build_adaptive_passes(analysis, duration_sec, beats_per_pass)
+	else:
+		passes = Loader.build_passes(duration_sec, bpm, beat_zero_sec, beats_per_pass)
 	if passes.is_empty():
 		return _failure("Could not construct scan passes for this track.")
+	var seed_profile := _seed_profile(int(options["seed"]))
+	var drumless := _is_drumless(analysis)
+	if timing_mode in ["onset_anchored", "soft"] or bool(timing.get("ambient_like", false)) or drumless:
+		var mapping_override := timing_mode
+		if drumless and timing_mode == "grid":
+			mapping_override = "grid"
+		return _generate_onset_chart(
+			analysis,
+			audio_path,
+			overrides,
+			options,
+			diff,
+			difficulty,
+			speed,
+			beats_per_pass,
+			passes,
+			seed_profile,
+			mapping_override
+		)
 
 	var rng := RandomNumberGenerator.new()
 	rng.seed = int(options["seed"])
@@ -71,37 +112,61 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	var intensity := _track_intensity(analysis, raw_events.size(), duration_sec)
 	var energy_scale := clampf(0.45 + 0.55 * intensity, 0.0, 1.0)
 
-	# --- Musical bars on the 16th grid (independent of scan-line speed) --------
+	# --- Musical bars on the local metric grid (independent of scan speed) -----
 	var bar_sec := MUSICAL_BAR_BEATS * beat_period
 	var bars: Array = []
-	var bar_cursor := beat_zero_sec
+	var prepared_bars: Array = musical_structure.get("bars", [])
 	var bar_index := 0
-	while bar_cursor < duration_sec - grid_step * 0.5:
-		var bar_end := minf(bar_cursor + bar_sec, duration_sec)
-		var slot_count := mini(slots_per_bar, int(floor((bar_end - bar_cursor) / grid_step + 0.001)))
-		if slot_count > 0:
-			var bar_energy := _average_energy(energy_curve, frame_rate, time_offset, bar_cursor, bar_end)
-			var slots: Array = []
-			for k in slot_count:
-				var t := bar_cursor + float(k) * grid_step
-				slots.append(_make_slot(k, t, grid_divisions, flux_curve, band_curves, frame_rate, time_offset))
-			bars.append({
-				"bar_index": bar_index,
-				"start_sec": bar_cursor,
-				"end_sec": bar_end,
-				"energy": bar_energy,
-				"slots": slots,
-				"level": LEVEL_QUIET,
-				"norm_energy": 0.0,
-				"phrase_index": bar_index / PHRASE_BARS,
-				"phrase_pos": bar_index % PHRASE_BARS,
-				"phrase_level": LEVEL_QUIET,
-				"phrase_focus": "groove",
-			})
-		bar_cursor += bar_sec
+	for prepared_bar_v: Variant in prepared_bars:
+		var prepared_bar: Dictionary = prepared_bar_v
+		var bar_start := float(prepared_bar.get("start_sec", 0.0))
+		var bar_end := float(prepared_bar.get("end_sec", duration_sec))
+		if bar_start >= duration_sec - 0.01 or bar_end <= bar_start + 0.01:
+			continue
+		var raw_slot_times: Variant = prepared_bar.get("slots", PackedFloat32Array())
+		var slot_times: PackedFloat32Array = raw_slot_times
+		var slot_count := mini(slots_per_bar, slot_times.size())
+		if slot_count <= 0:
+			continue
+		var bar_energy := _average_energy(energy_curve, frame_rate, time_offset, bar_start, bar_end)
+		var slots: Array = []
+		for k in slot_count:
+			slots.append(_make_slot(
+				k,
+				float(slot_times[k]),
+				grid_divisions,
+				flux_curve,
+				band_curves,
+				frame_rate,
+				time_offset
+			))
+		bars.append({
+			"bar_index": bar_index,
+			"prepared_bar_index": int(prepared_bar.get("bar_index", bar_index)),
+			"start_sec": bar_start,
+			"end_sec": bar_end,
+			"bpm": float(prepared_bar.get("bpm", bpm)),
+			"beat_period": float(prepared_bar.get("beat_period", beat_period)),
+			"timing_mode": String(prepared_bar.get("timing_mode", timing_mode)),
+			"energy": bar_energy,
+			"slots": slots,
+			"level": LEVEL_QUIET,
+			"norm_energy": 0.0,
+			"phrase_index": bar_index / PHRASE_BARS,
+			"phrase_pos": bar_index % PHRASE_BARS,
+			"phrase_level": LEVEL_QUIET,
+			"phrase_focus": "groove",
+			"section_id": int(prepared_bar.get("section_id", 0)),
+			"semantic_phrase_id": int(prepared_bar.get("phrase_id", 0)),
+			"motif_id": int(prepared_bar.get("motif_id", -1)),
+			"semantic_focus": "PULSE",
+		})
 		bar_index += 1
 	if bars.is_empty():
 		return _failure("No usable musical bars were constructed for this track.")
+	_attach_skeleton_to_bars(bars, skeleton, section_plan, timing_mode)
+	_sync_musical_bars(bars, prepared_bars, prepared)
+	_augment_slot_selection(bars, seed_profile, int(options["seed"]))
 
 	# Intro guard: leave room for the player to read the field. A track that
 	# starts immediately with a drop gets a shorter floor, but still begins with
@@ -120,8 +185,8 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 					intro_strong_count += 1
 	var intro_average := intro_strength_sum / float(maxi(intro_slot_count, 1))
 	var hot_intro := intro_average >= 0.45 or intro_strong_count >= 4
-	var intro_min_sec := 1.5 if hot_intro else 2.5
-	var intro_simple_until_sec := intro_min_sec + 1.5
+	var intro_min_sec := 1.15 if hot_intro else 2.5
+	var intro_simple_until_sec := intro_min_sec + 1.45
 
 	var bar_energies: Array[float] = []
 	var grid_onsets := 0
@@ -156,6 +221,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	var phrase_count := int(ceil(float(bars.size()) / float(PHRASE_BARS)))
 	var phrase_counters := {"quiet": 0, "groove": 0, "peak": 0}
 	var phrase_focus_counts := {}
+	var phrase_semantic_focus_counts := {}
 	var phrase_playable: Array = []
 	var phrase_quiet_ordinal: Array[int] = []
 	var quiet_phrase_counter := 0
@@ -164,9 +230,12 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		var last_bar := mini(first_bar + PHRASE_BARS, bars.size())
 		var counts := [0, 0, 0]
 		var playable_positions: Array[int] = []
+		var semantic_counts: Dictionary = {}
 		for bi in range(first_bar, last_bar):
 			var phrase_bar: Dictionary = bars[bi]
 			counts[int(phrase_bar["level"])] += 1
+			var semantic_key := String(phrase_bar.get("semantic_focus", "PULSE"))
+			semantic_counts[semantic_key] = int(semantic_counts.get(semantic_key, 0)) + 1
 			if not (phrase_bar["slots"] as Array).is_empty() and float(phrase_bar["energy"]) >= SILENCE_ENERGY:
 				playable_positions.append(int(phrase_bar["phrase_pos"]))
 		phrase_playable.append(playable_positions)
@@ -190,15 +259,22 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 			cycle = diff["peak_focus_cycle"]
 		var focus := String(cycle[int(phrase_counters[phrase_key]) % cycle.size()])
 		phrase_counters[phrase_key] = int(phrase_counters[phrase_key]) + 1
+		var semantic_focus := _dominant_string_key(semantic_counts, "PULSE")
 		if focus == "chords" and (int(options["max_chord_size"]) < 2 or intensity < 0.55):
 			focus = "groove"
 		if focus == "roll" and int(diff["roll_max"]) < ROLL_MIN_LENGTH:
 			focus = "groove"
+		if focus == "roll" and semantic_focus in ["AMBIENT", "PAD", "HARMONY"]:
+			focus = "groove"
+		if focus == "transfer" and semantic_focus in ["AMBIENT", "PAD"]:
+			focus = "independent"
 		phrase_focus_counts[focus] = int(phrase_focus_counts.get(focus, 0)) + 1
+		phrase_semantic_focus_counts[semantic_focus] = int(phrase_semantic_focus_counts.get(semantic_focus, 0)) + 1
 		for bi in range(first_bar, last_bar):
 			var bar: Dictionary = bars[bi]
 			bar["phrase_focus"] = focus
 			bar["phrase_level"] = phrase_level
+			bar["phrase_semantic_focus"] = semantic_focus
 
 	var min_same_lane_sec := float(options["min_same_lane_interval_ms"]) / 1000.0
 	var min_global_gap_sec := float(options["min_global_gap_ms"]) / 1000.0
@@ -268,6 +344,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	var transfer_section_counts := {"quiet": 0, "groove": 0, "peak": 0}
 	var transfer_edge_count := 0
 	var prev_bar_globals := {}
+	var motif_slot_memory: Dictionary = {}
 	for i in bars.size():
 		var bar: Dictionary = bars[i]
 		var level := int(bar["level"])
@@ -279,6 +356,16 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 			continue
 		var phrase_pos := int(bar["phrase_pos"])
 		var focus := String(bar["phrase_focus"])
+		var bar_anchor_count := 0
+		for slot_probe_v: Variant in slots:
+			if bool((slot_probe_v as Dictionary).get("has_event", false)):
+				bar_anchor_count += 1
+		var bar_has_anchor := bar_anchor_count >= 4
+		var bar_motif_id := int(bar.get("motif_id", -1))
+		var memory_for_motif: Dictionary = motif_slot_memory.get(bar_motif_id, {})
+		for k in slots.size():
+			var memory_slot: Dictionary = slots[k]
+			memory_slot["motif_memory_bonus"] = 0.11 if memory_for_motif.has(k) else 0.0
 		var max_groups := int(diff["groove_max_groups"])
 		if level == LEVEL_QUIET:
 			max_groups = int(diff["quiet_max_groups"])
@@ -401,7 +488,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 			var chord_cap := int(chord_bar_caps[phrase_pos % chord_bar_caps.size()])
 			var chord_level_ok := level == LEVEL_PEAK if difficulty == "low" else level >= LEVEL_GROOVE
 			if chord_cap > 0 and chord_level_ok and max_chord_size >= 2 and intensity >= 0.55:
-				var chord_slots := _choose_chord_slots(slots, chord_threshold, chord_cap)
+				var chord_slots := _choose_chord_slots(slots, chord_threshold, chord_cap, seed_profile)
 				for chord_k_v: Variant in chord_slots:
 					var chord_k := int(chord_k_v)
 					var chord_time := float((slots[chord_k] as Dictionary)["time"])
@@ -444,6 +531,20 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 							long_hold_max_screens
 						)
 					var desired_slots := default_slots
+					if (
+						bool(seed_profile.get("user_seed", false))
+						and screen_count == 0
+						and pass_slots >= 8
+					):
+						var profile_index := int(seed_profile["index"])
+						if profile_index == 0:
+							# Melodic Arc sustains the melodic line for an extra beat.
+							default_slots = mini(pass_slots, default_slots + grid_divisions)
+							desired_slots = default_slots
+						elif profile_index == 2:
+							# Ensemble Weave extends phrase-ending sustains further.
+							default_slots = mini(pass_slots, default_slots + grid_divisions * 2)
+							desired_slots = default_slots
 					var whole_screens := screen_count >= 1
 					if whole_screens:
 						desired_slots = pass_slots * screen_count
@@ -514,7 +615,9 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 				if roll_step_slots == 1:
 					candidate_steps.append(2)
 				for candidate_step in candidate_steps:
-					var candidate_run := _find_roll_run(slots, passes, candidate_step, roll_max_len, roll_threshold)
+					var candidate_run := _find_roll_run(
+						slots, passes, candidate_step, roll_max_len, roll_threshold, seed_profile
+					)
 					if not candidate_run.is_empty():
 						roll_run = candidate_run
 						break
@@ -581,6 +684,8 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 				if int(chord_bar_caps[next_pos % chord_bar_caps.size()]) > 0:
 					continue
 			var slot: Dictionary = slots[k]
+			if bar_has_anchor and not bool(slot.get("has_event", false)):
+				continue
 			var slot_time := float(slot["time"])
 			if slot_time < intro_min_sec:
 				continue
@@ -601,8 +706,8 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 			if eligible:
 				candidates.append(k)
 		candidates.sort_custom(func(a: int, b: int) -> bool:
-			var pa := float((slots[a] as Dictionary)["priority"])
-			var pb := float((slots[b] as Dictionary)["priority"])
+			var pa := _slot_sort_priority(slots[a] as Dictionary)
+			var pb := _slot_sort_priority(slots[b] as Dictionary)
 			if is_equal_approx(pa, pb):
 				return a < b
 			return pa > pb
@@ -640,6 +745,8 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 			var best_strength := -1.0
 			for k in slots.size():
 				var slot: Dictionary = slots[k]
+				if bar_has_anchor and not bool(slot.get("has_event", false)):
+					continue
 				if float(slot["time"]) < blocked_until or float(slot["time"]) < intro_min_sec:
 					continue
 				if not bool(slot["on_eighth"]):
@@ -678,6 +785,15 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		keys.sort()
 		for k_v: Variant in keys:
 			groups.append(chosen[k_v])
+		if bar_motif_id >= 0 and not motif_slot_memory.has(bar_motif_id):
+			var remembered_slots: Dictionary = {}
+			for k_v: Variant in keys:
+				var remembered_group: Dictionary = chosen[k_v]
+				remembered_slots[int(k_v)] = "%s:%s" % [
+					String(remembered_group["type"]),
+					String(remembered_group.get("pattern", "")),
+				]
+			motif_slot_memory[bar_motif_id] = remembered_slots
 		prev_bar_globals = chosen_globals
 
 	groups.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
@@ -724,151 +840,55 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		if not demoted:
 			break
 
-	# --- Lane choreography and horizontal offsets ------------------------------
-	var notes: Array = []
-	var last_lane_time := [-100.0, -100.0]
-	var lane_busy_until := [-100.0, -100.0]
-	var last_single_lane := -1
-	var same_lane_streak := 0
-	var preferred := 0
-	var current_phrase := -1
-	var phrase_x_style := 0
-	var phrase_x_flip := 1.0
-	var roll_lane_cursor := -1
-	var last_roll_time := -100.0
-	var transfer_target_lane := -1
-	var skip_next_transfer := false
+	# --- Two-key musical grammar, motif memory and ergonomic lane choice -------
 	for group_v: Variant in groups:
 		var group: Dictionary = group_v
-		var bar_i := int(group["bar_index"])
-		var phrase := bar_i / PHRASE_BARS
-		if phrase != current_phrase:
-			current_phrase = phrase
-			preferred = rng.randi_range(0, 1)
-			phrase_x_style = rng.randi_range(0, 2)
-			phrase_x_flip = -1.0 if rng.randi_range(0, 1) == 0 else 1.0
-		var gtype := String(group["type"])
-		var t := float(group["time"])
-		if String(group.get("pattern", "")) == "roll":
-			if roll_lane_cursor < 0 or t - last_roll_time > maxf(grid_step * 1.5, 0.12):
-				roll_lane_cursor = preferred
-				if last_single_lane == roll_lane_cursor:
-					roll_lane_cursor = 1 - last_single_lane
-			else:
-				roll_lane_cursor = 1 - roll_lane_cursor
-			last_roll_time = t
-			var roll_x := 0.15 if roll_lane_cursor == 0 else 0.85
-			notes.append(_make_note(group, roll_lane_cursor, roll_x, "tap"))
-			last_lane_time[roll_lane_cursor] = t
-			last_single_lane = roll_lane_cursor
-			same_lane_streak = 1
-			preferred = 1 - roll_lane_cursor
-			continue
-		if gtype == "chord":
-			var chord_ok := _lane_free(0, t, last_lane_time, lane_busy_until, min_same_lane_sec) and _lane_free(1, t, last_lane_time, lane_busy_until, min_same_lane_sec)
-			if chord_ok:
-				var next_preferred := preferred
-				if last_single_lane >= 0:
-					next_preferred = 1 - last_single_lane
-				last_single_lane = -1
-				same_lane_streak = 0
-				preferred = next_preferred
-				for lane in 2:
-					last_lane_time[lane] = t
-					notes.append(_make_note(group, lane, 0.72 if lane == 0 else 0.28, "tap"))
-				continue
-			gtype = "tap"
-		var lanes_to_try := [preferred, 1 - preferred]
-		if gtype == "hold":
-			var hold_pattern := String(group.get("pattern", ""))
-			if hold_pattern == "transfer":
-				if skip_next_transfer:
-					skip_next_transfer = false
-					continue
-				var transfer_duration := float(group["duration"])
-				if transfer_target_lane >= 0:
-					var forced_lane := transfer_target_lane
-					transfer_target_lane = -1
-					last_lane_time[forced_lane] = t
-					lane_busy_until[forced_lane] = t + transfer_duration
-					last_single_lane = forced_lane
-					same_lane_streak = 1
-					preferred = 1 - forced_lane
-					var forced_x := 0.75 if forced_lane == 0 else 0.25
-					notes.append(_make_note(group, forced_lane, forced_x, "hold"))
-					continue
-				var first_lane := -1
-				var transfer_candidates := lanes_to_try
-				if last_single_lane >= 0 and int(transfer_candidates[0]) == last_single_lane:
-					transfer_candidates = [1 - last_single_lane, last_single_lane]
-				for cand_v: Variant in transfer_candidates:
-					var cand := int(cand_v)
-					var other_lane := 1 - cand
-					if not _lane_free(cand, t, last_lane_time, lane_busy_until, min_same_lane_sec):
-						continue
-					if not _lane_free(other_lane, t + transfer_duration, last_lane_time, lane_busy_until, min_same_lane_sec):
-						continue
-					first_lane = cand
-					break
-				if first_lane < 0:
-					skip_next_transfer = true
-					continue
-				transfer_target_lane = 1 - first_lane
-				last_lane_time[first_lane] = t
-				lane_busy_until[first_lane] = t + transfer_duration
-				last_single_lane = first_lane
-				same_lane_streak = 1
-				preferred = 1 - first_lane
-				var first_x := 0.75 if first_lane == 0 else 0.25
-				notes.append(_make_note(group, first_lane, first_x, "hold"))
-				continue
-			var hold_lane := -1
-			for cand_v: Variant in lanes_to_try:
-				var cand := int(cand_v)
-				if not _lane_free(cand, t, last_lane_time, lane_busy_until, min_same_lane_sec):
-					continue
-				var other_busy := float(lane_busy_until[1 - cand]) > t + 0.001
-				var run_len := same_lane_streak + 1 if cand == last_single_lane else 1
-				if cand == last_single_lane and run_len > max_same_run and not other_busy:
-					continue
-				hold_lane = cand
-				break
-			if hold_lane < 0:
-				continue
-			var duration := float(group["duration"])
-			last_lane_time[hold_lane] = t
-			lane_busy_until[hold_lane] = t + duration
-			if hold_lane == last_single_lane:
-				same_lane_streak += 1
-			else:
-				same_lane_streak = 1
-			last_single_lane = hold_lane
-			preferred = 1 - hold_lane
-			var x_hold := _x_offset_for(group, hold_lane, phrase_x_style, phrase_x_flip, slots_per_bar)
-			notes.append(_make_note(group, hold_lane, x_hold, "hold"))
-			continue
-		var tap_lane := -1
-		for cand_v: Variant in lanes_to_try:
-			var cand := int(cand_v)
-			if not _lane_free(cand, t, last_lane_time, lane_busy_until, min_same_lane_sec):
-				continue
-			var other_busy := float(lane_busy_until[1 - cand]) > t + 0.001
-			var run_len := same_lane_streak + 1 if cand == last_single_lane else 1
-			if cand == last_single_lane and run_len > max_same_run and not other_busy:
-				continue
-			tap_lane = cand
-			break
-		if tap_lane < 0:
-			continue
-		last_lane_time[tap_lane] = t
-		if tap_lane == last_single_lane:
-			same_lane_streak += 1
+		var bar_i := clampi(int(group.get("bar_index", 0)), 0, bars.size() - 1)
+		var bar: Dictionary = bars[bar_i]
+		var slots: Array = bar["slots"]
+		var slot: Dictionary = {}
+		if not slots.is_empty():
+			slot = slots[clampi(int(group.get("slot_k", 0)), 0, slots.size() - 1)]
+		var semantic_focus := String(bar.get("phrase_semantic_focus", bar.get("semantic_focus", "PULSE")))
+		var fallback_role := _default_role_for_focus(semantic_focus)
+		if not slot.is_empty() and bool(slot.get("has_event", false)):
+			group["role"] = String(slot.get("role", fallback_role))
+			group["pitch"] = float(slot.get("pitch", -1.0))
+			group["register"] = String(slot.get("register", "unknown"))
+			group["focus"] = String(slot.get("focus", semantic_focus))
+			group["skeleton_tier"] = int(slot.get("skeleton_tier", 9))
+			group["mapping_reason"] = String(slot.get("mapping_reason", "musical_event"))
+			group["timing_mode"] = String(slot.get("timing_mode", "grid"))
+			group["quantization_error_sec"] = float(slot.get("quantization_error_sec", 0.0))
+			group["source_event_index"] = int(slot.get("event_id", -1))
+			group["sustain_score"] = clampf(float(slot.get("duration_sec", 0.0)) / 1.5, 0.0, 1.0)
+			var slot_motif := int(slot.get("motif_id", -1))
+			group["motif_id"] = slot_motif if slot_motif >= 0 else int(bar.get("motif_id", -1))
+			if String(slot.get("timing_mode", "grid")) == "soft":
+				group["time"] = float(slot.get("anchored_time", group["time"]))
 		else:
-			same_lane_streak = 1
-		last_single_lane = tap_lane
-		preferred = 1 - tap_lane
-		var x_tap := _x_offset_for(group, tap_lane, phrase_x_style, phrase_x_flip, slots_per_bar)
-		notes.append(_make_note(group, tap_lane, x_tap, "tap"))
+			group["role"] = fallback_role
+			group["pitch"] = -1.0
+			group["register"] = "unknown"
+			group["focus"] = semantic_focus
+			group["skeleton_tier"] = 4
+			group["mapping_reason"] = "pattern_support"
+			group["timing_mode"] = String(bar.get("timing_mode", "grid"))
+			group["quantization_error_sec"] = 0.0
+			group["source_event_index"] = -1
+			group["sustain_score"] = 0.0
+			group["motif_id"] = int(bar.get("motif_id", -1))
+		group["anchored"] = false
+		group["floor"] = 0
+		group["phrase_id"] = int(bar.get("semantic_phrase_id", 0))
+	var notes: Array = _assign_lanes_musical(
+		groups,
+		options,
+		seed_profile,
+		int(options["seed"]),
+		beat_period,
+		true
+	)
 
 	notes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var at := float(a["time_sec"])
@@ -879,6 +899,12 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	)
 	for note_index in notes.size():
 		notes[note_index]["id"] = "n%04d" % (note_index + 1)
+	_sanitize_roll_patterns(
+		notes,
+		passes,
+		beat_period,
+		maxf(float(options.get("roll_guard_sec", 0.30)), 0.15)
+	)
 
 	var roll_note_count := 0
 	var roll_run_count := 0
@@ -910,9 +936,32 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 
 	var max_generated_chord := 2 if chord_count > 0 else 1
 	var density_class := "calm" if intensity < 0.45 else ("standard" if intensity < 0.90 else "dense")
+	var chart_focus := _focus_label(phrase_semantic_focus_counts)
+	var chart_hash := _chart_hash(notes)
+	var source_key := String(analysis.get("source_sha256", ""))
+	if source_key.is_empty():
+		source_key = audio_path
+	var analysis_version := int(analysis.get("analysis_version", 1))
+	var chart_id := _chart_id(
+		source_key,
+		analysis_version,
+		difficulty,
+		int(options["seed"]),
+		speed,
+		chart_focus,
+		chart_hash
+	)
 	var generation_metadata := {
-		"engine": "music_rhythm_phrases_v7",
+		"engine": ENGINE_NAME,
+		"generator_version": GENERATOR_VERSION,
+		"grammar_version": GRAMMAR_VERSION,
+		"interpretation_version": int(intelligence.get("version", 0)),
+		"analysis_version": analysis_version,
+		"source_sha256": String(analysis.get("source_sha256", "")),
+		"analyzer_backend": String(analysis.get("analyzer_backend", "native_gdscript")),
+		"advanced_provider": String(analysis.get("advanced_provider", "")),
 		"seed": int(options["seed"]),
+		"seed_profile": String(seed_profile["name"]),
 		"key_count": GameRules.LANE_COUNT,
 		"difficulty": difficulty,
 		"speed": speed,
@@ -926,7 +975,10 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		"hot_intro": hot_intro,
 		"analysis_bands": ["kick", "bass", "melody", "snare", "air"],
 		"phrase_focus_counts": phrase_focus_counts,
+		"phrase_semantic_focus_counts": phrase_semantic_focus_counts,
+		"chart_focus": chart_focus,
 		"section_counts": {"quiet": section_counts[0], "groove": section_counts[1], "peak": section_counts[2]},
+		"section_plan": section_plan.get("sections", []),
 		"source_event_count": raw_events.size(),
 		"selected_event_count": grid_onsets,
 		"chord_count": chord_count,
@@ -944,7 +996,17 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		"bpm_estimate": bpm,
 		"source_format": String(analysis.get("format", "unknown")),
 		"tempo_confidence": float(analysis.get("tempo_confidence", 0.0)),
-		"variable_tempo_supported": false,
+		"timing_mode": String(intelligence.get("timing_mode", timing_mode)),
+		"timing_confidence": float(timing.get("confidence", 0.0)),
+		"timing_segments": (timing.get("segments", []) as Array).size(),
+		"variable_tempo": variable_tempo,
+		"variable_tempo_supported": variable_tempo,
+		"grid_divisions": grid_divisions,
+		"swing_ratio": float(timing.get("swing_ratio", 0.5)),
+		"skeleton_summary": intelligence.get("skeleton_summary", {}),
+		"motif_count": (intelligence.get("motifs", []) as Array).size(),
+		"chart_hash": chart_hash,
+		"chart_id": chart_id,
 		"options": options.duplicate(true),
 	}
 	var raw_chart := {
@@ -959,10 +1021,16 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 			"beat_zero_sec": beat_zero_sec,
 			"beats_per_pass": beats_per_pass,
 			"offset_ms": 0.0,
-			"variable_tempo_supported": false,
+			"variable_tempo_supported": variable_tempo,
+			"timing_mode": String(intelligence.get("timing_mode", timing_mode)),
+			"timing_confidence": float(timing.get("confidence", 0.0)),
+			"grid_divisions": grid_divisions,
+			"swing_ratio": float(timing.get("swing_ratio", 0.5)),
 			"passes": passes,
 		},
 		"generation": generation_metadata,
+		"chart_id": chart_id,
+		"chart_hash": chart_hash,
 		"notes": notes,
 	}
 	var validation: Dictionary = Loader.validate(raw_chart)
@@ -970,12 +1038,1027 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		return _failure("Generated chart failed validation: %s" % validation["error"])
 	var chart: Dictionary = validation["chart"]
 	chart["generation"] = generation_metadata
+	chart["chart_id"] = chart_id
+	chart["chart_hash"] = chart_hash
 	return {
 		"ok": true,
 		"error": "",
 		"chart": chart,
 		"stats": chart["stats"],
 	}
+
+
+static func _generate_onset_chart(
+	analysis: Dictionary,
+	audio_path: String,
+	overrides: Dictionary,
+	options: Dictionary,
+	diff: Dictionary,
+	difficulty: String,
+	speed: String,
+	beats_per_pass: float,
+	passes: Array[Dictionary],
+	seed_profile: Dictionary,
+	mode_override: String = ""
+) -> Dictionary:
+	var duration_sec := maxf(float(analysis.get("duration_sec", 0.0)), 0.1)
+	var bpm := maxf(float(analysis.get("bpm", 120.0)), 1.0)
+	var beat_zero_sec := float(analysis.get("beat_zero_sec", 0.0))
+	var beat_period := 60.0 / bpm
+	var timing: Dictionary = analysis.get("tempo_map", {})
+	var intelligence: Dictionary = analysis.get("intelligence", {})
+	var section_plan: Dictionary = analysis.get("section_plan", {})
+	var raw_events: Array = analysis.get("events", [])
+	var skeleton: Array = analysis.get("musical_skeleton", [])
+	var musical_structure: Dictionary = analysis.get("musical_structure", {})
+	var mapping_mode := mode_override
+	if mapping_mode.is_empty():
+		mapping_mode = String(timing.get("overall_mode", "onset_anchored"))
+	if mapping_mode not in ["onset_anchored", "soft", "grid"]:
+		mapping_mode = "onset_anchored"
+	var sections_by_id: Dictionary = {}
+	var section_energy_factor: Dictionary = {}
+	for section_v: Variant in musical_structure.get("sections", []):
+		var section: Dictionary = section_v
+		var section_id := int(section.get("id", 0))
+		sections_by_id[section_id] = section
+		var relative_energy := clampf(float(section.get("relative_energy", 1.0)), 0.0, 1.8)
+		section_energy_factor[section_id] = clampf(0.62 + 0.28 * relative_energy, 0.66, 1.08)
+	var focus_by_phrase: Dictionary = {}
+	for plan_v: Variant in section_plan.get("phrases", []):
+		var plan: Dictionary = plan_v
+		focus_by_phrase[int(plan.get("phrase_id", 0))] = plan
+	var focus_counts: Dictionary = {}
+	for plan_v: Variant in section_plan.get("phrases", []):
+		var plan: Dictionary = plan_v
+		var focus_key := String(plan.get("focus", "PULSE"))
+		focus_counts[focus_key] = int(focus_counts.get(focus_key, 0)) + 1
+	var chart_focus := _focus_label(focus_counts)
+
+	var candidates: Array[Dictionary] = []
+	var candidate_bars: Dictionary = {}
+	for anchor_v: Variant in skeleton:
+		var anchor: Dictionary = anchor_v
+		var event_id := int(anchor.get("event_id", -1))
+		var event: Dictionary = {}
+		if event_id >= 0 and event_id < raw_events.size():
+			event = raw_events[event_id]
+		var role := String(anchor.get("role", event.get("role", "UNKNOWN")))
+		var time_sec := float(anchor.get("grid_time_sec", anchor.get("time_sec", 0.0)))
+		if time_sec < 0.30 or time_sec > duration_sec - END_GUARD_SEC:
+			continue
+		var salience := float(anchor.get("salience", 0.0))
+		if role == "UNKNOWN" and salience < 0.28:
+			continue
+		var phrase_id := int(anchor.get("phrase_id", 0))
+		var plan: Dictionary = focus_by_phrase.get(phrase_id, {})
+		var focus := String(plan.get("focus", "PULSE"))
+		var focus_fit := float(anchor.get("focus_match", 0.0))
+		var role_bias := float((seed_profile["role_bias"] as Dictionary).get(role, 0.0))
+		var importance := (
+			salience * 0.62
+			+ focus_fit * 0.24
+			+ role_bias * 0.36
+			+ (0.05 if bool(anchor.get("accent", false)) else 0.0)
+		)
+		if int(seed_profile["motif_transform"]) == 1:
+			importance += float(_stable_hash(int(options["seed"]), event_id * 31 + 7) % 101) * 0.00055
+		else:
+			importance += float(_stable_hash(int(options["seed"]), event_id * 17 + 3) % 101) * 0.00035
+		candidates.append({
+			"anchor": anchor,
+			"event": event,
+			"event_id": event_id,
+			"time_sec": time_sec,
+			"salience": salience,
+			"role": role,
+			"focus": focus,
+			"focus_fit": focus_fit,
+			"importance": importance,
+			"duration_sec": float(anchor.get("duration_sec", event.get("duration_sec", 0.0))),
+			"sustain": bool(anchor.get("sustain", false)),
+			"pitch": float(anchor.get("pitch", event.get("pitch", -1.0))),
+			"register": String(anchor.get("register", event.get("register", "unknown"))),
+			"motif_id": int(anchor.get("motif_id", -1)),
+			"tier": int(anchor.get("tier", 4)),
+			"accent": bool(anchor.get("accent", false)),
+			"mapping_reason": String(anchor.get("mapping_reason", "musical_event")),
+			"timing_mode": String(anchor.get("timing_mode", "onset_anchored")),
+			"quantization_error_sec": float(anchor.get("quantization_error_sec", 0.0)),
+			"section_id": int(anchor.get("section_id", 0)),
+			"bar_index": int(anchor.get("bar_index", -1)),
+			"phrase_id": phrase_id,
+			"source_event_index": event_id,
+			"synthetic": false,
+		})
+		candidate_bars[int(anchor.get("bar_index", -1))] = true
+	# Sparse/quiet bars with measurable sustained energy but no strong onset can
+	# receive one harmonic anchor. This preserves meaningful breakdown holds
+	# while keeping true silence empty.
+	var energy_curve: PackedFloat32Array = analysis.get("energy_curve", PackedFloat32Array())
+	var frame_rate := maxf(float(analysis.get("energy_frame_rate", 1.0)), 0.001)
+	var time_offset := float(analysis.get("energy_time_offset_sec", 0.0))
+	for prepared_bar_v: Variant in musical_structure.get("bars", []):
+		if mapping_mode != "soft":
+			break
+		var prepared_bar: Dictionary = prepared_bar_v
+		var prepared_bar_index := int(prepared_bar.get("bar_index", -1))
+		if candidate_bars.has(prepared_bar_index):
+			continue
+		var bar_start := float(prepared_bar.get("start_sec", 0.0))
+		var bar_end := float(prepared_bar.get("end_sec", duration_sec))
+		var bar_energy := _average_energy(energy_curve, frame_rate, time_offset, bar_start, bar_end)
+		if bar_energy < SILENCE_ENERGY:
+			continue
+		var section_id := int(prepared_bar.get("section_id", 0))
+		var section: Dictionary = sections_by_id.get(section_id, {})
+		var function := String(section.get("function", "groove"))
+		if function not in ["intro", "outro", "quiet", "breakdown", "ambient", "transition"] and float(section.get("relative_energy", 1.0)) > 0.85:
+			continue
+		var phrase_id := int(prepared_bar.get("phrase_id", 0))
+		var plan: Dictionary = focus_by_phrase.get(phrase_id, {})
+		var focus := String(plan.get("focus", "AMBIENT"))
+		var time_sec := maxf(bar_start, 0.35)
+		if time_sec > duration_sec - END_GUARD_SEC:
+			continue
+		var salience := clampf(0.32 + bar_energy * 0.62, 0.24, 0.68)
+		var role := "MUSICAL_PULSE"
+		var role_bias := float((seed_profile["role_bias"] as Dictionary).get(role, 0.0))
+		var importance := salience * 0.62 + 0.22 * 0.24 + role_bias * 0.22
+		candidates.append({
+			"anchor": {},
+			"event": {},
+			"event_id": -1 - prepared_bar_index,
+			"time_sec": time_sec,
+			"salience": salience,
+			"role": role,
+			"focus": focus,
+			"focus_fit": 0.45,
+			"importance": importance,
+			"duration_sec": clampf((bar_end - bar_start) * 0.65, 0.5, 2.8),
+			"sustain": true,
+			"pitch": -1.0,
+			"register": "unknown",
+			"motif_id": int(prepared_bar.get("motif_id", -1)),
+			"tier": 2 if salience >= 0.43 else 3,
+			"accent": false,
+			"mapping_reason": "harmonic_transition",
+			"timing_mode": mapping_mode,
+			"quantization_error_sec": 0.0,
+			"section_id": section_id,
+			"bar_index": prepared_bar_index,
+			"phrase_id": phrase_id,
+			"source_event_index": -1,
+			"synthetic": true,
+		})
+	if candidates.is_empty():
+		return _failure("No musical anchors were available for onset-anchored mapping.")
+
+	var fraction_by_difficulty := {"low": 0.42, "mid": 0.64, "high": 0.84, "extra": 1.0}
+	var difficulty_fraction := float(fraction_by_difficulty.get(difficulty, 0.64))
+	var density_scale := 0.92
+	if chart_focus in ["AMBIENT", "HARMONY", "PAD"]:
+		density_scale = 0.62
+	elif chart_focus in ["BASS", "PULSE"]:
+		density_scale = 0.78
+	var density_cap := maxi(1, int(ceil(duration_sec * float(diff["max_groups_per_second"]) * density_scale)))
+	# Select inside each section so quiet/breakdown passages keep musical
+	# representation instead of being crowded out by a global loudness ranking.
+	var by_section: Dictionary = {}
+	for candidate in candidates:
+		var sid := int(candidate["section_id"])
+		if not by_section.has(sid):
+			by_section[sid] = []
+		(by_section[sid] as Array).append(candidate)
+	var selected: Array[Dictionary] = []
+	for sid_v: Variant in by_section.keys():
+		var sid := int(sid_v)
+		var bucket: Array = by_section[sid_v]
+		bucket.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			var ia := float(a["importance"])
+			var ib := float(b["importance"])
+			if is_equal_approx(ia, ib):
+				if is_equal_approx(float(a["time_sec"]), float(b["time_sec"])):
+					return int(a["event_id"]) < int(b["event_id"])
+				return float(a["time_sec"]) < float(b["time_sec"])
+			return ia > ib
+		)
+		var factor := float(section_energy_factor.get(sid, 1.0))
+		var keep := maxi(1, int(ceil(float(bucket.size()) * difficulty_fraction * factor)))
+		for index in mini(keep, bucket.size()):
+			selected.append(bucket[index])
+	if selected.size() > density_cap:
+		selected.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return float(a["importance"]) < float(b["importance"])
+		)
+		var section_counts: Dictionary = {}
+		for candidate in selected:
+			var sid := int(candidate["section_id"])
+			section_counts[sid] = int(section_counts.get(sid, 0)) + 1
+		var kept: Array[Dictionary] = []
+		var removed := 0
+		for index in selected.size():
+			var candidate: Dictionary = selected[index]
+			var sid := int(candidate["section_id"])
+			if selected.size() - removed > density_cap and int(section_counts[sid]) > 1:
+				section_counts[sid] = int(section_counts[sid]) - 1
+				removed += 1
+				continue
+			kept.append(candidate)
+		selected = kept
+	selected.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if is_equal_approx(float(a["time_sec"]), float(b["time_sec"])):
+			return int(a["event_id"]) < int(b["event_id"])
+		return float(a["time_sec"]) < float(b["time_sec"])
+	)
+
+	var min_global_gap_ms := float(options["min_global_gap_ms"])
+	var spacing_floor := min_global_gap_ms / 1000.0
+	if difficulty == "low":
+		spacing_floor = maxf(spacing_floor, beat_period * 0.5)
+	elif difficulty == "mid":
+		spacing_floor = maxf(spacing_floor, beat_period * 0.25)
+	var groups: Array[Dictionary] = []
+	var last_group_time := -100.0
+	for candidate in selected:
+		var time_sec := float(candidate["time_sec"])
+		if time_sec - last_group_time < spacing_floor - 0.001:
+			continue
+		var role := String(candidate["role"])
+		var anchor: Dictionary = candidate["anchor"]
+		var event: Dictionary = candidate["event"]
+		var event_duration := float(candidate["duration_sec"])
+		var can_hold := (
+			bool(candidate["sustain"])
+			and event_duration >= maxf(0.50, beat_period * 0.55)
+			and role not in ["KICK", "SNARE", "HI_HAT", "CYMBAL", "ENSEMBLE_ACCENT", "PERCUSSION_ACCENT"]
+			and time_sec + 0.30 <= duration_sec - END_GUARD_SEC
+		)
+		var group_type := "hold" if can_hold else "tap"
+		var hold_duration := 0.0
+		if group_type == "hold":
+			var hold_multiplier := 1.0
+			match int(seed_profile["index"]):
+				1:
+					hold_multiplier = 0.82
+				2:
+					hold_multiplier = 1.15
+			hold_duration = clampf(
+				event_duration * 0.88 * hold_multiplier,
+				0.34,
+				minf(3.2, duration_sec - time_sec - END_GUARD_SEC)
+			)
+			if hold_duration < 0.30:
+				group_type = "tap"
+				hold_duration = 0.0
+		var strong_band_count := (event.get("strong_bands", []) as Array).size()
+		groups.append({
+			"time": time_sec,
+			"type": group_type,
+			"duration": hold_duration,
+			"strength": float(candidate["salience"]),
+			"energy": float(event.get("energy", candidate["salience"])),
+			"accent": bool(candidate["accent"]) or strong_band_count >= 4,
+			"pattern": "",
+			"role": role,
+			"pitch": float(candidate["pitch"]),
+			"register": String(candidate["register"]),
+			"motif_id": int(candidate["motif_id"]),
+			"slot_in_phrase": int(round(time_sec * 4.0)),
+			"skeleton_tier": int(candidate["tier"]),
+			"focus": String(candidate["focus"]),
+			"mapping_reason": String(candidate["mapping_reason"]),
+			"timing_mode": String(candidate["timing_mode"]),
+			"quantization_error_sec": float(candidate["quantization_error_sec"]),
+			"source_event_index": int(candidate["source_event_index"]),
+			"bar_index": int(candidate.get("bar_index", -1)),
+			"phrase_id": int(candidate.get("phrase_id", 0)),
+			"sustain_score": float(clampf(event_duration / 1.5, 0.0, 1.0)),
+			"anchored": mapping_mode == "onset_anchored",
+			"importance": float(candidate["importance"]),
+		})
+		last_group_time = time_sec
+	if groups.is_empty():
+		return _failure("Onset-anchored mapping produced no playable musical groups.")
+
+	# Rolls: mark fast repeated attacks on dense difficulties, bounded by the
+	# difficulty budget and never placed over holds or accents.
+	var roll_max_len := mini(int(diff["roll_max"]), 8)
+	if difficulty != "low" and roll_max_len >= ROLL_MIN_LENGTH:
+		var roll_gap := minf(0.16, maxf(0.105, beat_period * 0.34))
+		var roll_guard_sec := maxf(float(options.get("roll_guard_sec", 0.30)), 0.15)
+		var candidate_runs: Array[Array] = []
+		var current_run: Array[int] = []
+		for index in groups.size():
+			var group: Dictionary = groups[index]
+			var role := String(group["role"])
+			var eligible := (
+				String(group["type"]) == "tap"
+				and String(group["pattern"]).is_empty()
+				and String(group["focus"]) != "AMBIENT"
+				and role in ["KICK", "SNARE", "DRUM", "PERCUSSION_ACCENT", "RIFF", "MELODY", "ENSEMBLE_ACCENT"]
+			)
+			if not eligible:
+				if not current_run.is_empty():
+					candidate_runs.append(current_run.duplicate())
+					current_run.clear()
+				continue
+			if not current_run.is_empty():
+				var previous_time := float((groups[current_run[current_run.size() - 1]] as Dictionary)["time"])
+				if float(group["time"]) - previous_time > roll_gap + 0.001:
+					candidate_runs.append(current_run.duplicate())
+					current_run.clear()
+			current_run.append(index)
+		if not current_run.is_empty():
+			candidate_runs.append(current_run)
+		var marked_spans: Array[Vector2] = []
+		for run_v: Variant in candidate_runs:
+			var run: Array = run_v
+			if run.size() < ROLL_MIN_LENGTH:
+				continue
+			var chunk_start := 0
+			while chunk_start + ROLL_MIN_LENGTH <= run.size():
+				var chunk_len := mini(roll_max_len, run.size() - chunk_start)
+				var chunk: Array[int] = []
+				for offset in chunk_len:
+					chunk.append(int(run[chunk_start + offset]))
+				var run_start_time := float((groups[chunk[0]] as Dictionary)["time"])
+				var run_end_time := float((groups[chunk[chunk.size() - 1]] as Dictionary)["time"])
+				var guard_clear := _pass_index_for_time(passes, run_start_time) == _pass_index_for_time(passes, run_end_time)
+				if guard_clear:
+					for other_index in groups.size():
+						if chunk.has(other_index):
+							continue
+						var other: Dictionary = groups[other_index]
+						var other_start := float(other["time"])
+						var other_end := other_start
+						if String(other["type"]) == "hold":
+							other_end += float(other["duration"])
+						if (
+							other_end > run_start_time - roll_guard_sec + 0.003
+							and other_start < run_end_time + roll_guard_sec - 0.003
+						):
+							guard_clear = false
+							break
+				if guard_clear:
+					for prior_span in marked_spans:
+						if (
+							run_start_time < prior_span.y + roll_guard_sec
+							and run_end_time > prior_span.x - roll_guard_sec
+						):
+							guard_clear = false
+							break
+				if guard_clear:
+					for run_i in chunk:
+						(groups[run_i] as Dictionary)["pattern"] = "roll"
+					marked_spans.append(Vector2(run_start_time, run_end_time))
+				chunk_start += chunk_len
+
+	# Chord accents: significant simultaneous-layer accents only, with cooldown
+	# and a strict ratio cap.
+	var max_chord_size := clampi(int(options["max_chord_size"]), 1, 2)
+	if max_chord_size >= 2 and difficulty != "low":
+		var chord_budget := int(floor(float(groups.size()) * clampf(float(options["max_chord_ratio"]), 0.0, 0.4)))
+		if difficulty == "mid":
+			chord_budget = mini(chord_budget, maxi(1, groups.size() / 10))
+		var chord_candidates: Array[int] = []
+		for index in groups.size():
+			var group: Dictionary = groups[index]
+			var role := String(group["role"])
+			var eligible := (
+				String(group["type"]) == "tap"
+				and String(group["pattern"]).is_empty()
+				and String(group["focus"]) not in ["AMBIENT", "PAD"]
+				and (
+					role in ["ENSEMBLE_ACCENT", "PERCUSSION_ACCENT"]
+					or (bool(group["accent"]) and float(group["strength"]) >= 0.72)
+				)
+			)
+			if eligible:
+				chord_candidates.append(index)
+		chord_candidates.sort_custom(func(a: int, b: int) -> bool:
+			var sa := float((groups[a] as Dictionary)["strength"])
+			var sb := float((groups[b] as Dictionary)["strength"])
+			if is_equal_approx(sa, sb):
+				return a < b
+			return sa > sb
+		)
+		var chord_times: Array[float] = []
+		var cooldown := maxf(beat_period * 0.75, 0.35)
+		for index_v: Variant in chord_candidates:
+			if chord_times.size() >= chord_budget:
+				break
+			var index := int(index_v)
+			var time_sec := float((groups[index] as Dictionary)["time"])
+			var too_close := false
+			for selected_time in chord_times:
+				if absf(time_sec - selected_time) < cooldown:
+					too_close = true
+					break
+			if too_close:
+				continue
+			(groups[index] as Dictionary)["type"] = "chord"
+			chord_times.append(time_sec)
+
+	groups.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		return float(a["time"]) < float(b["time"])
+	)
+	var notes := _assign_lanes_musical(groups, options, seed_profile, int(options["seed"]), beat_period, true)
+	if notes.is_empty():
+		return _failure("Onset-anchored note assignment produced no playable notes.")
+	notes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var at := float(a["time_sec"])
+		var bt := float(b["time_sec"])
+		if is_equal_approx(at, bt):
+			return int(a["lane"]) < int(b["lane"])
+		return at < bt
+	)
+	for note_index in notes.size():
+		(notes[note_index] as Dictionary)["id"] = "n%04d" % (note_index + 1)
+	_sanitize_roll_patterns(
+		notes,
+		passes,
+		beat_period,
+		maxf(float(options.get("roll_guard_sec", 0.30)), 0.15)
+	)
+
+	var type_counts := {"tap": 0, "hold": 0, "chord": 0, "roll": 0}
+	for note_v: Variant in notes:
+		var note: Dictionary = note_v
+		if String(note["type"]) == "hold":
+			type_counts["hold"] = int(type_counts["hold"]) + 1
+		if String(note.get("pattern", "")) == "roll":
+			type_counts["roll"] = int(type_counts["roll"]) + 1
+	var chord_count := _count_chords_in_notes(notes)
+	var hold_count := int(type_counts["hold"])
+	var roll_count := int(type_counts["roll"])
+	var roll_run_count := 0
+	var max_roll_run_length := 0
+	var current_roll_run := 0
+	var previous_roll_time := -100.0
+	var roll_chain_gap := maxf(beat_period * 0.55, 0.20)
+	for note_v: Variant in notes:
+		var note: Dictionary = note_v
+		if String(note.get("pattern", "")) != "roll":
+			current_roll_run = 0
+			previous_roll_time = -100.0
+			continue
+		var roll_time := float(note["time_sec"])
+		if current_roll_run == 0 or roll_time - previous_roll_time > roll_chain_gap:
+			roll_run_count += 1
+			current_roll_run = 1
+		else:
+			current_roll_run += 1
+		max_roll_run_length = maxi(max_roll_run_length, current_roll_run)
+		previous_roll_time = roll_time
+	var chart_hash := _chart_hash(notes)
+	var source_key := String(analysis.get("source_sha256", ""))
+	if source_key.is_empty():
+		source_key = audio_path
+	var analysis_version := int(analysis.get("analysis_version", 1))
+	var chart_id := _chart_id(
+		source_key,
+		analysis_version,
+		difficulty,
+		int(options["seed"]),
+		speed,
+		chart_focus,
+		chart_hash
+	)
+	var generation_metadata := {
+		"engine": ENGINE_NAME,
+		"generator_version": GENERATOR_VERSION,
+		"grammar_version": GRAMMAR_VERSION,
+		"interpretation_version": int(intelligence.get("version", 0)),
+		"analysis_version": analysis_version,
+		"source_sha256": String(analysis.get("source_sha256", "")),
+		"analyzer_backend": String(analysis.get("analyzer_backend", "native_gdscript")),
+		"advanced_provider": String(analysis.get("advanced_provider", "")),
+		"seed": int(options["seed"]),
+		"seed_profile": String(seed_profile["name"]),
+		"key_count": GameRules.LANE_COUNT,
+		"difficulty": difficulty,
+		"speed": speed,
+		"beats_per_pass": beats_per_pass,
+		"intensity": clampf(float(timing.get("confidence", 0.0)) * 0.5 + 0.25, 0.0, 1.0),
+		"density_class": "sparse" if notes.size() < maxi(12, int(duration_sec * 0.8)) else "standard",
+		"bar_count": (musical_structure.get("bars", []) as Array).size(),
+		"phrase_count": (section_plan.get("phrases", []) as Array).size(),
+		"phrase_focus_counts": focus_counts,
+		"chart_focus": chart_focus,
+		"timing_mode": mapping_mode,
+		"timing_confidence": float(timing.get("confidence", 0.0)),
+		"variable_tempo": bool(timing.get("variable_tempo", false)),
+		"variable_tempo_supported": bool(timing.get("variable_tempo", false)),
+		"timing_segments": (timing.get("segments", []) as Array).size(),
+		"section_plan": section_plan.get("sections", []),
+		"skeleton_summary": intelligence.get("skeleton_summary", {}),
+		"analysis_bands": ["kick", "bass", "melody", "snare", "air"],
+		"source_event_count": raw_events.size(),
+		"selected_anchor_count": groups.size(),
+		"chord_count": chord_count,
+		"hold_count": hold_count,
+		"roll_note_count": roll_count,
+		"roll_run_count": roll_run_count,
+		"max_roll_run_length": max_roll_run_length,
+		"max_chord_size": 2 if chord_count > 0 else 1,
+		"bpm_estimate": bpm,
+		"source_format": String(analysis.get("format", "unknown")),
+		"tempo_confidence": float(analysis.get("tempo_confidence", 0.0)),
+		"chart_hash": chart_hash,
+		"chart_id": chart_id,
+		"options": options.duplicate(true),
+	}
+	var raw_chart := {
+		"version": Loader.SUPPORTED_VERSION,
+		"format": Loader.FORMAT_NAME,
+		"title": String(overrides.get("title", "Untitled Track")),
+		"artist": String(overrides.get("artist", "Loaded Audio")),
+		"audio": audio_path,
+		"duration_sec": duration_sec,
+		"scan": {
+			"bpm": bpm,
+			"beat_zero_sec": beat_zero_sec,
+			"beats_per_pass": beats_per_pass,
+			"offset_ms": 0.0,
+			"variable_tempo_supported": bool(timing.get("variable_tempo", false)),
+			"timing_mode": mapping_mode,
+			"timing_confidence": float(timing.get("confidence", 0.0)),
+			"grid_divisions": int(timing.get("grid_divisions", 4)),
+			"swing_ratio": float(timing.get("swing_ratio", 0.5)),
+			"passes": passes,
+		},
+		"generation": generation_metadata,
+		"chart_id": chart_id,
+		"chart_hash": chart_hash,
+		"notes": notes,
+	}
+	var validation: Dictionary = Loader.validate(raw_chart)
+	if not bool(validation["ok"]):
+		return _failure("Generated chart failed validation: %s" % validation["error"])
+	var chart: Dictionary = validation["chart"]
+	chart["generation"] = generation_metadata
+	chart["chart_id"] = chart_id
+	chart["chart_hash"] = chart_hash
+	return {"ok": true, "error": "", "chart": chart, "stats": chart["stats"]}
+
+
+static func _assign_lanes_musical(
+	groups: Array,
+	options: Dictionary,
+	seed_profile: Dictionary,
+	seed_value: int,
+	beat_period: float,
+	allow_rolls: bool
+) -> Array:
+	var notes: Array = []
+	var min_same_lane_sec := float(options["min_same_lane_interval_ms"]) / 1000.0
+	var max_same_run := maxi(1, int(options["max_consecutive_same_lane"]))
+	var max_chord_size := clampi(int(options["max_chord_size"]), 1, 2)
+	var last_lane_time: Array[float] = [-100.0, -100.0]
+	var lane_busy_until: Array[float] = [-100.0, -100.0]
+	var note_counts: Array[int] = [0, 0]
+	var last_single_lane := -1
+	var same_lane_streak := 0
+	var last_pitch := -1.0
+	var motif_lane_memory: Dictionary = {}
+	var roll_lane_cursor := -1
+	var last_roll_time := -100.0
+	var last_chord_time := -1000.0
+	var transfer_target_lane := -1
+	var skip_next_transfer := false
+	var chord_cooldown_sec := float(options["chord_cooldown_beats"]) * beat_period
+	var motif_transform := int(seed_profile["motif_transform"])
+	for group_index in groups.size():
+		var group: Dictionary = groups[group_index]
+		var time_sec := float(group["time"])
+		var role := String(group.get("role", "UNKNOWN"))
+		var pattern := String(group.get("pattern", ""))
+		var motif_id := int(group.get("motif_id", -1))
+		var motif_key := ""
+		if motif_id >= 0:
+			var motif_slot := int(group.get("slot_k", int(round(time_sec * 4.0))))
+			motif_key = "%d:%d:%s" % [
+				motif_id,
+				motif_slot,
+				_role_lane_bucket(role),
+			]
+
+		if String(group["type"]) == "hold" and String(group.get("pattern", "")) == "transfer":
+			if skip_next_transfer:
+				skip_next_transfer = false
+				continue
+			var transfer_duration := float(group["duration"])
+			if transfer_target_lane >= 0:
+				var forced_lane := transfer_target_lane
+				transfer_target_lane = -1
+				if not _lane_free(forced_lane, time_sec, last_lane_time, lane_busy_until, min_same_lane_sec):
+					continue
+				notes.append(_make_explained_note(
+					group, forced_lane, 0.75 if forced_lane == 0 else 0.25, "hold", seed_value, seed_profile
+				))
+				last_lane_time[forced_lane] = time_sec
+				lane_busy_until[forced_lane] = time_sec + transfer_duration
+				note_counts[forced_lane] += 1
+				last_single_lane = forced_lane
+				same_lane_streak = 1
+				continue
+			var affinity := _lane_affinity(group, last_pitch, last_single_lane, seed_profile)
+			var first_lane := -1
+			var first_score := -INF
+			var valid_first: Array[int] = []
+			for lane in 2:
+				var other_lane := 1 - lane
+				if (
+					_lane_free(lane, time_sec, last_lane_time, lane_busy_until, min_same_lane_sec)
+					and _lane_free(other_lane, time_sec + transfer_duration, last_lane_time, lane_busy_until, min_same_lane_sec)
+				):
+					valid_first.append(lane)
+			if valid_first.is_empty():
+				skip_next_transfer = true
+				continue
+			for lane in valid_first:
+				var score := _lane_choice_score(
+					lane, affinity, last_single_lane, note_counts, motif_key,
+					motif_lane_memory, seed_profile, seed_value, group_index,
+					same_lane_streak, max_same_run, valid_first
+				)
+				if score > first_score:
+					first_score = score
+					first_lane = lane
+			if first_lane < 0:
+				skip_next_transfer = true
+				continue
+			transfer_target_lane = 1 - first_lane
+			notes.append(_make_explained_note(
+				group, first_lane, 0.75 if first_lane == 0 else 0.25, "hold", seed_value, seed_profile
+			))
+			last_lane_time[first_lane] = time_sec
+			lane_busy_until[first_lane] = time_sec + transfer_duration
+			note_counts[first_lane] += 1
+			last_single_lane = first_lane
+			same_lane_streak = 1
+			continue
+
+		if allow_rolls and pattern == "roll":
+			var roll_break := (
+				roll_lane_cursor < 0
+				or time_sec - last_roll_time > maxf(0.20, beat_period * 0.45)
+			)
+			var first_choice := roll_lane_cursor
+			if roll_break:
+				var affinity := _lane_affinity(group, last_pitch, last_single_lane, seed_profile)
+				first_choice = 1 if affinity >= 0.0 else 0
+				if last_single_lane >= 0 and first_choice == last_single_lane:
+					first_choice = 1 - first_choice
+			else:
+				first_choice = 1 - roll_lane_cursor
+			var roll_lane := -1
+			for offset in 2:
+				var probe := posmod(first_choice + offset, 2)
+				if _lane_free(probe, time_sec, last_lane_time, lane_busy_until, min_same_lane_sec):
+					roll_lane = probe
+					break
+			if roll_lane < 0:
+				continue
+			var roll_x := 0.15 if roll_lane == 0 else 0.85
+			notes.append(_make_explained_note(
+				group, roll_lane, roll_x, "tap", seed_value, seed_profile
+			))
+			last_lane_time[roll_lane] = time_sec
+			note_counts[roll_lane] += 1
+			last_single_lane = roll_lane
+			same_lane_streak = 1
+			roll_lane_cursor = roll_lane
+			last_roll_time = time_sec
+			continue
+
+		if String(group["type"]) == "chord" and max_chord_size >= 2:
+			var both_free := (
+				_lane_free(0, time_sec, last_lane_time, lane_busy_until, min_same_lane_sec)
+				and _lane_free(1, time_sec, last_lane_time, lane_busy_until, min_same_lane_sec)
+				and time_sec - last_chord_time >= chord_cooldown_sec - 0.01
+			)
+			if both_free:
+				notes.append(_make_explained_note(group, 0, 0.72, "tap", seed_value, seed_profile))
+				notes.append(_make_explained_note(group, 1, 0.28, "tap", seed_value, seed_profile))
+				last_lane_time[0] = time_sec
+				last_lane_time[1] = time_sec
+				note_counts[0] += 1
+				note_counts[1] += 1
+				last_single_lane = -1
+				same_lane_streak = 0
+				last_chord_time = time_sec
+				if float(group.get("pitch", -1.0)) >= 0.0:
+					last_pitch = float(group["pitch"])
+				continue
+			group["type"] = "tap"
+
+		var valid_lanes: Array[int] = []
+		for lane in 2:
+			if _lane_free(lane, time_sec, last_lane_time, lane_busy_until, min_same_lane_sec):
+				valid_lanes.append(lane)
+		if valid_lanes.is_empty():
+			continue
+		var affinity := _lane_affinity(group, last_pitch, last_single_lane, seed_profile)
+		var best_lane := -1
+		var best_score := -INF
+		for lane in valid_lanes:
+			var score := _lane_choice_score(
+				lane, affinity, last_single_lane, note_counts, motif_key,
+				motif_lane_memory, seed_profile, seed_value, group_index,
+				same_lane_streak, max_same_run, valid_lanes
+			)
+			if last_single_lane == lane and same_lane_streak + 1 > max_same_run:
+				var other_lane := 1 - lane
+				var other_busy := float(lane_busy_until[other_lane]) > time_sec + 0.001
+				if not other_busy:
+					score = -INF
+			if score > best_score:
+				best_score = score
+				best_lane = lane
+		if best_lane < 0:
+			continue
+		var note_type := "hold" if String(group["type"]) == "hold" else "tap"
+		var x_offset := _x_offset_for_musical_group(group, best_lane)
+		notes.append(_make_explained_note(
+			group, best_lane, x_offset, note_type, seed_value, seed_profile
+		))
+		if not motif_key.is_empty() and not motif_lane_memory.has(motif_key):
+			motif_lane_memory[motif_key] = best_lane
+		last_lane_time[best_lane] = time_sec
+		note_counts[best_lane] += 1
+		if note_type == "hold":
+			lane_busy_until[best_lane] = time_sec + float(group["duration"])
+		if best_lane == last_single_lane:
+			same_lane_streak += 1
+		else:
+			same_lane_streak = 1
+		last_single_lane = best_lane
+		var pitch := float(group.get("pitch", -1.0))
+		if pitch >= 0.0:
+			last_pitch = pitch
+	return notes
+
+
+static func _role_lane_bucket(role: String) -> String:
+	if role in ["KICK", "BASS", "RIFF"]:
+		return "low"
+	if role in ["SNARE", "HI_HAT", "CYMBAL", "DRUM", "PERCUSSION_ACCENT"]:
+		return "perc"
+	if role in ["MELODY", "LEAD", "VOCAL"]:
+		return "lead"
+	if role in ["HARMONY", "PAD"]:
+		return "harm"
+	return "other"
+
+
+static func _lane_affinity(
+	group: Dictionary,
+	last_pitch: float,
+	last_single_lane: int,
+	seed_profile: Dictionary
+) -> float:
+	var role := String(group.get("role", "UNKNOWN"))
+	var pitch := float(group.get("pitch", -1.0))
+	var register := String(group.get("register", "unknown"))
+	var affinity := 0.0
+	match role:
+		"MELODY", "LEAD", "VOCAL":
+			if pitch >= 0.0:
+				affinity += clampf((pitch - 60.0) / 24.0, -1.0, 1.0) * 0.62
+			if register == "high":
+				affinity += 0.28
+			elif register == "mid_high":
+				affinity += 0.16
+			elif register == "low":
+				affinity -= 0.28
+			if last_pitch >= 0.0 and pitch >= 0.0:
+				affinity += clampf((pitch - last_pitch) / 7.0, -1.0, 1.0) * 0.22
+		"KICK", "BASS":
+			affinity -= 0.34
+		"SNARE", "HI_HAT", "CYMBAL":
+			affinity += 0.30
+		"HARMONY", "PAD":
+			affinity += 0.06
+		"RIFF":
+			affinity -= 0.16
+		"ENSEMBLE_ACCENT", "PERCUSSION_ACCENT":
+			affinity += 0.22 if last_single_lane == 0 else -0.22
+		_:
+			affinity = 0.0
+	if int(seed_profile["motif_transform"]) == 1:
+		affinity *= 0.65
+	elif int(seed_profile["motif_transform"]) == 2:
+		affinity *= 0.85
+	return clampf(affinity, -1.0, 1.0)
+
+
+static func _lane_choice_score(
+	lane: int,
+	affinity: float,
+	last_single_lane: int,
+	note_counts: Array,
+	motif_key: String,
+	motif_lane_memory: Dictionary,
+	seed_profile: Dictionary,
+	seed_value: int,
+	group_index: int,
+	same_lane_streak: int,
+	max_same_run: int,
+	valid_lanes: Array
+) -> float:
+	var score := 0.0
+	score += affinity if lane == 1 else -affinity
+	if last_single_lane >= 0:
+		score += 0.30 if lane != last_single_lane else -0.08
+	if not motif_key.is_empty() and motif_lane_memory.has(motif_key):
+		score += 0.62 if int(motif_lane_memory[motif_key]) == lane else -0.30
+	score += float(int(note_counts[1 - lane]) - int(note_counts[lane])) * 0.035
+	score += float(seed_profile["lane_bias"]) * (1.0 if lane == 1 else -1.0)
+	var motif_transform := int(seed_profile["motif_transform"])
+	if motif_transform == 1:
+		score += 0.10 if lane != last_single_lane else -0.06
+	elif motif_transform == 2 and not motif_key.is_empty():
+		score += 0.08
+	score += float(_stable_hash(seed_value + group_index * 131, lane + 7) % 101) * 0.00035
+	if last_single_lane == lane and same_lane_streak + 1 > max_same_run and valid_lanes.size() > 1:
+		score = -INF
+	return score
+
+
+static func _x_offset_for_musical_group(group: Dictionary, lane: int) -> float:
+	if String(group.get("type", "")) == "chord":
+		return 0.72 if lane == 0 else 0.28
+	var role := String(group.get("role", "UNKNOWN"))
+	var pitch := float(group.get("pitch", -1.0))
+	if role in ["MELODY", "LEAD", "VOCAL"] and pitch >= 0.0:
+		var normalized := clampf((pitch - 36.0) / 48.0, 0.0, 1.0)
+		return clampf(0.24 + 0.52 * normalized, 0.18, 0.82)
+	if role in ["KICK", "BASS", "RIFF"]:
+		return 0.62 if lane == 0 else 0.38
+	if role in ["SNARE", "HI_HAT", "CYMBAL", "DRUM", "PERCUSSION_ACCENT"]:
+		return 0.38 if lane == 0 else 0.62
+	return 0.5
+
+
+static func _make_explained_note(
+	group: Dictionary,
+	lane: int,
+	x_offset: float,
+	type: String,
+	seed_value: int,
+	seed_profile: Dictionary
+) -> Dictionary:
+	var duration := float(group.get("duration", 0.0)) if type == "hold" else 0.0
+	return {
+		"time_sec": float(group["time"]),
+		"lane": lane,
+		"type": type,
+		"duration_sec": duration,
+		"x_offset": snappedf(x_offset, 0.001),
+		"pattern": String(group.get("pattern", "")),
+		"accent": bool(group.get("accent", false)),
+		"strength": float(group.get("strength", 0.0)),
+		"energy": float(group.get("energy", 0.0)),
+		"sustain_score": float(group.get("sustain_score", 0.0)),
+		"source_event_index": int(group.get("source_event_index", -1)),
+		"mapping_reason": String(group.get("mapping_reason", "musical_event")),
+		"role": String(group.get("role", "UNKNOWN")),
+		"pitch": float(group.get("pitch", -1.0)),
+		"register": String(group.get("register", "unknown")),
+		"skeleton_tier": int(group.get("skeleton_tier", 9)),
+		"focus": String(group.get("focus", "PULSE")),
+		"motif_id": int(group.get("motif_id", -1)),
+		"bar_index": int(group.get("bar_index", -1)),
+		"phrase_id": int(group.get("phrase_id", -1)),
+		"seed": seed_value,
+		"seed_profile": String(seed_profile["name"]),
+		"timing_mode": String(group.get("timing_mode", "grid")),
+		"quantization_error_sec": float(group.get("quantization_error_sec", 0.0)),
+		"anchored": bool(group.get("anchored", false)),
+	}
+
+
+static func _count_chords_in_notes(notes: Array) -> int:
+	var count := 0
+	var index := 0
+	while index < notes.size():
+		var time_sec := float((notes[index] as Dictionary)["time_sec"])
+		var end := index + 1
+		while end < notes.size() and absf(float((notes[end] as Dictionary)["time_sec"]) - time_sec) < 0.001:
+			end += 1
+		if end - index > 1:
+			count += 1
+		index = end
+	return count
+
+
+static func _sanitize_roll_patterns(
+	notes: Array,
+	passes: Array[Dictionary],
+	beat_period: float,
+	guard_sec: float
+) -> void:
+	var max_gap := maxf(beat_period * 0.55, 0.20)
+	var index := 0
+	while index < notes.size():
+		var note: Dictionary = notes[index]
+		if String(note.get("pattern", "")) != "roll":
+			index += 1
+			continue
+		var start := index
+		var previous_time := float(note["time_sec"])
+		index += 1
+		while index < notes.size():
+			var next_note: Dictionary = notes[index]
+			if String(next_note.get("pattern", "")) != "roll":
+				break
+			var next_time := float(next_note["time_sec"])
+			if next_time - previous_time > max_gap:
+				break
+			previous_time = next_time
+			index += 1
+		var chain_len := index - start
+		var valid := chain_len >= ROLL_MIN_LENGTH
+		var first_time := float((notes[start] as Dictionary)["time_sec"])
+		var last_time := float((notes[index - 1] as Dictionary)["time_sec"])
+		if valid and _pass_index_for_time(passes, first_time) != _pass_index_for_time(passes, last_time):
+			valid = false
+		if valid:
+			for offset in range(1, chain_len):
+				if int((notes[start + offset] as Dictionary)["lane"]) == int((notes[start + offset - 1] as Dictionary)["lane"]):
+					valid = false
+					break
+		if valid:
+			for other_index in notes.size():
+				if other_index >= start and other_index < index:
+					continue
+				var other: Dictionary = notes[other_index]
+				if String(other.get("pattern", "")) == "roll":
+					continue
+				var other_start := float(other["time_sec"])
+				var other_end := other_start + float(other.get("duration_sec", 0.0))
+				if other_end > first_time - guard_sec + 0.003 and other_start < last_time + guard_sec - 0.003:
+					valid = false
+					break
+		if not valid:
+			for offset in range(start, index):
+				(notes[offset] as Dictionary)["pattern"] = ""
+
+
+static func _chart_hash(notes: Array) -> String:
+	var payload: Array = []
+	for note_v: Variant in notes:
+		var note: Dictionary = note_v
+		payload.append([
+			int(round(float(note["time_sec"]) * 10000.0)),
+			int(note["lane"]),
+			String(note["type"]),
+			int(round(float(note.get("duration_sec", 0.0)) * 10000.0)),
+			String(note.get("pattern", "")),
+		])
+	return JSON.stringify(payload).sha256_text()
+
+
+static func _chart_id(
+	source_key: String,
+	analysis_version: int,
+	difficulty: String,
+	seed_value: int,
+	speed: String,
+	chart_focus: String,
+	chart_hash: String
+) -> String:
+	var canonical := "%s|analysis:%d|generator:%d|grammar:%d|%s|seed:%d|%s|focus:%s|hash:%s" % [
+		source_key,
+		analysis_version,
+		GENERATOR_VERSION,
+		GRAMMAR_VERSION,
+		difficulty,
+		seed_value,
+		speed,
+		chart_focus,
+		chart_hash,
+	]
+	return canonical.sha256_text().substr(0, 24)
+
+
+static func _focus_label(focus_counts: Dictionary) -> String:
+	var ordered: Array[Dictionary] = []
+	for key_v: Variant in focus_counts.keys():
+		ordered.append({"name": String(key_v), "count": int(focus_counts[key_v])})
+	ordered.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		if int(a["count"]) == int(b["count"]):
+			return String(a["name"]) < String(b["name"])
+		return int(a["count"]) > int(b["count"])
+	)
+	if ordered.is_empty():
+		return "AUTO"
+	var first := String(ordered[0]["name"])
+	if ordered.size() >= 2 and float(ordered[1]["count"]) >= float(ordered[0]["count"]) * 0.40:
+		return "%s + %s" % [first, String(ordered[1]["name"])]
+	return first
 
 
 static func _make_slot(
@@ -1034,6 +2117,8 @@ static func _make_slot(
 		"priority": priority,
 		"on_beat": on_beat,
 		"on_eighth": on_eighth,
+		"beat_index": int(k / grid_divisions),
+		"metric_phase": k % grid_divisions,
 	}
 
 
@@ -1083,16 +2168,26 @@ static func _sustain_ratio(
 	return _average_energy(curve, frame_rate, time_offset, t0, t1) / bar_energy
 
 
-static func _choose_chord_slots(slots: Array, threshold: float, max_count: int) -> Array[int]:
+static func _choose_chord_slots(
+	slots: Array,
+	threshold: float,
+	max_count: int,
+	seed_profile: Dictionary = {}
+) -> Array[int]:
 	var beat_slots: Array[int] = [0, 4, 8, 12]
 	var eligible: Array[int] = []
 	var strengths := {}
+	var bar_anchor_count := 0
+	for slot_v: Variant in slots:
+		if bool((slot_v as Dictionary).get("has_event", false)):
+			bar_anchor_count += 1
+	var bar_has_anchor := bar_anchor_count >= 4
 	for k in beat_slots:
 		if k >= slots.size():
 			continue
 		var slot: Dictionary = slots[k]
 		var value := maxf(float(slot["full"]), float(slot["strength"]))
-		if value >= threshold:
+		if value >= threshold and (not bar_has_anchor or bool(slot.get("has_event", false))):
 			eligible.append(k)
 			strengths[k] = value
 	var result: Array[int] = []
@@ -1103,9 +2198,10 @@ static func _choose_chord_slots(slots: Array, threshold: float, max_count: int) 
 	for k in eligible:
 		eligible_map[k] = true
 	# Prefer a contiguous run of chord beats (e.g. beat 0 + beat 1) when the
-	# music supports it, so repeats read as a deliberate chord phrase.
-	var best_run: Array[int] = []
-	var best_score := -1.0
+	# music supports it, so repeats read as a deliberate chord phrase. Seeds
+	# choose among near-equal musical runs, keeping the same chord count.
+	var runs: Array[Dictionary] = []
+	var profile_index := int(seed_profile.get("index", 0))
 	for beat_start in range(0, 4 - target + 1):
 		var run_ok := true
 		var score := 0.0
@@ -1116,16 +2212,46 @@ static func _choose_chord_slots(slots: Array, threshold: float, max_count: int) 
 				run_ok = false
 				break
 			candidate.append(k)
-			score += float(strengths[k])
-		if run_ok and score > best_score + 0.0001:
-			best_score = score
-			best_run = candidate
-	if not best_run.is_empty():
+			score += float(strengths[k]) * 0.55 + _slot_sort_priority(slots[k] as Dictionary) * 0.45
+		if target == 1:
+			var preferred_best := [0, 2, 1, 3] as Array
+			var preferred_off := [1, 3, 0, 2] as Array
+			var preferred_wide := [0, 3, 2, 1] as Array
+			var order := preferred_best
+			if profile_index == 1:
+				order = preferred_off
+			elif profile_index == 2:
+				order = preferred_wide
+			score += 0.075 - 0.018 * float(order.find(beat_start))
+		else:
+			for offset in target:
+				if (beat_start + offset) % 2 == profile_index % 2:
+					score += 0.025
+		if run_ok:
+			runs.append({"run": candidate, "score": score})
+	if not runs.is_empty():
+		runs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			if is_equal_approx(float(a["score"]), float(b["score"])):
+				return int((a["run"] as Array)[0]) < int((b["run"] as Array)[0])
+			return float(a["score"]) > float(b["score"])
+		)
+		var best_score := float((runs[0] as Dictionary)["score"])
+		var tied: Array[Dictionary] = []
+		for run_entry in runs:
+			if float(run_entry["score"]) >= best_score - 0.20:
+				tied.append(run_entry)
+		var offset := int(seed_profile.get("chord_offset", 0))
+		var chosen_run: Array = (tied[offset % tied.size()] as Dictionary)["run"]
+		var best_run: Array[int] = []
+		for k_v: Variant in chosen_run:
+			best_run.append(int(k_v))
 		return best_run
 	eligible.sort_custom(func(a: int, b: int) -> bool:
-		if is_equal_approx(float(strengths[a]), float(strengths[b])):
+		var pa := float(strengths[a]) * 0.55 + _slot_sort_priority(slots[a] as Dictionary) * 0.45
+		var pb := float(strengths[b]) * 0.55 + _slot_sort_priority(slots[b] as Dictionary) * 0.45
+		if is_equal_approx(pa, pb):
 			return a < b
-		return float(strengths[a]) > float(strengths[b])
+		return pa > pb
 	)
 	for i in target:
 		result.append(eligible[i])
@@ -1229,8 +2355,8 @@ static func _select_hold_taps(
 		if float((slots[k] as Dictionary)["strength"]) >= use_threshold:
 			candidates.append(k)
 	candidates.sort_custom(func(a: int, b: int) -> bool:
-		var pa := float((slots[a] as Dictionary)["priority"])
-		var pb := float((slots[b] as Dictionary)["priority"])
+		var pa := _slot_sort_priority(slots[a] as Dictionary)
+		var pb := _slot_sort_priority(slots[b] as Dictionary)
 		if is_equal_approx(pa, pb):
 			return a < b
 		return pa > pb
@@ -1260,13 +2386,19 @@ static func _find_roll_run(
 	passes: Array[Dictionary],
 	step_slots: int,
 	max_len: int,
-	threshold: float
+	threshold: float,
+	seed_profile: Dictionary = {}
 ) -> Array[int]:
 	var best_run: Array[int] = []
-	var best_score := -1.0
+	var valid_runs: Array[Dictionary] = []
 	var n_slots := slots.size()
 	if max_len < ROLL_MIN_LENGTH:
 		return best_run
+	var bar_anchor_count := 0
+	for slot_v: Variant in slots:
+		if bool((slot_v as Dictionary).get("has_event", false)):
+			bar_anchor_count += 1
+	var bar_has_anchor := bar_anchor_count >= 4
 	var allowed_floor := maxf(threshold * 0.70, 0.18)
 	for length in range(ROLL_MIN_LENGTH, max_len + 1):
 		for start in range(0, n_slots):
@@ -1283,9 +2415,11 @@ static func _find_roll_run(
 					break
 				var slot: Dictionary = slots[k]
 				var strength := float(slot["strength"])
+				if bar_has_anchor and not bool(slot.get("has_event", false)):
+					weak_count += 2
 				run.append(k)
 				total_strength += strength
-				total_priority += float(slot["priority"])
+				total_priority += _slot_sort_priority(slot)
 				if strength >= threshold:
 					strong_count += 1
 				if strength < allowed_floor:
@@ -1312,9 +2446,27 @@ static func _find_roll_run(
 			):
 				continue
 			var score := (total_priority + total_strength) / float(length)
-			if run.size() > best_run.size() or (run.size() == best_run.size() and score > best_score):
-				best_run = run
-				best_score = score
+			valid_runs.append({"run": run, "score": score})
+	if valid_runs.is_empty():
+		return best_run
+	valid_runs.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+		var la := (a["run"] as Array).size()
+		var lb := (b["run"] as Array).size()
+		if la != lb:
+			return la > lb
+		if is_equal_approx(float(a["score"]), float(b["score"])):
+			return int((a["run"] as Array)[0]) < int((b["run"] as Array)[0])
+		return float(a["score"]) > float(b["score"])
+	)
+	var best_length := (valid_runs[0]["run"] as Array).size()
+	var best_score := float((valid_runs[0] as Dictionary)["score"])
+	var tied: Array[Dictionary] = []
+	for run_entry in valid_runs:
+		if (run_entry["run"] as Array).size() == best_length and float(run_entry["score"]) >= best_score - 0.16:
+			tied.append(run_entry)
+	var choice_index := int(seed_profile.get("motif_transform", 0)) % tied.size()
+	for k_v: Variant in ((tied[choice_index] as Dictionary)["run"] as Array):
+		best_run.append(int(k_v))
 	return best_run
 
 
@@ -1414,6 +2566,381 @@ static func _track_intensity(analysis: Dictionary, event_count: int, duration_se
 	var event_rate := float(event_count) / maxf(duration_sec, 0.1)
 	var rate_activity := clampf((event_rate - 0.6) / 2.2, 0.0, 1.0)
 	return clampf(0.45 * track_level + 0.30 * bpm_activity + 0.25 * rate_activity, 0.0, 1.0)
+
+
+static func _stable_hash(a: int, b: int) -> int:
+	var x := (a & 0x7fffffff) ^ ((b * 0x9e3779b1) & 0x7fffffff)
+	x = ((x ^ (x >> 16)) * 0x45d9f3b) & 0x7fffffff
+	x = ((x ^ (x >> 16)) * 0x45d9f3b) & 0x7fffffff
+	return (x ^ (x >> 16)) & 0x7fffffff
+
+
+static func _seed_profile(seed_value: int) -> Dictionary:
+	var profile_index := USER_SEEDS.find(seed_value)
+	if profile_index < 0:
+		profile_index = posmod(_stable_hash(seed_value, 41), 3)
+	var role_bias := {}
+	var chord_offset := 0
+	var hold_scale := 1.0
+	var motif_transform := 0
+	var lane_bias := 0.0
+	match profile_index:
+		0:
+			role_bias = {
+				"MELODY": 0.22,
+				"LEAD": 0.22,
+				"BASS": 0.12,
+				"HARMONY": 0.12,
+				"PAD": 0.10,
+				"RIFF": 0.08,
+				"KICK": 0.01,
+				"SNARE": 0.01,
+				"HI_HAT": -0.02,
+				"CYMBAL": -0.02,
+				"DRUM": 0.02,
+				"PERCUSSION_ACCENT": 0.04,
+				"ENSEMBLE_ACCENT": 0.06,
+				"VOCAL": 0.06,
+				"MUSICAL_PULSE": 0.0,
+				"UNKNOWN": -0.10,
+			}
+			chord_offset = 2
+			hold_scale = 1.0
+			motif_transform = 0
+			lane_bias = 0.0
+		1:
+			role_bias = {
+				"MELODY": 0.03,
+				"LEAD": 0.03,
+				"BASS": 0.14,
+				"HARMONY": 0.02,
+				"PAD": 0.0,
+				"RIFF": 0.08,
+				"KICK": 0.20,
+				"SNARE": 0.18,
+				"HI_HAT": 0.15,
+				"CYMBAL": 0.12,
+				"DRUM": 0.14,
+				"PERCUSSION_ACCENT": 0.14,
+				"ENSEMBLE_ACCENT": 0.08,
+				"VOCAL": 0.0,
+				"MUSICAL_PULSE": 0.10,
+				"UNKNOWN": -0.10,
+			}
+			chord_offset = 1
+			hold_scale = 1.0
+			motif_transform = 1
+			lane_bias = 0.02
+		2:
+			role_bias = {
+				"MELODY": 0.10,
+				"LEAD": 0.08,
+				"BASS": 0.10,
+				"HARMONY": 0.12,
+				"PAD": 0.12,
+				"RIFF": 0.18,
+				"KICK": 0.10,
+				"SNARE": 0.10,
+				"HI_HAT": 0.06,
+				"CYMBAL": 0.06,
+				"DRUM": 0.08,
+				"PERCUSSION_ACCENT": 0.14,
+				"ENSEMBLE_ACCENT": 0.16,
+				"VOCAL": 0.04,
+				"MUSICAL_PULSE": 0.04,
+				"UNKNOWN": -0.10,
+			}
+			chord_offset = 0
+			hold_scale = 1.12
+			motif_transform = 2
+			lane_bias = -0.02
+	return {
+		"index": profile_index,
+		"name": String(SEED_PROFILE_NAMES[profile_index]),
+		"user_seed": USER_SEEDS.find(seed_value) >= 0,
+		"role_bias": role_bias,
+		"chord_offset": chord_offset,
+		"hold_scale": hold_scale,
+		"motif_transform": motif_transform,
+		"lane_bias": lane_bias,
+	}
+
+
+static func _build_adaptive_passes(
+	prepared: Dictionary,
+	duration_sec: float,
+	beats_per_pass: float
+) -> Array[Dictionary]:
+	var passes: Array[Dictionary] = []
+	var structure: Dictionary = prepared.get("musical_structure", {})
+	var bars: Array = structure.get("bars", [])
+	var beat_times: Array[float] = []
+	for bar_v: Variant in bars:
+		var bar: Dictionary = bar_v
+		var bar_start := float(bar.get("start_sec", 0.0))
+		var bar_period := float(bar.get("beat_period", 0.5))
+		var beat_count := 1
+		if bar_period > 0.0:
+			beat_count = mini(4, maxi(1, int(floor((float(bar["end_sec"]) - bar_start) / bar_period + 0.01))))
+		for beat_index in beat_count:
+			var t := bar_start + float(beat_index) * bar_period
+			if t >= 0.0 and t < duration_sec - 0.015:
+				if beat_times.is_empty() or t > beat_times[beat_times.size() - 1] + 0.03:
+					beat_times.append(t)
+	beat_times.sort()
+	var boundaries: Array[float] = [0.0]
+	var step_beats := maxi(1, int(round(beats_per_pass)))
+	if not beat_times.is_empty():
+		var first_beat := beat_times[0]
+		if first_beat > 0.025:
+			boundaries.append(first_beat)
+		var cursor_beat := 0
+		while cursor_beat < beat_times.size():
+			var t := beat_times[cursor_beat]
+			if t > boundaries[boundaries.size() - 1] + 0.03:
+				boundaries.append(t)
+			cursor_beat += step_beats
+	if duration_sec - boundaries[boundaries.size() - 1] > 0.02:
+		boundaries.append(duration_sec)
+	else:
+		boundaries[boundaries.size() - 1] = duration_sec
+	for index in range(1, boundaries.size()):
+		var start_sec := boundaries[index - 1]
+		var end_sec := boundaries[index]
+		if end_sec - start_sec <= 0.015:
+			continue
+		passes.append({
+			"start_sec": start_sec,
+			"end_sec": end_sec,
+			"kind": "pre_roll" if index == 1 and start_sec <= 0.001 and end_sec < 1.0 and bool(prepared.get("tempo_map", {}).get("variable_tempo", false)) else "scan",
+		})
+	if passes.is_empty():
+		passes.append({"start_sec": 0.0, "end_sec": duration_sec, "kind": "scan"})
+	return passes
+
+
+static func _attach_skeleton_to_bars(
+	bars: Array,
+	skeleton: Array,
+	section_plan: Dictionary,
+	timing_mode: String
+) -> void:
+	var phrase_focus: Dictionary = {}
+	for plan_v: Variant in section_plan.get("phrases", []):
+		var plan: Dictionary = plan_v
+		phrase_focus[int(plan.get("phrase_id", 0))] = String(plan.get("focus", "PULSE"))
+	var bar_by_prepared: Dictionary = {}
+	for bar_v: Variant in bars:
+		var bar: Dictionary = bar_v
+		bar_by_prepared[int(bar.get("prepared_bar_index", bar["bar_index"]))] = bar
+		var focus := String(phrase_focus.get(int(bar.get("semantic_phrase_id", 0)), "PULSE"))
+		bar["semantic_focus"] = focus
+		for slot_v: Variant in (bar["slots"] as Array):
+			var slot: Dictionary = slot_v
+			slot["has_event"] = false
+			slot["event_id"] = -1
+			slot["anchor_id"] = -1
+			slot["role"] = "UNKNOWN"
+			slot["role_confidence"] = 0.0
+			slot["salience"] = 0.0
+			slot["skeleton_tier"] = 9
+			slot["focus_fit"] = 0.0
+			slot["focus"] = focus
+			slot["sustain"] = false
+			slot["duration_sec"] = 0.0
+			slot["pitch"] = -1.0
+			slot["pitch_class"] = -1
+			slot["register"] = "unknown"
+			slot["motif_id"] = int(bar.get("motif_id", -1))
+			slot["anchored_time"] = float(slot["time"])
+			slot["anchor_count"] = 0
+			slot["multi_anchor"] = false
+			slot["mapping_reason"] = ""
+			slot["timing_mode"] = timing_mode
+	for anchor_v: Variant in skeleton:
+		var anchor: Dictionary = anchor_v
+		var prepared_bar_index := int(anchor.get("bar_index", -1))
+		if not bar_by_prepared.has(prepared_bar_index):
+			continue
+		var bar: Dictionary = bar_by_prepared[prepared_bar_index]
+		var slots: Array = bar["slots"]
+		if slots.is_empty():
+			continue
+		var target_time := float(anchor.get("time_sec", 0.0))
+		var best_index := -1
+		var best_delta := INF
+		for k in slots.size():
+			var delta := absf(float((slots[k] as Dictionary)["time"]) - target_time)
+			if delta < best_delta:
+				best_delta = delta
+				best_index = k
+		var step := 0.125
+		if slots.size() >= 2:
+			step = maxf(float((slots[1] as Dictionary)["time"]) - float((slots[0] as Dictionary)["time"]), 0.001)
+		var tolerance := maxf(0.055, step * 0.64)
+		if best_index < 0 or best_delta > tolerance:
+			continue
+		var slot: Dictionary = slots[best_index]
+		slot["anchor_count"] = int(slot.get("anchor_count", 0)) + 1
+		if int(slot["anchor_count"]) > 1:
+			slot["multi_anchor"] = true
+		var anchor_salience := float(anchor.get("salience", clampf(float(anchor.get("confidence", 0.3)), 0.0, 1.0)))
+		if not bool(slot["has_event"]) or anchor_salience >= float(slot["salience"]):
+			slot["has_event"] = true
+			slot["event_id"] = int(anchor.get("event_id", -1))
+			slot["anchor_id"] = int(anchor.get("anchor_id", -1))
+			slot["role"] = String(anchor.get("role", "UNKNOWN"))
+			slot["role_confidence"] = float(anchor.get("confidence", 0.0))
+			slot["salience"] = anchor_salience
+			slot["skeleton_tier"] = int(anchor.get("tier", 4))
+			slot["focus_fit"] = float(anchor.get("focus_match", 0.0))
+			slot["focus"] = String(phrase_focus.get(int(anchor.get("phrase_id", 0)), String(bar.get("semantic_focus", "PULSE"))))
+			slot["sustain"] = bool(anchor.get("sustain", false))
+			slot["duration_sec"] = float(anchor.get("duration_sec", 0.0))
+			var anchor_pitch := float(anchor.get("pitch", -1.0))
+			slot["pitch"] = anchor_pitch
+			slot["pitch_class"] = posmod(int(round(anchor_pitch)), 12) if anchor_pitch >= 0.0 else -1
+			slot["register"] = String(anchor.get("register", "unknown"))
+			slot["motif_id"] = int(anchor.get("motif_id", -1))
+			slot["mapping_reason"] = String(anchor.get("mapping_reason", ""))
+			var anchor_mode := String(anchor.get("timing_mode", timing_mode))
+			slot["timing_mode"] = anchor_mode
+			slot["quantization_error_sec"] = float(anchor.get("quantization_error_sec", 0.0))
+			slot["anchored_time"] = (
+				float(anchor.get("grid_time_sec", target_time))
+				if anchor_mode != "grid"
+				else float(slot["time"])
+			)
+
+
+static func _sync_musical_bars(bars: Array, prepared_bars: Array, prepared: Dictionary) -> void:
+	var prepared_by_index: Dictionary = {}
+	for pb_v: Variant in prepared_bars:
+		var pb: Dictionary = pb_v
+		prepared_by_index[int(pb.get("bar_index", 0))] = pb
+	var timing_mode := String(prepared.get("intelligence", {}).get("timing_mode", "grid"))
+	var variable_tempo := bool(prepared.get("tempo_map", {}).get("variable_tempo", false))
+	for bar_v: Variant in bars:
+		var bar: Dictionary = bar_v
+		var pb: Dictionary = prepared_by_index.get(int(bar.get("prepared_bar_index", bar["bar_index"])), {})
+		if not pb.is_empty():
+			bar["motif_id"] = int(pb.get("motif_id", -1))
+			bar["section_id"] = int(pb.get("section_id", 0))
+			bar["semantic_phrase_id"] = int(pb.get("phrase_id", 0))
+		bar["timing_mode"] = timing_mode if not variable_tempo else String(bar.get("timing_mode", timing_mode))
+
+
+static func _augment_slot_selection(
+	bars: Array,
+	seed_profile: Dictionary,
+	seed_value: int
+) -> void:
+	var role_bias: Dictionary = seed_profile["role_bias"]
+	for bar_v: Variant in bars:
+		var bar: Dictionary = bar_v
+		for slot_v: Variant in (bar["slots"] as Array):
+			var slot: Dictionary = slot_v
+			var base := float(slot.get("priority", 0.0))
+			if bool(slot.get("has_event", false)):
+				var salience := float(slot.get("salience", 0.0))
+				var focus_fit := float(slot.get("focus_fit", 0.0))
+				var role := String(slot.get("role", "UNKNOWN"))
+				var bias := float(role_bias.get(role, 0.0))
+				base += salience * 0.16 + focus_fit * 0.16 + bias * 0.78
+				if int(slot.get("skeleton_tier", 9)) <= 1:
+					base += 0.045
+				var beat_index := int(slot.get("beat_index", 0))
+				var metric_phase := int(slot.get("metric_phase", 0))
+				match int(seed_profile["index"]):
+					0:
+						# Melodic Arc follows the lead line and strong beats.
+						if not bool(slot.get("on_eighth", false)):
+							base -= 0.11
+						if beat_index == 0:
+							base += 0.075
+						if role in ["MELODY", "LEAD", "BASS", "HARMONY"]:
+							base += 0.085
+					1:
+						# Groove Pulse emphasizes kick on the beat and snare/hats
+						# on the offbeat, producing a different rhythmic subset.
+						if role == "KICK" and metric_phase == 0:
+							base += 0.14
+						elif role in ["SNARE", "HI_HAT", "CYMBAL", "PERCUSSION_ACCENT"] and metric_phase != 0:
+							base += 0.16
+						elif role == "BASS" and bool(slot.get("on_eighth", false)):
+							base += 0.075
+						if not bool(slot.get("on_eighth", false)):
+							base -= 0.08
+					2:
+						# Ensemble Weave favors phrase accents and sustained layers,
+						# then lets other instruments answer between them.
+						if beat_index == 0 or beat_index == 2:
+							base += 0.12
+						if role in ["ENSEMBLE_ACCENT", "RIFF", "HARMONY", "PAD", "PERCUSSION_ACCENT"]:
+							base += 0.125
+						elif role in ["MELODY", "LEAD", "BASS"]:
+							base += 0.03
+				base += float(_stable_hash(
+					seed_value + int(slot.get("k", 0)) * 37,
+					int(slot.get("event_id", 0)) + 11
+				) % 101) * 0.00095
+			else:
+				# Curve-only candidates remain available for coverage, but musical
+				# anchors always win when both are legal.
+				base *= 0.64
+			slot["selection_priority"] = base
+
+
+static func _slot_sort_priority(slot: Dictionary) -> float:
+	var base := float(slot.get("selection_priority", slot.get("priority", 0.0)))
+	return base + float(slot.get("motif_memory_bonus", 0.0))
+
+
+static func _dominant_string_key(counts: Dictionary, fallback: String) -> String:
+	var best_key := fallback
+	var best_count := -1
+	var keys: Array = counts.keys()
+	keys.sort()
+	for key_v: Variant in keys:
+		var count := int(counts[key_v])
+		if count > best_count:
+			best_count = count
+			best_key = String(key_v)
+	return best_key
+
+
+static func _default_role_for_focus(focus: String) -> String:
+	match focus:
+		"DRUMS":
+			return "KICK"
+		"BASS":
+			return "BASS"
+		"MELODY", "LEAD", "VOCALS":
+			return "MELODY"
+		"HARMONY", "AMBIENT":
+			return "HARMONY"
+		"RIFF":
+			return "RIFF"
+		"ENSEMBLE", "HYBRID":
+			return "ENSEMBLE_ACCENT"
+		"PULSE":
+			return "MUSICAL_PULSE"
+	return "UNKNOWN"
+
+
+static func _is_drumless(analysis: Dictionary) -> bool:
+	var intelligence: Dictionary = analysis.get("intelligence", {})
+	var role_counts: Dictionary = intelligence.get("role_counts", {})
+	var event_count := int(intelligence.get("event_count", (analysis.get("events", []) as Array).size()))
+	if event_count < 16:
+		return false
+	var percussive_roles := [
+		"KICK", "SNARE", "HI_HAT", "CYMBAL", "DRUM", "PERCUSSION_ACCENT", "ENSEMBLE_ACCENT",
+	]
+	var percussive_count := 0
+	for role: String in percussive_roles:
+		percussive_count += int(role_counts.get(role, 0))
+	return float(percussive_count) / float(event_count) <= 0.08 and float(role_counts.get("MELODY", 0)) + float(role_counts.get("HARMONY", 0)) + float(role_counts.get("PAD", 0)) + float(role_counts.get("LEAD", 0)) >= float(event_count) * 0.55
 
 
 static func _percentile(values: Array[float], ratio: float) -> float:

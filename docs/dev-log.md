@@ -13,6 +13,91 @@
 >
 > Поиск по этапам: `rg '^## ' docs/dev-log.md`.
 
+## 2026-12-16 — Musical Intelligence V2: финальная интеграция
+
+**Цель/запрос:** фундаментально переработать генерацию битмапов в Musical
+Intelligence & Adaptive Mapping Engine V2: музыкальные роли/события,
+адаптивный темп, структура/фокус/скелет, мотивная грамматика двух клавиш,
+три детерминированных сида, кэширование, раздельные результаты, диагностика
+и QA без изменения 2-key Active Scan.
+
+**Состояние после:** V2 интегрирован в активную игру. Native-анализ и
+генератор выдают объяснимые карты; soft/onset и drumless/classical проходят
+через музыкальный скелет; HUB имеет Seed 01/02/03 и прогресс mastery;
+optional Python sidecar и dev tools работают; старые и новые тесты зелёные.
+Тяжёлые neural-модели (Beat This!/Demucs/Basic Pitch) не бандлятся, оставлен
+совместимый provider slot; человеческие плейтесты ещё впереди.
+
+**Изменено:**
+- `scripts/audio/audio_analyzer.gd` — HPSS-proxy, spectral centroid/bandwidth/
+  flatness/contrast, Goertzel pitch/chroma (MIDI 36..83), `analysis_version=2`,
+  `source_sha256`, оптимизация pitch-банка; 5 полос и BPM-алгоритм сохранены.
+- `scripts/audio/music_intelligence.gd` — Event Graph (роли с confidence,
+  salience, source, mapping_reason), adaptive tempo map (grid/soft/
+  onset_anchored, swing/triplet, локальные сегменты), SSM/novelty-секции,
+  фразы, motif discovery, Viterbi focus с hysteresis, section plan и unified
+  skeleton (5 tiers).
+- `scripts/gameplay/beatmap_generator.gd` — engine `musical_intelligence_chart_v2`;
+  grid/soft/onset mapping, role/focus-aware выбор, two-key musical grammar,
+  motif slot/lane memory, 3 seed-профиля (101/202/303) с parity, holds/chords/
+  rolls/transfers с проверкой guard/pass, `chart_id`/`chart_hash`, версии и
+  provenance на каждой ноте.
+- `scripts/gameplay/chart_loader.gd`, `game_scan`/`scan_timeline` совместимость —
+  сохранение scan timing metadata и объяснений нот; `scan.passes` остаётся
+  обратно совместимым.
+- `scripts/gameplay/result_store.gd`, `scripts/main.gd`, `game_settings.gd`,
+  `scenes/ui/hub.tscn`, `scripts/ui/hub.gd` — Seed 01/02/03 в HUB (и клавиша S),
+  `CHART FOCUS`, лучший результат/FC/mastery, отдельное хранение результатов
+  по `chart_id`, подготовленный analysis cache + event/skeleton caches, F3
+  developer overlay, HUD/result seed+fokus.
+- `scripts/audio/advanced_analyzer_bridge.gd`, `tools/advanced_audio_analyzer.py` —
+  optional локальный STFT/HPSS/chroma/tempo sidecar (NumPy/SciPy/soundfile),
+  SHA-кэш, версия, fallback на Native; main/TrackPipeline используют bridge.
+- Dev/QA tools: `tools/audit_intelligence.gd`, `inspect_track_intelligence.gd`,
+  `inspect_chart.gd`, `compare_charts.gd`, `audit_advanced_backend.gd`,
+  `export_chart_clicks.py`; benchmark расширен метриками focus/phrase/motif/
+  dynamic/ergonomics/seed parity/determinism.
+- `tests/run_v2_tests.gd` — 119 проверок V2; `docs/architecture/
+  musical-intelligence-v2.md` — архитектура, research, лицензии, benchmark,
+  ограничения; `docs/benchmarks/v2_final.json`.
+
+**Проверка:**
+- `run_tests.gd` — **598 checks**, `run_app_flow.gd` — **95 checks**,
+  `run_v2_tests.gd` — **119 checks**: все PASS.
+- `audit_music_library.gd` — все 45 комбинаций difficulty×speed без layout/
+  roll/transfer нарушений.
+- `benchmark_musical_engine.gd` v2_final — 156 карт, 13 треков:
+  ghost 9.20% -> **0.41%**, onset<50ms 87.09% -> **99.41%**,
+  focus consistency **0.830**, phrase integrity **0.977**, motif **0.650**,
+  determinism **13/13**, seed non-mirror diff **20.15%** (timing 6.45%,
+  pattern 13.71%), seed NPS parity spread 0–2.7%.
+- Hall of Mountain King: ghost 10.4% -> 0.4%, onset<50ms 77.0% -> 99.6%;
+  Snake Eyes: 9.0% -> 1.1% / 84.4% -> 98.9%; Ambient: 59.3% -> 0% /
+  18.6% -> 100%; Rubato: 13.5% -> 0% / 86.5% -> 100%; Variable tempo:
+  onset<50ms 100%; Swing: 0% ghost / 100% onset.
+- Performance: Native analysis avg ~264 ms synthetic WAV, ~4.7 s real tracks;
+  prepare 1–10 ms WAV / 62–747 ms real; generation avg 16.8 ms.
+- Advanced sidecar: Voxel MP3 ~2.0 s first run, cache hit on repeat; fallback
+  Native проверен. Click exporter: 14-note rubato -> 16 s stereo WAV.
+
+**Решения / отвергнуто:**
+- Native GDScript обязателен; тяжёлые Python/GPU модели не входят в runtime.
+  madmom веса CC BY-NC-SA и Essentia AGPL/NC отклонены как обязательные;
+  aubio GPL-3.0 не встраивается; librosa/Beat This!/Demucs/Basic Pitch/MELODIA
+  исследованы, оставлены optional providers. Копирование кода исключено.
+- Фиксированная 16-я сетка заменена timing confidence: steady grid, soft
+  quantization или onset anchoring; swing/triplet — ternary grid.
+- Seed — не косметическое зеркало F/J, а выбор музыкальной интерпретации из
+  общего skeleton; density parity удерживается в пределах ~3%.
+- Метрики benchmark помечены как эвристические/self-referential; без
+  человеческого плейтеста нельзя заявлять «человеческое качество».
+
+**Открыто / следующий шаг:** слепой плейтест и калибровка ergonomics;
+независимый ground truth для синтетики; optional neural provider pack
+(Beat This! + HTDemucs + Basic Pitch) с проверкой лицензий весов; дальнейшее
+улучшение непрерывного beat tracker и motif clustering. Визуальная проверка
+HUB после добавления SeedRow ещё не выполнялась вручную.
+
 ## 2026-12-16 — Phase 0 V2: baseline v7 и синтетический музыкальный корпус
 
 **Цель/запрос:** мастер-задача Musical Intelligence & Adaptive Mapping Engine V2; нужен воспроизводимый baseline до изменений и тестовый корпус, покрывающий классику, drumless, rubato, swing, ambient, polyrhythm, metal и переменный темп.

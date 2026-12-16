@@ -9,6 +9,9 @@ const MIN_PEAK_SEPARATION_SEC := 0.060
 const TEMPO_PRIOR_CENTER := 120.0
 const TEMPO_PRIOR_OCTAVE_SIGMA := 1.0
 const HIGH_BAND_TEMPO_WEIGHT := 0.25
+const ANALYSIS_VERSION := 2
+const PITCH_MIDI_MIN := 36
+const PITCH_MIDI_MAX := 83
 
 
 static func analyze_file(path: String, max_duration_sec: float = -1.0) -> Dictionary:
@@ -140,11 +143,16 @@ static func _analyze_samples(
 	var tempo := _estimate_tempo(features, duration_sec)
 	var high_peaks := _detect_peaks(features["flux_high_norm"], frame_rate)
 	var peaks := _merge_secondary_peaks(primary_peaks, high_peaks, frame_rate)
-	var events := _build_events(peaks, features, duration_sec)
+	var events := _build_events(peaks, features, duration_sec, samples, analysis_rate)
+	var source_sha256 := ""
+	if FileAccess.file_exists(path):
+		source_sha256 = FileAccess.get_sha256(path)
 
 	return {
 		"ok": true,
 		"error": "",
+		"analysis_version": ANALYSIS_VERSION,
+		"source_sha256": source_sha256,
 		"path": path,
 		"format": format,
 		"duration_sec": duration_sec,
@@ -166,6 +174,14 @@ static func _analyze_samples(
 		"air_curve": features["air_curve"],
 		"mid_curve": features["mid_curve"],
 		"high_curve": features["high_curve"],
+		"harmonic_curve": features["harmonic_curve"],
+		"percussive_curve": features["percussive_curve"],
+		"spectral_centroid_curve": features["spectral_centroid_curve"],
+		"spectral_bandwidth_curve": features["spectral_bandwidth_curve"],
+		"spectral_flatness_curve": features["spectral_flatness_curve"],
+		"spectral_contrast_curve": features["spectral_contrast_curve"],
+		"hpss_available": true,
+		"pitch_available": true,
 		"bands": ["kick", "bass", "melody", "snare", "air"],
 		"band_cutoffs_hz": [140, 320, 1800, 5500],
 		"events": events,
@@ -489,6 +505,91 @@ static func _extract_features(samples: PackedFloat32Array, analysis_rate: float)
 		mid_curve[frame] = clampf(flux_mid[frame] / mid_reference, 0.0, 2.5) if mid_active else 0.0
 		high_curve[frame] = clampf(flux_high[frame] / high_reference, 0.0, 2.5) if high_active else 0.0
 		energy_curve[frame] = clampf(rms_total[frame] / max_rms, 0.0, 1.0)
+	# V2 descriptors: a lightweight HPSS proxy (sustained RMS vs attack rise) and
+	# coarse five-band spectral shape. These are deliberately computed from the
+	# existing fast filterbank so Native analysis stays responsive in GDScript.
+	var prefix_total := PackedFloat32Array()
+	prefix_total.resize(frame_count + 1)
+	prefix_total[0] = 0.0
+	for frame in frame_count:
+		prefix_total[frame + 1] = prefix_total[frame] + rms_total[frame]
+	var smooth_radius := maxi(2, int(round(0.07 * frame_rate)))
+	var rise_raw := PackedFloat32Array()
+	rise_raw.resize(frame_count)
+	var harmonic_curve := PackedFloat32Array()
+	var percussive_curve := PackedFloat32Array()
+	var spectral_centroid_curve := PackedFloat32Array()
+	var spectral_bandwidth_curve := PackedFloat32Array()
+	var spectral_flatness_curve := PackedFloat32Array()
+	var spectral_contrast_curve := PackedFloat32Array()
+	harmonic_curve.resize(frame_count)
+	percussive_curve.resize(frame_count)
+	spectral_centroid_curve.resize(frame_count)
+	spectral_bandwidth_curve.resize(frame_count)
+	spectral_flatness_curve.resize(frame_count)
+	spectral_contrast_curve.resize(frame_count)
+	var band_centers := PackedFloat32Array([85.0, 230.0, 900.0, 3300.0, 7500.0])
+	for frame in frame_count:
+		var smooth_start := maxi(0, frame - smooth_radius)
+		var smooth_end := mini(frame_count, frame + smooth_radius + 1)
+		var smooth_mean := (
+			prefix_total[smooth_end] - prefix_total[smooth_start]
+		) / float(maxi(smooth_end - smooth_start, 1))
+		harmonic_curve[frame] = clampf(smooth_mean / max_rms, 0.0, 1.0)
+		var prev_frame := maxi(0, frame - 2)
+		rise_raw[frame] = maxf(0.0, rms_total[frame] - rms_total[prev_frame])
+		var band_values := [
+			float(rms_kick[frame]) / max_rms,
+			float(rms_bass[frame]) / max_rms,
+			float(rms_melody[frame]) / max_rms,
+			float(rms_snare[frame]) / max_rms,
+			float(rms_air[frame]) / max_rms,
+		]
+		var total_power := 0.0
+		for band_index in 5:
+			total_power += float(band_values[band_index]) * float(band_values[band_index])
+		if total_power <= 1e-9:
+			continue
+		var centroid := 0.0
+		var min_value := INF
+		var max_value := 0.0
+		var log_sum := 0.0
+		var arithmetic_sum := 0.0
+		for band_index in 5:
+			var value := float(band_values[band_index])
+			var power := value * value
+			centroid += power * float(band_centers[band_index])
+			min_value = minf(min_value, value)
+			max_value = maxf(max_value, value)
+			log_sum += log(value + 1e-5)
+			arithmetic_sum += value + 1e-5
+		centroid /= total_power
+		var variance := 0.0
+		for band_index in 5:
+			var value := float(band_values[band_index])
+			var diff := float(band_centers[band_index]) - centroid
+			variance += value * value * diff * diff
+		spectral_centroid_curve[frame] = centroid
+		spectral_bandwidth_curve[frame] = sqrt(maxf(0.0, variance / total_power))
+		spectral_flatness_curve[frame] = clampf(
+			exp(log_sum / 5.0) / maxf(arithmetic_sum / 5.0, 1e-9), 0.0, 1.0
+		)
+		spectral_contrast_curve[frame] = clampf(
+			(max_value - min_value) / maxf(max_value + min_value, 1e-5), 0.0, 1.0
+		)
+	for frame in frame_count:
+		var prev_start := maxi(0, frame - smooth_radius * 2)
+		var prior_smooth := (
+			prefix_total[frame] - prefix_total[prev_start]
+		) / float(maxi(frame - prev_start, 1))
+		# Percussiveness is kept on the same physical scale as the smoothed
+		# harmonic envelope. A normalized rise curve alone made every percussive
+		# onset look equally sharp regardless of how much sustained tone existed.
+		percussive_curve[frame] = clampf(
+			rise_raw[frame] / (rise_raw[frame] + prior_smooth * 1.15 + 1e-6),
+			0.0,
+			1.0
+		)
 	return {
 		"ok": true,
 		"frame_rate": frame_rate,
@@ -507,6 +608,12 @@ static func _extract_features(samples: PackedFloat32Array, analysis_rate: float)
 		"air_curve": air_curve,
 		"mid_curve": mid_curve,
 		"high_curve": high_curve,
+		"harmonic_curve": harmonic_curve,
+		"percussive_curve": percussive_curve,
+		"spectral_centroid_curve": spectral_centroid_curve,
+		"spectral_bandwidth_curve": spectral_bandwidth_curve,
+		"spectral_flatness_curve": spectral_flatness_curve,
+		"spectral_contrast_curve": spectral_contrast_curve,
 		"energy_curve": energy_curve,
 		"reference_rms": max_rms,
 		"track_level": clampf(max_rms / 0.28, 0.0, 1.0),
@@ -870,7 +977,13 @@ static func _sample_peak(values: PackedFloat32Array, position: float) -> float:
 	return score
 
 
-static func _build_events(peaks: Array[Dictionary], features: Dictionary, duration_sec: float) -> Array[Dictionary]:
+static func _build_events(
+	peaks: Array[Dictionary],
+	features: Dictionary,
+	duration_sec: float,
+	samples: PackedFloat32Array = PackedFloat32Array(),
+	analysis_rate: float = 0.0
+) -> Array[Dictionary]:
 	var events: Array[Dictionary] = []
 	var band_names: Array[String] = ["kick", "bass", "melody", "snare", "air"]
 	var frame_rate: float = features["frame_rate"]
@@ -889,10 +1002,33 @@ static func _build_events(peaks: Array[Dictionary], features: Dictionary, durati
 	var reference_rms: float = features["reference_rms"]
 	var absolute_factor := clampf(reference_rms / 0.28, 0.0, 1.0)
 	var time_offset_sec: float = features["time_offset_sec"]
+	var harmonic_curve: PackedFloat32Array = features.get("harmonic_curve", PackedFloat32Array())
+	var percussive_curve: PackedFloat32Array = features.get("percussive_curve", PackedFloat32Array())
+	var spectral_centroid_curve: PackedFloat32Array = features.get("spectral_centroid_curve", PackedFloat32Array())
+	var spectral_bandwidth_curve: PackedFloat32Array = features.get("spectral_bandwidth_curve", PackedFloat32Array())
+	var spectral_flatness_curve: PackedFloat32Array = features.get("spectral_flatness_curve", PackedFloat32Array())
+	var spectral_contrast_curve: PackedFloat32Array = features.get("spectral_contrast_curve", PackedFloat32Array())
 	var band_curves: Array = [kick_curve, bass_curve, melody_curve, snare_curve, air_curve]
 	var band_rms: Array = [rms_kick, rms_bass, rms_melody, rms_snare, rms_air]
+	var pitch_window_len := 768
+	var hann_window := PackedFloat32Array()
+	var pitch_freqs := PackedFloat32Array()
+	if not samples.is_empty() and analysis_rate > 0.0:
+		pitch_window_len = maxi(512, int(round(analysis_rate * 0.045)))
+		pitch_window_len = mini(pitch_window_len, samples.size())
+		hann_window.resize(pitch_window_len)
+		for sample_index in pitch_window_len:
+			hann_window[sample_index] = 0.5 - 0.5 * cos(
+				TAU * float(sample_index) / float(maxi(pitch_window_len - 1, 1))
+			)
+		var note_span := PITCH_MIDI_MAX - PITCH_MIDI_MIN + 1
+		pitch_freqs.resize(note_span)
+		for note_offset in note_span:
+			var midi_note := PITCH_MIDI_MIN + note_offset
+			pitch_freqs[note_offset] = 440.0 * pow(2.0, float(midi_note - 69) / 12.0)
 
-	for peak in peaks:
+	for peak_index in peaks.size():
+		var peak: Dictionary = peaks[peak_index]
 		var frame := int(peak["frame"])
 		var time_sec := float(frame) / frame_rate + time_offset_sec
 		if time_sec < 0.05 or time_sec > duration_sec - 0.08:
@@ -985,9 +1121,93 @@ static func _build_events(peaks: Array[Dictionary], features: Dictionary, durati
 				sound_type = "hat"
 			else:
 				sound_type = "snare"
+		var harmonic_strength := 0.0
+		var percussive_strength := 0.0
+		var centroid_sum := 0.0
+		var bandwidth_sum := 0.0
+		var flatness_sum := 0.0
+		var contrast_sum := 0.0
+		var feature_count := 0
+		var feature_start := maxi(0, frame - 2)
+		var feature_end := mini(flux_norm.size(), frame + 5)
+		for feature_frame in range(feature_start, feature_end):
+			if feature_frame < harmonic_curve.size():
+				harmonic_strength = maxf(harmonic_strength, harmonic_curve[feature_frame])
+			if feature_frame < percussive_curve.size():
+				percussive_strength = maxf(percussive_strength, percussive_curve[feature_frame])
+			if feature_frame < spectral_centroid_curve.size():
+				centroid_sum += spectral_centroid_curve[feature_frame]
+				bandwidth_sum += spectral_bandwidth_curve[feature_frame]
+				flatness_sum += spectral_flatness_curve[feature_frame]
+				contrast_sum += spectral_contrast_curve[feature_frame]
+				feature_count += 1
+		if feature_count > 0:
+			centroid_sum /= float(feature_count)
+			bandwidth_sum /= float(feature_count)
+			flatness_sum /= float(feature_count)
+			contrast_sum /= float(feature_count)
+		var percussive_ratio := clampf(percussive_strength, 0.0, 1.0)
+		var dominant_rms: PackedFloat32Array = band_rms[dominant_index]
+		var peak_local_rms := 0.0
+		for local_frame in range(maxi(0, frame - 1), mini(dominant_rms.size(), frame + 4)):
+			peak_local_rms = maxf(peak_local_rms, dominant_rms[local_frame])
+		var duration_frames := 2
+		var max_duration_frames := maxi(2, int(round(2.5 * frame_rate)))
+		if peak_index + 1 < peaks.size():
+			var next_peak_frame := int((peaks[peak_index + 1] as Dictionary)["frame"])
+			max_duration_frames = maxi(2, mini(max_duration_frames, next_peak_frame - frame - 1))
+		var scan_frame := mini(frame + 2, maxi(dominant_rms.size() - 1, 0))
+		while scan_frame < dominant_rms.size() and duration_frames < max_duration_frames:
+			if peak_local_rms > 1e-6 and dominant_rms[scan_frame] < peak_local_rms * 0.25:
+				break
+			scan_frame += 1
+			duration_frames += 1
+		var event_duration_sec := clampf(float(duration_frames) / frame_rate, 0.04, 2.5)
+		var pitch := -1.0
+		var pitch_class := -1
+		var register := "unknown"
+		var pitch_confidence := 0.0
+		var chroma := PackedFloat32Array()
+		chroma.resize(12)
+		var pitched_hint := maxf(melody_strength, bass_strength)
+		if (
+			not samples.is_empty()
+			and analysis_rate > 0.0
+			and (pitched_hint >= 0.24 or harmonic_strength >= 0.12)
+			and not (percussive_ratio > 0.78 and pitched_hint < 0.32)
+		):
+			var pitch_result := _estimate_event_pitch(
+				samples,
+				analysis_rate,
+				time_sec,
+				pitch_freqs,
+				hann_window,
+				pitch_window_len,
+				bass_ratio,
+				melody_ratio,
+				bass_strength,
+				melody_strength
+			)
+			pitch = float(pitch_result["pitch"])
+			pitch_class = int(pitch_result["pitch_class"])
+			register = String(pitch_result["register"])
+			pitch_confidence = float(pitch_result["pitch_confidence"])
+			chroma = pitch_result["chroma"]
+			# A clear pitched attack is strong evidence of a harmonic instrument,
+			# not noise percussion. Keep the onset share visible while preventing
+			# filterbank normalization from labelling every note percussion.
+			if pitch_confidence > 0.0 and (kick_ratio < 0.30 or melody_ratio > 0.40):
+				percussive_ratio = clampf(
+					percussive_ratio * (1.0 - 0.34 * pitch_confidence),
+					0.0,
+					1.0
+				)
 		events.append({
+			"id": events.size(),
 			"time_sec": time_sec,
 			"strength": float(peak["strength"]),
+			"onset_strength": float(peak["strength"]),
+			"duration_sec": event_duration_sec,
 			"energy": energy,
 			"kick_ratio": kick_ratio,
 			"bass_ratio": bass_ratio,
@@ -1010,8 +1230,157 @@ static func _build_events(peaks: Array[Dictionary], features: Dictionary, durati
 			"source": String(peak.get("source", "primary")),
 			"frame": frame,
 			"raw_flux": flux_norm[frame],
+			"harmonic_strength": harmonic_strength,
+			"percussive_strength": percussive_strength,
+			"percussive_ratio": percussive_ratio,
+			"spectral_centroid": centroid_sum,
+			"spectral_bandwidth": bandwidth_sum,
+			"spectral_flatness": flatness_sum,
+			"spectral_contrast": contrast_sum,
+			"pitch": pitch,
+			"pitch_class": pitch_class,
+			"register": register,
+			"pitch_confidence": pitch_confidence,
+			"chroma": chroma,
 		})
 	return events
+
+
+# Estimate a dominant pitch around an event onset with a Hann-windowed
+# Goertzel bank over MIDI 36..83. The bank is intentionally compact and
+# deterministic so Native analysis stays fully local in GDScript. Chroma is a
+# normalized snapshot of the spectral energy folded into the 12 pitch classes.
+static func _estimate_event_pitch(
+	samples: PackedFloat32Array,
+	analysis_rate: float,
+	time_sec: float,
+	pitch_freqs: PackedFloat32Array,
+	hann_window: PackedFloat32Array,
+	pitch_window_len: int,
+	bass_ratio: float,
+	melody_ratio: float,
+	bass_strength: float,
+	melody_strength: float
+) -> Dictionary:
+	var chroma := PackedFloat32Array()
+	chroma.resize(12)
+	var empty_result := {
+		"pitch": -1.0,
+		"pitch_class": -1,
+		"register": "unknown",
+		"pitch_confidence": 0.0,
+		"chroma": chroma,
+	}
+	if samples.is_empty() or pitch_freqs.is_empty() or pitch_window_len < 32 or analysis_rate <= 0.0:
+		return empty_result
+	var window_len := mini(pitch_window_len, samples.size())
+	if hann_window.size() < window_len:
+		return empty_result
+	# Start slightly after the transient so noisy attack energy does not dominate
+	# the pitch estimate; short events still anchor at the onset.
+	var start_sample := clampi(
+		int(round((time_sec + 0.018) * analysis_rate)),
+		0,
+		maxi(samples.size() - window_len, 0)
+	)
+	var powers := PackedFloat32Array()
+	powers.resize(pitch_freqs.size())
+	var best_power := 0.0
+	var total_power := 0.0
+	# Decimate high sample-rate streams for the Goertzel bank; MIDI 36..83 is
+	# below 1 kHz, so even 12 kHz effective rate preserves the full pitch band
+	# while cutting the inner loop by 2-3x.
+	var step := maxi(1, int(floor(analysis_rate / 12000.0)))
+	var effective_rate := analysis_rate / float(step)
+	var min_note_index := 0
+	var max_note_index := pitch_freqs.size() - 1
+	if bass_strength + bass_ratio > melody_strength + melody_ratio + 0.14:
+		max_note_index = mini(max_note_index, 28)
+	elif melody_strength + melody_ratio > bass_strength + bass_ratio + 0.14:
+		min_note_index = maxi(min_note_index, 12)
+	for note_index in range(min_note_index, max_note_index + 1):
+		var freq := pitch_freqs[note_index]
+		if freq <= 0.0 or freq >= effective_rate * 0.48:
+			continue
+		var omega := TAU * freq / effective_rate
+		var coeff := 2.0 * cos(omega)
+		var s1 := 0.0
+		var s2 := 0.0
+		for sample_offset in range(0, window_len, step):
+			var windowed := samples[start_sample + sample_offset] * hann_window[sample_offset]
+			var s0 := windowed + coeff * s1 - s2
+			s2 = s1
+			s1 = s0
+		var power := maxf(0.0, s1 * s1 + s2 * s2 - coeff * s1 * s2)
+		powers[note_index] = power
+		best_power = maxf(best_power, power)
+		total_power += power
+	if best_power <= 1e-10:
+		return empty_result
+
+	# Fold candidate energies into chroma and choose the strongest fundamental.
+	var best_index := min_note_index
+	for note_index in range(min_note_index, max_note_index + 1):
+		var normalized_power := powers[note_index] / best_power
+		var chroma_bin := (PITCH_MIDI_MIN + note_index) % 12
+		chroma[chroma_bin] += normalized_power
+		if powers[note_index] > powers[best_index]:
+			best_index = note_index
+	var chroma_max := 0.0
+	for bin_index in 12:
+		chroma_max = maxf(chroma_max, chroma[bin_index])
+	if chroma_max > 1e-9:
+		for bin_index in 12:
+			chroma[bin_index] = clampf(chroma[bin_index] / chroma_max, 0.0, 1.0)
+
+	# Confidence compares the peak against the strongest non-neighbor candidate.
+	# Adjacent semitones are excluded because leakage often spreads one bin.
+	var runner_up := 0.0
+	for note_index in range(min_note_index, max_note_index + 1):
+		if absi(note_index - best_index) <= 1:
+			continue
+		runner_up = maxf(runner_up, powers[note_index])
+	var confidence := clampf(
+		(best_power - runner_up) / maxf(best_power, 1e-10) * 0.85
+			+ sqrt(best_power / maxf(total_power, 1e-10)) * 0.15,
+		0.0,
+		1.0
+	)
+	# Low frequencies are harder to separate with a short window; require a bit
+	# more evidence before reporting a definite pitch there.
+	var midi_note := PITCH_MIDI_MIN + best_index
+	var relative_energy := maxf(bass_strength, melody_strength)
+	if midi_note < 48:
+		confidence *= 0.82
+	if relative_energy < 0.12:
+		confidence *= 0.65
+	if confidence < 0.08:
+		return empty_result
+	var pitch := float(midi_note)
+	var register := "low"
+	if midi_note >= 79:
+		register = "high"
+	elif midi_note >= 67:
+		register = "mid_high"
+	elif midi_note >= 52:
+		register = "mid"
+	# Keep the bass/melody ratio visible in the confidence without changing pitch:
+	# a weak confidence for a high-register note in a bass-dominated event still
+	# lets downstream consumers abstain when appropriate.
+	if bass_ratio > melody_ratio + 0.20 and midi_note > 60:
+		confidence *= 0.85
+	return {
+		"pitch": pitch,
+		"pitch_class": pitch_class_from_midi(midi_note),
+		"register": register,
+		"pitch_confidence": confidence,
+		"chroma": chroma,
+	}
+
+
+static func pitch_class_from_midi(midi_note: int) -> int:
+	return ((midi_note % 12) + 12) % 12
+
 
 static func _percentile(values: PackedFloat32Array, ratio: float) -> float:
 	if values.is_empty():

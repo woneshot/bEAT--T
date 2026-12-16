@@ -1,9 +1,12 @@
 class_name TrackPipeline
 extends RefCounted
 
+const AdvancedAnalyzer = preload("res://scripts/audio/advanced_analyzer_bridge.gd")
+
 
 static func process_file(path: String, overrides: Dictionary = {}) -> Dictionary:
-	var analysis := AudioAnalyzer.analyze_file(path)
+	var analysis_result := AdvancedAnalyzer.analyze_or_native(path)
+	var analysis: Dictionary = analysis_result.get("analysis", {})
 	if not bool(analysis["ok"]):
 		return {
 			"ok": false,

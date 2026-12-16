@@ -11,6 +11,7 @@ extends SceneTree
 
 const Library = preload("res://scripts/audio/track_library.gd")
 const Analyzer = preload("res://scripts/audio/audio_analyzer.gd")
+const Intelligence = preload("res://scripts/audio/music_intelligence.gd")
 const Generator = preload("res://scripts/gameplay/beatmap_generator.gd")
 const Settings = preload("res://scripts/gameplay/game_settings.gd")
 
@@ -18,6 +19,19 @@ const DIFFICULTIES := ["low", "mid", "high", "extra"]
 const SEEDS := [101, 202, 303]
 const BENCHMARK_SPEED := "mid"
 const SYNTHETIC_DIR := "res://assets/audio/fixtures/intelligence/"
+const FOCUS_ROLES := {
+	"DRUMS": ["KICK", "SNARE", "HI_HAT", "CYMBAL", "DRUM", "PERCUSSION_ACCENT", "ENSEMBLE_ACCENT"],
+	"BASS": ["BASS"],
+	"MELODY": ["MELODY", "LEAD"],
+	"LEAD": ["LEAD", "MELODY"],
+	"VOCALS": ["VOCAL"],
+	"HARMONY": ["HARMONY", "PAD"],
+	"RIFF": ["RIFF", "BASS", "HARMONY"],
+	"ENSEMBLE": ["ENSEMBLE_ACCENT"],
+	"PULSE": ["MUSICAL_PULSE"],
+	"AMBIENT": ["PAD", "HARMONY", "MELODY"],
+	"HYBRID": ["KICK", "SNARE", "HI_HAT", "CYMBAL", "DRUM", "PERCUSSION_ACCENT", "ENSEMBLE_ACCENT", "BASS", "MELODY", "LEAD", "HARMONY", "PAD", "RIFF"],
+}
 
 
 func _initialize() -> void:
@@ -28,6 +42,7 @@ func _run() -> void:
 	var output_path := "res://docs/benchmarks/musical_engine_current.json"
 	var label := "current"
 	var include_snake := true
+	var only_filter := ""
 	for raw_arg: Variant in OS.get_cmdline_user_args():
 		var arg := String(raw_arg)
 		if arg.begins_with("--output="):
@@ -36,8 +51,16 @@ func _run() -> void:
 			label = arg.trim_prefix("--label=")
 		elif arg == "--no-snake":
 			include_snake = false
+		elif arg.begins_with("--only="):
+			only_filter = arg.trim_prefix("--only=")
 
 	var tracks := _collect_tracks(include_snake)
+	if not only_filter.is_empty():
+		var filtered: Array[Dictionary] = []
+		for track_entry in tracks:
+			if String(track_entry.get("id", "")).contains(only_filter) or String(track_entry.get("title", "")).to_lower().contains(only_filter.to_lower()):
+				filtered.append(track_entry)
+		tracks = filtered
 	var results: Array[Dictionary] = []
 	var analysis_cache: Dictionary = {}
 	var track_summaries: Array[Dictionary] = []
@@ -57,7 +80,10 @@ func _run() -> void:
 				"error": String(analysis.get("error", "analysis failed")),
 			})
 			continue
-		analysis_cache[path] = analysis
+		var prepare_start := Time.get_ticks_usec()
+		var prepared := Intelligence.prepare(analysis)
+		var prepare_ms := float(Time.get_ticks_usec() - prepare_start) / 1000.0
+		analysis_cache[path] = prepared
 		var track_charts: Array[Dictionary] = []
 		for difficulty: String in DIFFICULTIES:
 			if not Settings.is_speed_allowed(difficulty, BENCHMARK_SPEED):
@@ -71,7 +97,7 @@ func _run() -> void:
 					"seed": seed,
 				}
 				var gen_start := Time.get_ticks_usec()
-				var generated := Generator.generate(analysis, path, overrides)
+				var generated := Generator.generate(prepared, path, overrides)
 				var gen_ms := float(Time.get_ticks_usec() - gen_start) / 1000.0
 				if not bool(generated.get("ok", false)):
 					track_charts.append({
@@ -82,11 +108,41 @@ func _run() -> void:
 					})
 					continue
 				var chart: Dictionary = generated["chart"]
-				var metrics := _measure_chart(entry, chart, analysis, gen_ms)
+				var metrics := _measure_chart(entry, chart, prepared, gen_ms)
 				track_charts.append(metrics)
 				results.append(metrics)
 
-		var summary := _summarize_track(entry, analysis, analysis_ms, track_charts)
+		var determinism_ok := false
+		var expected_mid_hash := ""
+		for chart_metric: Dictionary in track_charts:
+			if (
+				String(chart_metric.get("difficulty", "")) == "mid"
+				and int(chart_metric.get("seed", 0)) == 101
+				and not chart_metric.has("error")
+			):
+				expected_mid_hash = String(chart_metric.get("chart_hash", ""))
+				break
+		var repeat_result := Generator.generate(prepared, path, {
+			"title": String(entry.get("title", path.get_file())),
+			"artist": String(entry.get("artist", "Unknown")),
+			"difficulty": "mid",
+			"speed": BENCHMARK_SPEED,
+			"seed": 101,
+		})
+		if bool(repeat_result.get("ok", false)) and not expected_mid_hash.is_empty():
+			var repeat_notes: Array = repeat_result["chart"].get("notes", [])
+			var repeat_payload: Array = []
+			for note_v: Variant in repeat_notes:
+				var note: Dictionary = note_v
+				repeat_payload.append([
+					snappedf(float(note["time_sec"]), 0.0001),
+					int(note["lane"]),
+					String(note["type"]),
+					snappedf(float(note.get("duration_sec", 0.0)), 0.0001),
+					String(note.get("pattern", "")),
+				])
+			determinism_ok = JSON.stringify(repeat_payload).sha256_text() == expected_mid_hash
+		var summary := _summarize_track(entry, prepared, analysis_ms, prepare_ms, track_charts, determinism_ok)
 		track_summaries.append(summary)
 		print(
 			"%-36s | conf %.2f | events %4d | notes %.1f | ghost %.1f%% | onset<50ms %.1f%% | analysis %.0f ms" % [
@@ -96,21 +152,44 @@ func _run() -> void:
 				float(summary.get("avg_note_count", 0.0)),
 				100.0 * float(summary.get("avg_ghost_ratio", 0.0)),
 				100.0 * float(summary.get("avg_onset_within_50ms", 0.0)),
-				analysis_ms,
+				analysis_ms + prepare_ms,
 			]
 		)
 
+	var seed_totals := {
+		"avg_lane_diff": 0.0,
+		"avg_timing_diff": 0.0,
+		"avg_pattern_diff": 0.0,
+		"avg_note_diff": 0.0,
+		"avg_type_count_diff": 0.0,
+		"avg_non_mirror_diff": 0.0,
+	}
+	var seed_tracks := 0
+	var deterministic_tracks := 0
+	for summary in track_summaries:
+		if bool(summary.get("determinism_ok", false)):
+			deterministic_tracks += 1
+		if summary.has("seed_diversity"):
+			var div: Dictionary = summary["seed_diversity"]
+			for key_v: Variant in seed_totals.keys():
+				seed_totals[key_v] = float(seed_totals[key_v]) + float(div.get(key_v, 0.0))
+			seed_tracks += 1
+	if seed_tracks > 0:
+		for key_v: Variant in seed_totals.keys():
+			seed_totals[key_v] = float(seed_totals[key_v]) / float(seed_tracks)
 	var report := {
 		"tool": "benchmark_musical_engine",
-		"tool_version": 1,
+		"tool_version": 2,
 		"label": label,
-		"engine": String(Settings.PATTERN_OPTIONS.get("engine", "")) if Settings.PATTERN_OPTIONS.has("engine") else "generator_default",
+		"engine": "musical_intelligence_chart_v2",
 		"speed": BENCHMARK_SPEED,
 		"difficulties": DIFFICULTIES,
 		"seeds": SEEDS,
 		"track_count": track_summaries.size(),
 		"chart_count": results.size(),
 		"overall": _summarize_overall(results),
+		"overall_seed_diversity": seed_totals,
+		"deterministic_tracks": deterministic_tracks,
 		"tracks": track_summaries,
 		"charts": _strip_internal_signatures(results),
 	}
@@ -269,6 +348,15 @@ func _measure_chart(
 		return int(left["lane"]) < int(right["lane"])
 	)
 	var generation: Dictionary = chart.get("generation", {})
+	var structural_metrics := _structural_metrics(notes, analysis, duration)
+	var ergonomics := _ergonomics_metrics(notes, duration)
+	var explained_notes := 0
+	for note_v: Variant in notes:
+		var note: Dictionary = note_v
+		if String(note.get("mapping_reason", "")).is_empty():
+			continue
+		if String(note.get("mapping_reason", "")) != "uncertain_event":
+			explained_notes += 1
 	return {
 		"id": String(entry.get("id", "")),
 		"title": String(entry.get("title", "")),
@@ -304,15 +392,252 @@ func _measure_chart(
 		"generation_ms": generation_ms,
 		"tempo_confidence": float(analysis.get("tempo_confidence", 0.0)),
 		"analysis_event_count": events.size(),
+		"focus_consistency": float(structural_metrics["focus_consistency"]),
+		"phrase_integrity": float(structural_metrics["phrase_integrity"]),
+		"motif_consistency": float(structural_metrics["motif_consistency"]),
+		"motif_repeat_coverage": float(structural_metrics["motif_repeat_coverage"]),
+		"dynamic_correlation": float(structural_metrics["dynamic_correlation"]),
+		"explained_note_ratio": float(explained_notes) / float(maxi(total, 1)),
+		"timing_mode": String(generation.get("timing_mode", "grid")),
+		"seed_profile": String(generation.get("seed_profile", "")),
+		"chart_focus": String(generation.get("chart_focus", "AUTO")),
+		"analyzer_backend": String(generation.get("analyzer_backend", "native_gdscript")),
+		"ergonomics": ergonomics,
 		"_signature": {"count": signature_items.size(), "items": signature_items},
 	}
+
+
+func _structural_metrics(notes: Array, analysis: Dictionary, duration: float) -> Dictionary:
+	var phrase_plan_by_id: Dictionary = {}
+	for plan_v: Variant in analysis.get("section_plan", {}).get("phrases", []):
+		var plan: Dictionary = plan_v
+		phrase_plan_by_id[int(plan.get("phrase_id", -1))] = plan
+	var phrases: Array = analysis.get("intelligence", {}).get("phrases", [])
+	var focus_ok := 0
+	var phrase_ok := 0
+	var mapped := 0
+	for note_v: Variant in notes:
+		var note: Dictionary = note_v
+		var focus := String(note.get("focus", ""))
+		var role := String(note.get("role", "UNKNOWN"))
+		if focus.is_empty():
+			continue
+		mapped += 1
+		var allowed: Array = FOCUS_ROLES.get(focus, [])
+		if role in allowed:
+			focus_ok += 1
+		var time_sec := float(note["time_sec"])
+		var expected_phrase := -1
+		for phrase_v: Variant in phrases:
+			var phrase: Dictionary = phrase_v
+			if time_sec >= float(phrase["start_sec"]) - 0.02 and time_sec <= float(phrase["end_sec"]) + 0.02:
+				expected_phrase = int(phrase["phrase_id"])
+				break
+		var note_phrase := int(note.get("phrase_id", -1))
+		if expected_phrase < 0 or note_phrase == expected_phrase:
+			phrase_ok += 1
+
+	# Motif consistency: repeated motifs should keep lanes/types for the same
+	# relative bar positions. Compare every later bar to the first occurrence.
+	var prepared_bars: Array = analysis.get("musical_structure", {}).get("bars", [])
+	var bars_by_index: Dictionary = {}
+	for bar_v: Variant in prepared_bars:
+		var bar: Dictionary = bar_v
+		bars_by_index[int(bar.get("bar_index", 0))] = bar
+	var motif_bars: Dictionary = {}
+	var mapped_to_motif := 0
+	for note_v: Variant in notes:
+		var note: Dictionary = note_v
+		var motif_id := int(note.get("motif_id", -1))
+		if motif_id < 0:
+			continue
+		mapped_to_motif += 1
+		var bar_index := int(note.get("bar_index", -1))
+		if not bars_by_index.has(bar_index):
+			for bar_v: Variant in prepared_bars:
+				var bar: Dictionary = bar_v
+				if float(note["time_sec"]) >= float(bar["start_sec"]) - 0.001 and float(note["time_sec"]) < float(bar["end_sec"]) + 0.001:
+					bar_index = int(bar["bar_index"])
+					break
+		if not bars_by_index.has(bar_index):
+			continue
+		var bar: Dictionary = bars_by_index[bar_index]
+		var span := maxf(float(bar["end_sec"]) - float(bar["start_sec"]), 0.01)
+		var relative := clampf((float(note["time_sec"]) - float(bar["start_sec"])) / span, 0.0, 0.999)
+		var slot := int(floor(relative * 24.0))
+		if not motif_bars.has(motif_id):
+			motif_bars[motif_id] = {}
+		var by_bar: Dictionary = motif_bars[motif_id]
+		if not by_bar.has(bar_index):
+			by_bar[bar_index] = {}
+		var slot_map: Dictionary = by_bar[bar_index]
+		if not slot_map.has(slot):
+			slot_map[slot] = {
+				"lane": int(note["lane"]),
+				"type": String(note["type"]) + ":" + String(note.get("pattern", "")),
+			}
+	var motif_matches := 0.0
+	var motif_total := 0.0
+	for motif_id_v: Variant in motif_bars.keys():
+		var by_bar: Dictionary = motif_bars[motif_id_v]
+		if by_bar.size() < 2:
+			continue
+		var bar_keys: Array = by_bar.keys()
+		bar_keys.sort()
+		var reference: Dictionary = by_bar[bar_keys[0]]
+		for index in range(1, bar_keys.size()):
+			var current: Dictionary = by_bar[bar_keys[index]]
+			for slot_v: Variant in reference.keys():
+				if not current.has(slot_v):
+					continue
+				var ref_entry: Dictionary = reference[slot_v]
+				var cur_entry: Dictionary = current[slot_v]
+				motif_total += 1.0
+				if int(ref_entry["lane"]) == int(cur_entry["lane"]):
+					motif_matches += 0.70
+				if String(ref_entry["type"]) == String(cur_entry["type"]):
+					motif_matches += 0.30
+	var motif_consistency := -1.0
+	if motif_total > 0.01:
+		motif_consistency = motif_matches / motif_total
+
+	# Dynamic correlation: note density per 4-second window vs track energy.
+	var windows := maxi(1, int(ceil(duration / 4.0)))
+	var densities: Array[float] = []
+	var energies: Array[float] = []
+	var group_times: Array[float] = []
+	var i := 0
+	while i < notes.size():
+		var time_sec := float((notes[i] as Dictionary)["time_sec"])
+		group_times.append(time_sec)
+		while i < notes.size() and absf(float((notes[i] as Dictionary)["time_sec"]) - time_sec) < 0.0015:
+			i += 1
+	var energy_curve: PackedFloat32Array = analysis.get("energy_curve", PackedFloat32Array())
+	var frame_rate := maxf(float(analysis.get("energy_frame_rate", 1.0)), 0.001)
+	var time_offset := float(analysis.get("energy_time_offset_sec", 0.0))
+	for window in windows:
+		var start_sec := float(window) * 4.0
+		var end_sec := minf(start_sec + 4.0, duration)
+		var count := 0
+		for time_sec in group_times:
+			if time_sec >= start_sec and time_sec < end_sec:
+				count += 1
+		densities.append(float(count) / maxf(end_sec - start_sec, 0.1))
+		if energy_curve.is_empty():
+			energies.append(0.0)
+		else:
+			var f0 := clampi(int(floor((start_sec - time_offset) * frame_rate)), 0, energy_curve.size() - 1)
+			var f1 := clampi(int(ceil((end_sec - time_offset) * frame_rate)), f0, energy_curve.size() - 1)
+			var sum := 0.0
+			for f in range(f0, f1 + 1):
+				sum += energy_curve[f]
+			energies.append(sum / float(maxi(f1 - f0 + 1, 1)))
+	var dynamic_correlation := _pearson(densities, energies)
+	return {
+		"focus_consistency": float(focus_ok) / float(maxi(mapped, 1)),
+		"phrase_integrity": float(phrase_ok) / float(maxi(mapped, 1)),
+		"motif_consistency": motif_consistency,
+		"motif_repeat_coverage": float(mapped_to_motif) / float(maxi(notes.size(), 1)),
+		"dynamic_correlation": dynamic_correlation,
+	}
+
+
+func _ergonomics_metrics(notes: Array, duration: float) -> Dictionary:
+	var group_times: Array[float] = []
+	var group_lanes: Array[int] = []
+	var group_types: Array[String] = []
+	var i := 0
+	while i < notes.size():
+		var note: Dictionary = notes[i]
+		var time_sec := float(note["time_sec"])
+		var lanes: Array[int] = []
+		var type_token := ""
+		while i < notes.size() and absf(float((notes[i] as Dictionary)["time_sec"]) - time_sec) < 0.0015:
+			var current: Dictionary = notes[i]
+			lanes.append(int(current["lane"]))
+			if type_token.is_empty():
+				type_token = String(current.get("pattern", ""))
+				if type_token.is_empty():
+					type_token = String(current["type"])
+			i += 1
+		group_times.append(time_sec)
+		group_lanes.append(lanes[0] if lanes.size() == 1 else -1)
+		group_types.append("chord" if lanes.size() > 1 else type_token)
+	var intervals: Array[float] = []
+	for index in range(1, group_times.size()):
+		intervals.append((group_times[index] - group_times[index - 1]) * 1000.0)
+	var sorted_intervals := intervals.duplicate()
+	sorted_intervals.sort()
+	var p95 := 0.0
+	if not sorted_intervals.is_empty():
+		p95 = float(sorted_intervals[clampi(int(floor(float(sorted_intervals.size() - 1) * 0.95)), 0, sorted_intervals.size() - 1)])
+	var same_lane_repeats := 0
+	var last_lane := -1
+	for lane in group_lanes:
+		if lane >= 0 and lane == last_lane:
+			same_lane_repeats += 1
+		last_lane = lane
+	var longest_fast_run_ms := 0.0
+	var fast_start := 0
+	for index in range(1, group_times.size()):
+		if (group_times[index] - group_times[index - 1]) > 0.17:
+			fast_start = index
+		longest_fast_run_ms = maxf(longest_fast_run_ms, (group_times[index] - group_times[fast_start]) * 1000.0)
+	var chord_groups := 0
+	var hold_groups := 0
+	var roll_groups := 0
+	for token in group_types:
+		if token == "chord":
+			chord_groups += 1
+		elif token == "hold":
+			hold_groups += 1
+		elif token == "roll":
+			roll_groups += 1
+	return {
+		"group_count": group_times.size(),
+		"min_interval_ms": float(sorted_intervals[0]) if not sorted_intervals.is_empty() else 0.0,
+		"p95_interval_ms": p95,
+		"same_lane_repeat_ratio": float(same_lane_repeats) / float(maxi(group_times.size() - 1, 1)),
+		"longest_fast_run_ms": longest_fast_run_ms,
+		"pause_ratio": 1.0 - float(group_times.size()) / float(maxi(int(duration), 1)) if duration > 0.0 else 0.0,
+		"chord_ratio": float(chord_groups) / float(maxi(group_times.size(), 1)),
+		"hold_ratio": float(hold_groups) / float(maxi(group_times.size(), 1)),
+		"roll_ratio": float(roll_groups) / float(maxi(group_times.size(), 1)),
+	}
+
+
+func _pearson(a: Array[float], b: Array[float]) -> float:
+	var n := mini(a.size(), b.size())
+	if n < 3:
+		return 0.0
+	var mean_a := 0.0
+	var mean_b := 0.0
+	for i in n:
+		mean_a += a[i]
+		mean_b += b[i]
+	mean_a /= float(n)
+	mean_b /= float(n)
+	var numerator := 0.0
+	var var_a := 0.0
+	var var_b := 0.0
+	for i in n:
+		var da := a[i] - mean_a
+		var db := b[i] - mean_b
+		numerator += da * db
+		var_a += da * da
+		var_b += db * db
+	if var_a <= 1e-12 or var_b <= 1e-12:
+		return 0.0
+	return clampf(numerator / sqrt(var_a * var_b), -1.0, 1.0)
 
 
 func _summarize_track(
 	entry: Dictionary,
 	analysis: Dictionary,
 	analysis_ms: float,
-	charts: Array[Dictionary]
+	prepare_ms: float,
+	charts: Array[Dictionary],
+	determinism_ok: bool = false
 ) -> Dictionary:
 	var valid: Array[Dictionary] = []
 	for chart_v: Variant in charts:
@@ -327,6 +652,7 @@ func _summarize_track(
 		"tempo_confidence": float(analysis.get("tempo_confidence", 0.0)),
 		"beat_zero_sec": float(analysis.get("beat_zero_sec", 0.0)),
 		"analysis_ms": analysis_ms,
+		"prepare_ms": prepare_ms,
 		"event_count": (analysis.get("events", []) as Array).size(),
 		"chart_count": valid.size(),
 		"avg_note_count": 0.0,
@@ -336,6 +662,7 @@ func _summarize_track(
 		"avg_generation_ms": 0.0,
 		"by_difficulty": {},
 		"seed_diversity": _seed_diversity(valid),
+		"determinism_ok": determinism_ok,
 	}
 	if valid.is_empty():
 		return summary
@@ -344,6 +671,12 @@ func _summarize_track(
 	var onset_med_sum := 0.0
 	var note_sum := 0.0
 	var gen_sum := 0.0
+	var focus_sum := 0.0
+	var phrase_sum := 0.0
+	var dynamic_sum := 0.0
+	var explained_sum := 0.0
+	var motif_sum := 0.0
+	var motif_count := 0
 	var by_difficulty: Dictionary = {}
 	for chart: Dictionary in valid:
 		ghost_sum += float(chart["ghost_ratio"])
@@ -351,6 +684,13 @@ func _summarize_track(
 		onset_med_sum += float(chart["onset_median_ms"])
 		note_sum += float(chart["note_count"])
 		gen_sum += float(chart["generation_ms"])
+		focus_sum += float(chart.get("focus_consistency", 0.0))
+		phrase_sum += float(chart.get("phrase_integrity", 0.0))
+		dynamic_sum += float(chart.get("dynamic_correlation", 0.0))
+		explained_sum += float(chart.get("explained_note_ratio", 0.0))
+		if float(chart.get("motif_consistency", -1.0)) >= 0.0:
+			motif_sum += float(chart["motif_consistency"])
+			motif_count += 1
 		var diff := String(chart["difficulty"])
 		if not by_difficulty.has(diff):
 			by_difficulty[diff] = {"charts": 0, "avg_notes": 0.0, "avg_ghost": 0.0, "avg_onset50": 0.0}
@@ -372,6 +712,13 @@ func _summarize_track(
 	summary["avg_onset_within_50ms"] = onset50_sum / count
 	summary["avg_onset_median_ms"] = onset_med_sum / count
 	summary["avg_generation_ms"] = gen_sum / count
+	summary["avg_focus_consistency"] = focus_sum / count
+	summary["avg_phrase_integrity"] = phrase_sum / count
+	summary["avg_dynamic_correlation"] = dynamic_sum / count
+	summary["avg_explained_note_ratio"] = explained_sum / count
+	summary["avg_motif_consistency"] = motif_sum / float(motif_count) if motif_count > 0 else -1.0
+	summary["difficulty_progression"] = _difficulty_progression(valid)
+	summary["seed_difficulty_parity"] = _seed_difficulty_parity(valid)
 	return summary
 
 
@@ -388,21 +735,110 @@ func _seed_diversity(charts: Array[Dictionary]) -> Dictionary:
 	var timing_diffs: Array[float] = []
 	var pattern_diffs: Array[float] = []
 	var mirror_ratios: Array[float] = []
+	var note_diffs: Array[float] = []
+	var type_diffs: Array[float] = []
+	var non_mirror_diffs: Array[float] = []
 	for key_v: Variant in buckets.keys():
 		var items: Array = buckets[key_v]
 		for i in items.size():
 			for j in range(i + 1, items.size()):
-				var cmp := _compare_two_charts(items[i] as Dictionary, items[j] as Dictionary)
+				var ca: Dictionary = items[i]
+				var cb: Dictionary = items[j]
+				var cmp := _compare_two_charts(ca, cb)
 				lane_diffs.append(float(cmp["lane_diff_ratio"]))
 				timing_diffs.append(float(cmp["timing_diff_ratio"]))
 				pattern_diffs.append(float(cmp["pattern_diff_ratio"]))
 				mirror_ratios.append(float(cmp["mirror_ratio_of_lane_diffs"]))
+				note_diffs.append(
+					absf(float(ca["note_count"]) - float(cb["note_count"]))
+					/ float(maxi(maxi(int(ca["note_count"]), int(cb["note_count"])), 1))
+				)
+				var type_delta := (
+					absf(float(ca["chord_count"]) - float(cb["chord_count"]))
+					+ absf(float(ca["hold_count"]) - float(cb["hold_count"]))
+					+ absf(float(ca["roll_note_count"]) - float(cb["roll_note_count"]))
+				) / float(maxi(maxi(int(ca["note_count"]), int(cb["note_count"])), 1))
+				type_diffs.append(type_delta)
+				non_mirror_diffs.append(float(cmp["timing_diff_ratio"]) + float(cmp["pattern_diff_ratio"]))
 	return {
 		"pairs": lane_diffs.size(),
 		"avg_lane_diff": _average(lane_diffs),
 		"avg_timing_diff": _average(timing_diffs),
 		"avg_pattern_diff": _average(pattern_diffs),
+		"avg_note_diff": _average(note_diffs),
+		"avg_type_count_diff": _average(type_diffs),
+		"avg_non_mirror_diff": _average(non_mirror_diffs),
 		"avg_mirror_ratio_of_lane_diffs": _average(mirror_ratios),
+	}
+
+
+func _difficulty_progression(charts: Array[Dictionary]) -> Dictionary:
+	var order := ["low", "mid", "high", "extra"]
+	var by_diff := {}
+	for diff in order:
+		var nps_sum := 0.0
+		var ghost_sum := 0.0
+		var count := 0
+		for chart: Dictionary in charts:
+			if String(chart["difficulty"]) == diff:
+				nps_sum += float(chart["notes_per_second"])
+				ghost_sum += float(chart["ghost_ratio"])
+				count += 1
+		by_diff[diff] = {
+			"nps": nps_sum / float(maxi(count, 1)),
+			"ghost": ghost_sum / float(maxi(count, 1)),
+		}
+	var monotonic := 0
+	var pairs := 0
+	for index in range(1, order.size()):
+		var previous: Dictionary = by_diff[order[index - 1]]
+		var current: Dictionary = by_diff[order[index]]
+		pairs += 1
+		if float(current["nps"]) >= float(previous["nps"]) - 0.03:
+			monotonic += 1
+	var low_nps := float((by_diff["low"] as Dictionary)["nps"])
+	var extra_nps := float((by_diff["extra"] as Dictionary)["nps"])
+	return {
+		"nps_by_difficulty": {
+			"low": low_nps,
+			"mid": float((by_diff["mid"] as Dictionary)["nps"]),
+			"high": float((by_diff["high"] as Dictionary)["nps"]),
+			"extra": extra_nps,
+		},
+		"monotonic_pair_ratio": float(monotonic) / float(maxi(pairs, 1)),
+		"extra_to_low_nps_ratio": extra_nps / maxf(low_nps, 0.01),
+	}
+
+
+func _seed_difficulty_parity(charts: Array[Dictionary]) -> Dictionary:
+	var by_diff := {}
+	for chart: Dictionary in charts:
+		var diff := String(chart["difficulty"])
+		if not by_diff.has(diff):
+			by_diff[diff] = {}
+		var by_seed: Dictionary = by_diff[diff]
+		var seed_key := int(chart["seed"])
+		if not by_seed.has(seed_key):
+			by_seed[seed_key] = []
+		(by_seed[seed_key] as Array).append(float(chart["notes_per_second"]))
+	var spreads: Array[float] = []
+	var per_diff := {}
+	for diff_v: Variant in by_diff.keys():
+		var by_seed: Dictionary = by_diff[diff_v]
+		var means: Array[float] = []
+		for seed_v: Variant in by_seed.keys():
+			means.append(_average(by_seed[seed_v]))
+		if means.is_empty():
+			continue
+		var mean_all := _average(means)
+		var minimum := float(means.min())
+		var maximum := float(means.max())
+		var spread := (maximum - minimum) / maxf(mean_all, 0.01)
+		spreads.append(spread)
+		per_diff[String(diff_v)] = spread
+	return {
+		"avg_nps_spread_ratio": _average(spreads),
+		"by_difficulty": per_diff,
 	}
 
 
@@ -464,12 +900,33 @@ func _summarize_overall(charts: Array[Dictionary]) -> Dictionary:
 	var onset50 := 0.0
 	var notes := 0.0
 	var gen_ms := 0.0
+	var focus := 0.0
+	var phrase := 0.0
+	var motif := 0.0
+	var motif_charts := 0
+	var dynamic := 0.0
+	var explained := 0.0
+	var fast_run := 0.0
+	var min_interval := 0.0
+	var min_interval_count := 0
 	var by_genre: Dictionary = {}
 	for chart: Dictionary in charts:
 		ghost += float(chart["ghost_ratio"])
 		onset50 += float(chart["onset_within_50ms"])
 		notes += float(chart["note_count"])
 		gen_ms += float(chart["generation_ms"])
+		focus += float(chart.get("focus_consistency", 0.0))
+		phrase += float(chart.get("phrase_integrity", 0.0))
+		dynamic += float(chart.get("dynamic_correlation", 0.0))
+		explained += float(chart.get("explained_note_ratio", 0.0))
+		if float(chart.get("motif_consistency", -1.0)) >= 0.0:
+			motif += float(chart["motif_consistency"])
+			motif_charts += 1
+		var ergo: Dictionary = chart.get("ergonomics", {})
+		fast_run += float(ergo.get("longest_fast_run_ms", 0.0))
+		if float(ergo.get("min_interval_ms", 0.0)) > 0.0:
+			min_interval += float(ergo.get("min_interval_ms", 0.0))
+			min_interval_count += 1
 		var genre := String(chart.get("genre", "Unknown"))
 		if not by_genre.has(genre):
 			by_genre[genre] = {"charts": 0, "avg_ghost": 0.0, "avg_onset50": 0.0, "avg_notes": 0.0}
@@ -491,6 +948,13 @@ func _summarize_overall(charts: Array[Dictionary]) -> Dictionary:
 		"avg_ghost_ratio": ghost / count,
 		"avg_onset_within_50ms": onset50 / count,
 		"avg_generation_ms": gen_ms / count,
+		"avg_focus_consistency": focus / count,
+		"avg_phrase_integrity": phrase / count,
+		"avg_motif_consistency": motif / float(motif_charts) if motif_charts > 0 else -1.0,
+		"avg_dynamic_correlation": dynamic / count,
+		"avg_explained_note_ratio": explained / count,
+		"avg_longest_fast_run_ms": fast_run / count,
+		"avg_min_group_interval_ms": min_interval / float(maxi(min_interval_count, 1)),
 		"by_genre": by_genre,
 	}
 
@@ -548,7 +1012,7 @@ func _median(values: Array[float]) -> float:
 	return float(sorted[sorted.size() / 2])
 
 
-func _average(values: Array[float]) -> float:
+func _average(values: Array) -> float:
 	if values.is_empty():
 		return 0.0
 	var total := 0.0

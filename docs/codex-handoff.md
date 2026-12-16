@@ -19,137 +19,223 @@
    godot --headless --path . --import
    godot --headless --path . --script res://tests/run_tests.gd
    godot --headless --path . --script res://tests/run_app_flow.gd
+   godot --headless --path . --script res://tests/run_v2_tests.gd
    ```
-5. Обнови оба файла по `LOGGING PROTOCOL` и закоммить их вместе со своим этапом.
+5. Обнови оба лога по `LOGGING PROTOCOL` и закоммить их вместе со своим этапом.
 
 ## 1. CURRENT STATE
 
-**Обновлено:** 2026-12-16. Идёт мастер-задача **Musical Intelligence & Adaptive Mapping Engine V2**; Phase 0 (baseline + корпус) завершён, Phase 1–10 в работе.
+**Обновлено:** 2026-12-16. Мастер-задача **Musical Intelligence & Adaptive
+Mapping Engine V2** реализована и интегрирована. Код, тесты, benchmark и
+документация готовы к коммиту/пушу; тяжёлые neural-модели и человеческие
+плейтесты остаются следующими направлениями, а не скрытыми заглушками.
 
-**Продукт:** Godot 4.7.2, Forward+, Jolt Physics, 2-key Active Scan (F — левая половина, J — правая), автогенерация карт из MP3/WAV/OGG.
+**Продукт:** Godot 4.7.2, Forward+, Jolt Physics, 2-key Active Scan (F — левая
+половина, J — правая), автогенерация карт из MP3/WAV/OGG.
 
-- **Геймплей:** раскладко-независимый ввод F/J, 3-секундный отсчёт, пауза/продолжение/рестарт, механики Tap / Chord / Hold / Roll / Transfer / Independent Hold / Release, интро-пауза без сложных паттернов.
-- **Анализ и генератор:** пятиполосный анализатор (`kick/bass/melody/snare/air`), BPM/phase/confidence, расчёт карты в фоновом `Thread` с кэшами анализов и карт, `music_rhythm_phrases_v7`, детерминированный seed.
-- **Длительности удержаний:** обычный hold 25% прохода, independent 50%, возможны полноэкранные hold, редкие hold на 2–3 экрана; transfer обычно 25%+25%, иногда 50%+50% (весь проход). Многопроходный hold рисуется по сегментам с `HOLD xN`.
-- **Окна оценки:** тап/голова `45/90/140 мс`; отпускание hold `110/190/280 мс`, передержка дольше окна даёт итог не выше Good. Цель отпускания золотая, с сужающимся кольцом и пульсом в окне.
-- **Ролл:** механика удержания `F+J` (`hold_both`), визуально две параллельные hold-капсулы с аккордовой связкой и общим курсором; legacy-режим `alternate` сохранён.
-- **Сцены/UI:** `scenes/ui/parallax_backdrop.tscn` — многослойный `Parallax2D`-фон; `scenes/ui/hub.tscn` + `hub_theme.tres` + `scripts/ui/hub.gd` — HUB `PLAY / LIBRARY / SETTINGS` на реальных `Control`, `Button`, `ItemList`, `ProgressBar`. Меню больше не рисуется через `_draw()`.
-- **Что ещё рисуется в `_draw()`:** игровое поле, ноты, HUD, пауза, отсчёт и экран результата в `scripts/main.gd` — следующие кандидаты на перенос в сцены.
-- **Библиотека:** 5 встроенных треков Kevin MacLeod (CC BY 4.0), локальный Snake Eyes (ignored, не коммитится), fallback Monkeys, опциональная загрузка пользовательских файлов.
-- **Исследованный разрыв:** классика/джаз ломаются из-за смешения спектральных полос с музыкальными ролями и фиксированной 16-й сетки; детали и цифры — в `docs/dev-log.md`, запись «исследование: почему классика…».
+- **Геймплей:** F/J без привязки к раскладке, 3-секундный отсчёт,
+  пауза/restart/меню, окна 45/90/140 мс, release hold 110/190/280 мс,
+  Tap / Chord / Hold / Roll (`hold_both`) / Transfer / Independent Hold.
+- **Аудио:** обязательный Native GDScript analyzer: 5 полос, multi-band flux,
+  HPSS-proxy, spectral shape, Goertzel pitch/chroma, BPM/phase;
+  `analysis_version=2` + `source_sha256`. Optional advanced:
+  `BEAT_ADVANCED_ANALYZER=1` -> `tools/advanced_audio_analyzer.py`
+  (Python/NumPy/SciPy/soundfile), SHA-кэш и автоматический fallback.
+- **Musical Intelligence:** `scripts/audio/music_intelligence.gd` ->
+  Musical Event Graph (роли/confidence/salience/source/mapping_reason),
+  Adaptive Tempo Map (straight/swing/triplet + local segments + grid/soft/
+  onset_anchored), Structure (SSM/novelty), Phrases, Motifs, Adaptive Focus
+  (Viterbi + hysteresis), Section Mapping Plan, Unified Skeleton (tiers 0..4).
+- **Generator V2:** `music_intelligence_chart_v2`; two-key musical grammar,
+  focus/role-aware выбор, motif slot/lane memory, progressive difficulty от
+  общего skeleton, seeded interpretation 101/202/303, `chart_id`/`chart_hash`,
+  provenance каждой ноты; формат `2k_active_scan` v2 сохранён.
+- **HUB / Seeds / Results:** `SEED 01/02/03` (кнопки + клавиша S), `CHART FOCUS`,
+  `timing mode`, лучший результат/FC/mastery; отдельные результаты в
+  `user://beat_results_v2.json` по `chart_id`; analysis/event/skeleton/chart
+  caches; F3 developer overlay.
+- **Dev tools:** `tools/inspect_chart.gd`, `compare_charts.gd`,
+  `inspect_track_intelligence.gd`, `audit_intelligence.gd`,
+  `audit_advanced_backend.gd`, `export_chart_clicks.py`,
+  `benchmark_musical_engine.gd`.
 
 ## 2. ACTIVE WORK / NEXT ACTION
 
-**Цель:** мастер-задача `docs/tasks/musical-intelligence-v2.md` — полноценная система музыкальной интерпретации и генерации карт V2 с сохранением 2-key Active Scan.
+**Цель:** задача V2 завершена; незавершённых изменений кода нет. Следующая
+работа — верификация и расширение, а не починка текущего pipeline.
 
 **Статус фаз:**
-- `[x] Phase 0` — аудит, baseline v7 (`docs/benchmarks/baseline_v7.json`, 13 треков / 156 карт), синтетический корпус `assets/audio/fixtures/intelligence/`.
-- `[~] Phase 1` — исследование open-source (2 субагента + web), выбор native/advanced архитектуры.
-- `[ ] Phase 2–10` — Event Graph, Adaptive Tempo Map, Structure/Focus/Skeleton, Grammar/Motifs/Difficulty, Seed System, Advanced Analyzer, QA/DevTools, Refinement, Final Integration.
+- `[x]` Phase 0 — baseline v7, синтетический корпус (7 WAV), benchmark.
+- `[x]` Phase 1 — MIR/генераторы/лицензии исследованы, выбраны Native + optional SciPy sidecar.
+- `[x]` Phase 2 — Musical Event Graph, роли/confidence, HPSS/pitch/chroma, advanced bridge.
+- `[x]` Phase 3 — adaptive tempo map, grid/soft/onset, swing/triplet, local segments, adaptive passes.
+- `[x]` Phase 4 — structure/SSM/novelty, phrases, motifs, Viterbi focus, section plan, skeleton.
+- `[x]` Phase 5 — two-key grammar, motif memory, progressive difficulty, ergonomics/guards.
+- `[x]` Phase 6 — 3 seeds, profiles, parity/determinism, caches, chart identity, results, HUB UI.
+- `[x]` Phase 7 — optional Python/NumPy/SciPy sidecar + cache/fallback; neural providers documented as next.
+- `[x]` Phase 8 — QA metrics, benchmark v2, diagnostics overlay/tools, click exporter, tests.
+- `[x]` Phase 9 — refinement: fixed variable-tempo alignment (100%), roll guard sanitize, pitch performance 2-3x.
+- `[x]` Phase 10 — game/HUB/loader/cache integration, final tests/audit/benchmark.
 
-**Грязные файлы (не коммитить как чужие):** `project.godot` (локальная правка владельца), `AGENTS.md`, `.ai/`. Наши файлы этапа перечислены в `git status`; коммитить только явные пути.
+**Грязные файлы (не коммитить как чужие):** `project.godot`, `AGENTS.md`, `.ai/`.
+Проверять `git status --short` перед коммитом; индексировать только файлы V2.
 
-**Точная следующая команда / действие:** продолжить Phase 1–2 — реализовать Musical Event Graph и обогатить Native Analyzer (HPSS-признаки, chroma/pitch, роли, timing confidence), затем перестроить timing/structure/skeleton и генератор.
-
-> **Если работа прервана на середине — замени этот раздел на:**
-> - `[x] Сделано и проверено:` …
-> - `[~] В процессе (НЕ проверено):` …
-> - `[ ] Осталось:` …
-> - `Грязные файлы / не коммитить:` …
-> - `Точная следующая команда / действие:` …
+**Точная следующая команда / действие:** закоммитить и запушить итоговый V2
+этап; затем (по желанию владельца) провести слепой плейтест 3 seeds ×
+difficulties и добавить независимый ground truth/neural provider pack.
 
 ## 3. INVARIANTS
 
-- **Управление:** только две игровые клавиши F/J; ввод не зависит от раскладки (действия + physical key + кириллический fallback). Мышь в геймплее не участвует.
-- **Тайминг:** 3-секундный отсчёт; пауза замораживает часы; тап/голова 45/90/140 мс; отпускание hold 110/190/280 мс; ранний срыв дальше окна — Miss; передержка — не выше Good.
-- **Механики:** Roll — одновременное удержание F+J; Transfer — отпустить исходную и удерживать целевую; Independent Hold разрешает тапы другой рукой; Chord — две ноты F+J.
-- **Карты:** формат `2k_active_scan` v2, валидация `ChartLoader`; генерация детерминирована seed; `scan.passes` — явные границы проходов; переменный темп пока не поддерживается.
-- **Архитектура:** правила/тайминг отделены от рендера; UI и фон — редактируемые сцены/узлы, не процедульные `_draw()`-меню/фон; игровое поле и HUD пока остаются в `main.gd`.
-- **Git/workspace:** `git -c safe.directory="C:/Users/woneshot/Documents/BEat!t"`; локальную правку `project.godot` не коммитить и не откатывать; посторонние `AGENTS.md`/`.ai` не включать в коммиты.
-- **Логи:** только эти два файла; факты, цифры, пути и проверки; без пересказа чата.
+- **Управление:** только F/J, независимо от раскладки (actions + physical key +
+  Cyrillic unicode fallback). Мышь в геймплее не участвует.
+- **Тайминг:** 3-секундный отсчёт; пауза замораживает часы; тап/голова
+  45/90/140 мс; release hold 110/190/280 мс; ранний срыв дальше окна — Miss,
+  передержка — не выше Good.
+- **Механики:** Roll — F+J hold (`hold_both`); Transfer — release source +
+  press target в той же точке; Independent Hold — вторая рука продолжает
+  тапать; Chord — F+J. `alternate` roll остался legacy.
+- **Карты:** `2k_active_scan` v2, `ChartLoader.validate`; `scan.passes` —
+  contiguous явные границы; `variable_tempo_supported` теперь может быть true,
+  но старые v2-карты без этого поля валидны.
+- **Детерминизм:** одинаковый audio + versions + options + seed -> одинаковые
+  notes/chart_id; анализ один раз, генерация ~16 мс; смена seed не
+  перезапускает анализ.
+- **Метрики:** ghost/onset — эвристические self-referential; не заявлять
+  человеческое качество без плейтеста.
+- **Git/workspace:** `git -c safe.directory="C:/Users/woneshot/Documents/BEat!t"`;
+  не трогать/не коммитить `project.godot`, `AGENTS.md`, `.ai/`.
+- **Логи:** ровно два файла; факты, цифры, пути, проверки; без пересказа чата.
 
 ## 4. ARCHITECTURE MAP
 
 | Область | Ключевые файлы |
 |---|---|
-| Точка входа/оркестрация | `scenes/main/main.tscn`, `scripts/main.gd` (состояние, ввод, расчёт, игровой рендер, HUD/оверлеи) |
-| HUB | `scenes/ui/hub.tscn`, `scenes/ui/hub_theme.tres`, `scripts/ui/hub.gd` |
-| Фон | `scenes/ui/parallax_backdrop.tscn`, `scripts/ui/parallax_backdrop.gd`, `scenes/ui/components/*` |
-| Настройки/тюнинг | `scripts/gameplay/game_settings.gd` (сложности, скорости, `PATTERN_OPTIONS`, окна, размеры hold, параллакс, пути) |
-| Правила/сессия | `scripts/gameplay/game_rules.gd`, `game_session.gd` (оценки, hold, roll, transfer, release) |
-| Таймлайн/формат | `scripts/gameplay/scan_timeline.gd`, `chart_loader.gd` (проходы, валидация v2) |
-| Генератор | `scripts/gameplay/beatmap_generator.gd` (`music_rhythm_phrases_v7`) |
-| Аудио | `scripts/audio/audio_analyzer.gd`, `track_pipeline.gd`, `track_library.gd` |
-| Библиотека | `assets/audio/library/catalog.json`, `CREDITS.md` (5 CC BY 4.0 треков) |
-| Проверки | `tests/run_tests.gd`, `tests/run_app_flow.gd`, `tools/audit_music_library.gd` |
+| Точка входа/оркестрация | `scenes/main/main.tscn`, `scripts/main.gd` (состояние, ввод, кэши, worker, HUD/overlay, F3) |
+| HUB | `scenes/ui/hub.tscn`, `hub_theme.tres`, `scripts/ui/hub.gd` (Play/Library/Settings, SeedRow, focus/progress) |
+| Фон | `scenes/ui/parallax_backdrop.tscn`, `scripts/ui/parallax_backdrop.gd` |
+| Настройки | `scripts/gameplay/game_settings.gd` (окна, сложности, скорости, `CHART_SEEDS`, `PATTERN_OPTIONS`) |
+| Правила/сессия | `scripts/gameplay/game_rules.gd`, `game_session.gd` |
+| Формат/таймлайн | `scripts/gameplay/chart_loader.gd`, `scan_timeline.gd` |
+| Аудио | `scripts/audio/audio_analyzer.gd`, `advanced_analyzer_bridge.gd`, `track_pipeline.gd`, `track_library.gd` |
+| Музыкальный интеллект | `scripts/audio/music_intelligence.gd` |
+| Генератор V2 | `scripts/gameplay/beatmap_generator.gd` |
+| Результаты | `scripts/gameplay/result_store.gd` |
+| Проверки | `tests/run_tests.gd`, `run_app_flow.gd`, `run_v2_tests.gd`, `tools/audit_music_library.gd` |
+| Benchmark/docs | `tools/benchmark_musical_engine.gd`, `docs/benchmarks/*.json`, `docs/architecture/musical-intelligence-v2.md`, `docs/tasks/musical-intelligence-v2.md` |
 
 ## 5. DECISIONS
 
-- **D-001 — Две клавиши F/J навсегда.** Никаких дополнительных игровых клавиш; раскладка не должна влиять на ввод. Причина: выбранная механика 2-key Active Scan.
-- **D-002 — Детерминированная валидируемая генерация.** Один seed + анализ + опции дают одинаковую карту; формат v2 проверяется загрузчиком. Переменный темп пока вне рамок.
-- **D-003 — Ролл = удержание аккорда.** Механика `hold_both`; визуал — две параллельные hold-капсулы, аккордовая линия на голове и общий курсор. Лестница/россыпь шариков отвергнуты; `alternate` оставлен только как обратимый legacy-переключатель.
-- **D-004 — Отпускание hold добрее к Perfect.** Отдельные окна 110/190/280 мс; позднее удержание ограничивает итог Good; золотая цель и сужающееся кольцо показывают момент отпускания.
-- **D-005 — Длины hold/transfer по долям прохода.** По умолчанию 25% (independent 50%); допускаются полные hold и редкие 2–3-экранные, transfer 25%+25% или 50%+50%. Выбор длинный/короткий детерминирован (не от seed), `hold_busy_until` исключает пересечение hold.
-- **D-006 — UI и фон только сценами.** Процедурные меню/фон удалены; HUB и `Parallax2D`-фон редактируются в Godot. Игровое поле/HUD/оверлеи ещё предстоит перенести из `main.gd`.
-- **D-007 — Производительность важна.** Меню не перерисовывается каждый кадр ради параллакса; кэши сессии/анализов/карт; `PARALLAX_MENU_FPS = 20`.
-- **D-008 — Проблема классики/джаза признана архитектурной.** Пяти полос и фиксированной 16-й сетки недостаточно: `Hall of the Mountain King` — confidence 0.154, 44.9% атак в 25 мс, 31/311 нот без атаки в 90 мс, 242/566 событий ошибочно `kick`. Нужны роли инструментов, timing confidence/onset-anchored, section mapping plan и объяснимые ноты. Решение о native/deep-варианте ещё не принято.
+- **D-001 — Две клавиши F/J навсегда.** 2-key Active Scan — фундамент игры.
+- **D-002 — Детерминированная валидируемая генерация.** Seed + analysis +
+  options + versions дают один результат; chart v2 проверяется загрузчиком.
+- **D-003 — Roll = удержание аккорда (`hold_both`).** Legacy `alternate` сохранён.
+- **D-004 — Отпускание hold добрее к Perfect (110/190/280 мс).** Поздняя
+  передержка ограничивает итог Good.
+- **D-005 — Длины hold/transfer в долях прохода.** Обычный 25%, independent
+  50%, полные и редкие 2–3-экранные; transfer 25%+25% или 50%+50%; guard и
+  `lane_busy_until` исключают пересечения. Seed-профили 101/202/303 меняют
+  длительности музыкально обоснованно, сохраняя допустимые границы.
+- **D-006 — UI/фон сценами.** HUB/Parallax — реальные узлы; игровое поле/HUD
+  пока в `_draw()` `main.gd`.
+- **D-007 — Производительность важна.** Меню не перерисовывается каждый кадр;
+  кэши analysis/event/skeleton/chart; `PARALLAX_MENU_FPS=20`; pitch Goertzel
+  децимируется.
+- **D-008 — Причина проблемы классики/джаза архитектурная.** Нужны роли,
+  timing confidence, structure/focus/skeleton и объяснимые ноты, а не только
+  коэффициенты старой эвристики.
+- **D-009 — Native обязателен, advanced опционален.** `BEAT_ADVANCED_ANALYZER=1`
+  запускает локальный SciPy sidecar; ошибка/отсутствие Python -> Native
+  fallback; neural-модели не входят в обязательный runtime.
+- **D-010 — Роли вероятностные.** `VOCAL` не выбирается без сильных
+  доказательств; `role_scores/source/mapping_reason` объясняют выбор.
+- **D-011 — Единое время разделено с визуалом.** Timing confidence выбирает
+  grid/soft/onset; переменный темп использует локальные сегменты и явные
+  contiguous `scan.passes`; линия не прыгает и судейство не меняется.
+- **D-012 — Один skeleton для всех сложностей и сидов.** Focus Viterbi с
+  hysteresis, tier 0..4, motif memory для узнаваемых повторов, прогрессивная
+  детализация без спама.
+- **D-013 — Seed = музыкальная интерпретация.** 101 melodic_arc, 202
+  groove_pulse, 303 ensemble_weave; меняют события/аккордовые доли/holds/lane,
+  сохраняя плотность и детерминизм.
+- **D-014 — Идентичность и результаты.** `chart_id`/`chart_hash` версионированы;
+  `ResultStore` хранит результаты раздельно по `chart_id` и показывает mastery
+  по трём сидам в HUB.
+- **D-015 — Диагностика встроена.** F3 overlay, CLI inspect/compare/audit,
+  benchmark v2, click WAV exporter; всё developer-only/по запросу.
 
 ## 6. VERIFICATION BASELINE
 
-Последний полный прогон (после этапа 23 / HUB):
+Последний полный прогон после V2-интеграции:
 
 ```sh
 godot --headless --path . --import
-# OK, без ошибок
+# OK без ошибок
 godot --headless --path . --script res://tests/run_tests.gd
 # ALL TESTS PASSED (598 checks)
 godot --headless --path . --script res://tests/run_app_flow.gd
 # APP FLOW PASSED (95 checks)
+godot --headless --path . --script res://tests/run_v2_tests.gd
+# V2 TESTS PASSED (119 checks)
 godot --headless --path . --script res://tools/audit_music_library.gd
-# 45/45 комбинаций без ошибок (последний прогон на этапе 22, генератор с тех пор не менялся)
+# 45/45 комбинаций difficulty×speed без roll/transfer/layout ошибок
+godot --headless --path . --script res://tools/benchmark_musical_engine.gd --   --output=res://docs/benchmarks/v2_final.json --label=v2_final
+# 156 карт: ghost 0.41%, onset<50ms 99.41%, determinism 13/13
 ```
 
-Визуально проверены 1920×1080: HUB `PLAY / LIBRARY / SETTINGS`, оверлей расчёта, `LEVEL READY`, длинный 3-экранный hold (`HOLD x3/x2`), цель отпускания.
+Метрики v7 -> v2: ghost **9.20% -> 0.41%**, onset<50ms **87.09% -> 99.41%**,
+focus consistency **0.830**, phrase integrity **0.977**, motif **0.650**,
+seed non-mirror diff **20.15%** (timing 6.45%, pattern 13.71%), seed NPS
+spread 0–2.7%. Классика Hall: ghost 10.4% -> 0.4%, onset<50 77.0% -> 99.6%;
+Snake Eyes: 9.0% -> 1.1% / 84.4% -> 98.9%; Ambient: 59.3% -> 0%, 18.6% -> 100%;
+Rubato: 13.5% -> 0%, 86.5% -> 100%; Variable Tempo: 100% onset<50.
 
-Ограничения: экспортного профиля нет; переменный темп не поддержан; классика/джаз требуют нового маппинга.
+Performance: Native analysis avg ~264 мс synthetic / ~4.7 с real track;
+prepare 1–10 мс synthetic / 62–747 мс real; generation avg 16.9 мс.
+Advanced sidecar Voxel MP3 ~2.0 с first run, cache hit repeat.
+
+Ограничения: роли — акустические эвристики; локальный tempo map сегментный;
+motif consistency ~0.65; dynamic correlation синтетики может быть низкой;
+neural providers не бандлятся; ручной плейтест/визуальная проверка SeedRow
+ещё не проводились. Подробно: `docs/architecture/musical-intelligence-v2.md`.
 
 ## 7. RECENT HANDOFFS
 
-> Держать здесь не больше 4 последних записей; подробности и старые этапы — в `docs/dev-log.md`.
+> Держать здесь не больше 4 последних записей; подробности и старые этапы —
+> в `docs/dev-log.md`.
+
+### 2026-12-16 — Musical Intelligence V2: финальная интеграция
+- **Сделано:** Event Graph + adaptive tempo + structure/focus/skeleton + two-key
+  grammar + motif memory + 3 seeds + HUB seed UI/results + caches/chart_id +
+  optional SciPy sidecar + F3/CLI diagnostics + benchmark/QA.
+- **Проверка:** 598 + 95 + 119 tests PASS, 45/45 audit, 13/13 determinism;
+  ghost 9.20% -> 0.41%, onset<50 87.09% -> 99.41%, seed non-mirror 20.15%.
+- **Ограничения:** neural models/provider pack и человеческий плейтест впереди.
+- **Следующий шаг:** финальный commit+push; затем blind playtest/ground truth.
 
 ### 2026-12-16 — Phase 0 V2: baseline и музыкальный корпус
-- **Сделано:** `docs/tasks/musical-intelligence-v2.md`, `tools/benchmark_musical_engine.gd`, `tools/generate_musical_corpus.py`, 7 синтетических WAV в `assets/audio/fixtures/intelligence/`, `docs/benchmarks/baseline_v7.json` (13 треков × 12 карт = 156).
-- **Baseline v7:** ghost 9.2%, onset<50ms 87.1%; Hall of the Mountain King ghost 10.4% / onset<50ms 77.0%; Ambient Pad ghost 59.3% / onset<50ms 18.6%; `pattern_diff` между сидами 0.000 (сиды меняют почти только зеркало F/J).
-- **Следующий шаг:** Phase 1–2 (Event Graph, роли, timing confidence).
+- **Сделано:** `docs/tasks/musical-intelligence-v2.md`, 7 synthetic WAV,
+  benchmark tool, `docs/benchmarks/baseline_v7.json` (156 карт).
+- **Baseline:** ghost 9.2%, onset<50 87.1%, seed pattern_diff 0.000.
+- **Следующий шаг:** исследование и V2 pipeline (выполнено выше).
 
-### 2026-12-16 — инфраструктура: двухфайловая система логов
-- **Сделано:** `codex-handoff.md` превращён в короткую живую сводку (состояние, активная работа, инварианты, архитектура, решения, baseline, протокол); `dev-log.md` остаётся полной хронологией. Старые дублирующие handoff-записи убраны из handoff и доступны в `dev-log.md`.
-- **Проверка:** docs-only; проверено наличие обязательных секций и ссылок.
-- **Следующий шаг:** ждём идеи владельца по genre-aware маппингу.
+### 2026-12-16 — инфраструктура: два лог-файла и handoff
+- **Сделано:** только `docs/codex-handoff.md` + `docs/dev-log.md`; шаблон
+  записей и единая точка входа для агентов.
 
-### 2026-12-16 — исследование: маппинг классики и неоднородных жанров (`d3be157`)
-- **Диагноз:** `Hall of the Mountain King` — confidence 0.154, 44.9% атак в 25 мс, 31/311 нот без атаки в 90 мс, 242/566 событий ошибочно `kick`; `Hard Boiled` — confidence 0.392, 306 `kick`/167 `hat`/10 `melody`, свинг не поддержан.
-- **Изучено:** madmom, Essentia (AGPLv3), Basic Pitch, Demucs, librosa/BeatMapSynthesizer, Beat Saber BSMG mapping guide.
-- **Предложение:** Musical Event Graph, timing confidence/onset-anchored, section mapping plan, грамматика F/J, слои от одного скелета, QA-метрики. Код не менялся.
-
-### 2026-12-16 — этап 23: HUB-сцена (`33bdf2e`)
-- **Сделано:** `scenes/ui/hub.tscn`, `hub_theme.tres`, `scripts/ui/hub.gd`; вкладки `PLAY / LIBRARY / SETTINGS`, `ItemList`, `ProgressBar`, `CalcOverlay`; `main.tscn` инстанцирует HUB; `_draw_menu` и menu-hit-rect удалены.
-- **Проверка:** `run_tests` 598, `run_app_flow` 95; визуально проверены все вкладки, calc overlay и ready.
+### 2026-12-16 — исследование: классика и неоднородные жанры
+- **Диагноз:** фиксированная 16-сетка и полосы без ролей ломают классику/джаз;
+  `Hall` confidence 0.154, 77% onset<50; `Hard Boiled` без swing.
+- **Решение:** Musical Event Graph, timing confidence/onset anchored, section
+  plan, two-key grammar, skeleton → реализовано в V2.
 
 ## 8. LOGGING PROTOCOL
 
-**Во время сложной работы:**
-- сразу обновляй `ACTIVE WORK / NEXT ACTION`: что сделано, что в процессе (непроверено), что осталось, какие файлы грязные, какая следующая команда;
-- не оставляй «недоописанное» состояние: если сессия оборвётся, следующий агент должен продолжить с точной команды.
-
-**Когда этап завершён:**
-1. Добавь новую запись в начало `docs/dev-log.md` по шаблону из его шапки.
-2. Обнови в этом файле: `CURRENT STATE`, `ACTIVE WORK / NEXT ACTION`, `VERIFICATION BASELINE`, при необходимости `DECISIONS` и `ARCHITECTURE MAP`.
-3. Добавь краткую запись в `RECENT HANDOFFS` и удали самую старую, если записей стало больше 4 (подробности уже в `dev-log.md`).
-4. Закоммить оба файла вместе с кодом этапа и запушь.
-
-**Для исследования:**
-- в `dev-log.md`: вопрос, цифры/замеры, источники, выводы, отвергнутые варианты, следующий шаг;
-- в `codex-handoff.md`: только итог и влияние на следующее решение.
-
-**Бюджет:** `codex-handoff.md` — до ~220 строк; `dev-log.md` — без ограничения, но каждая запись должна быть фактологической и самодостаточной. Больше двух лог-файлов не создавать.
+- Во время сложной работы сразу обновляй `ACTIVE WORK / NEXT ACTION`: что
+  сделано/проверено, что в процессе (непроверено), что осталось, грязные файлы,
+  следующая команда.
+- После завершённого этапа: новая запись в начало `docs/dev-log.md` по шаблону
+  из его шапки; обнови `CURRENT STATE`, `ACTIVE WORK`, `VERIFICATION BASELINE`,
+  `DECISIONS`/`ARCHITECTURE MAP` здесь; добавь краткую запись в
+  `RECENT HANDOFFS` (максимум 4) и закоммить оба лога с кодом.
+- Бюджет: `codex-handoff.md` до ~220 строк; `dev-log.md` без ограничения, но
+  каждая запись фактологическая. Больше двух лог-файлов не создавать.
