@@ -6,6 +6,9 @@ const MAX_BPM := 190.0
 const TARGET_ANALYSIS_RATE := 22050.0
 const ANALYSIS_FRAMES_PER_SECOND := 172.0
 const MIN_PEAK_SEPARATION_SEC := 0.060
+const TEMPO_PRIOR_CENTER := 120.0
+const TEMPO_PRIOR_OCTAVE_SIGMA := 1.0
+const HIGH_BAND_TEMPO_WEIGHT := 0.25
 
 
 static func analyze_file(path: String, max_duration_sec: float = -1.0) -> Dictionary:
@@ -498,7 +501,8 @@ static func _estimate_tempo(features: Dictionary, duration_sec: float) -> Dictio
 	var time_offset_sec: float = float(features["time_offset_sec"])
 	if flux.size() < 64:
 		return {"bpm": 120.0, "beat_zero_sec": 0.0, "confidence": 0.0}
-	var bpm := _estimate_bpm_from_autocorrelation(flux, frame_rate)
+	var high_curve: PackedFloat32Array = features["high_curve"]
+	var bpm := _estimate_bpm_from_autocorrelation(flux, high_curve, frame_rate)
 	var beat_period := 60.0 / bpm
 	var period_frames := beat_period * frame_rate
 	var phase_result := _best_phase(flux, period_frames, float(flux.size()))
@@ -519,39 +523,48 @@ static func _estimate_tempo(features: Dictionary, duration_sec: float) -> Dictio
 # Tempo from the autocorrelation of the onset envelope: a harmonic comb checks
 # the beat and its 2x/3x/4x multiples, which keeps half/double-time octaves from
 # stealing the estimate and rejects noisy single-peak spacing guesses.
-static func _estimate_bpm_from_autocorrelation(flux: PackedFloat32Array, frame_rate: float) -> float:
-	var n := flux.size()
-	var m := int(n / 2)
-	if m < 64:
+static func _estimate_bpm_from_autocorrelation(
+	flux: PackedFloat32Array,
+	high_curve: PackedFloat32Array,
+	frame_rate: float
+) -> float:
+	var flux_data := _downsample_centered(flux)
+	var ds: PackedFloat32Array = flux_data["samples"]
+	var energy := float(flux_data["energy"])
+	var m := ds.size()
+	if m < 64 or energy <= 1e-9:
 		return 120.0
-	var ds := PackedFloat32Array()
-	ds.resize(m)
-	var mean := 0.0
-	for i in m:
-		ds[i] = maxf(flux[i * 2], flux[i * 2 + 1])
-		mean += ds[i]
-	mean /= float(m)
-	var energy := 0.0
-	for i in m:
-		ds[i] -= mean
-		energy += ds[i] * ds[i]
-	if energy <= 1e-9:
-		return 120.0
+	var high_data := _downsample_centered(high_curve)
+	var high_ds: PackedFloat32Array = high_data["samples"]
+	var high_energy := float(high_data["energy"])
+	var use_high := high_ds.size() == m and high_energy > 1e-9
 	var fr2 := frame_rate * 0.5
 	var max_lag := mini(int(ceil(4.0 * 60.0 * fr2 / MIN_BPM)) + 2, m / 3)
 	var ac := PackedFloat32Array()
 	ac.resize(max_lag + 2)
+	var high_ac := PackedFloat32Array()
+	high_ac.resize(max_lag + 2)
 	for lag in range(1, max_lag + 2):
 		var total := 0.0
+		var high_total := 0.0
 		for i in range(0, m - lag):
 			total += ds[i] * ds[i + lag]
+			if use_high:
+				high_total += high_ds[i] * high_ds[i + lag]
 		ac[lag] = total / energy
+		if use_high:
+			high_ac[lag] = high_total / high_energy
 	var best_bpm := 120.0
 	var best_score := -INF
 	var bpm := MIN_BPM
 	while bpm <= MAX_BPM + 0.001:
 		var lag := 60.0 * fr2 / bpm
-		var score := _comb_score(ac, lag)
+		var raw_score := _comb_score(ac, lag)
+		var high_score := _comb_score(high_ac, lag) if use_high else 0.0
+		# A broad log-normal prior resolves half-time ambiguity (e.g. 61 vs
+		# 122 BPM); high-band periodicity resolves 4:3 subdivision aliases
+		# (e.g. 108 vs 144 BPM) without hardcoding track names.
+		var score := (raw_score + HIGH_BAND_TEMPO_WEIGHT * high_score) * _tempo_prior(bpm)
 		if score > best_score:
 			best_score = score
 			best_bpm = bpm
@@ -577,6 +590,29 @@ static func _estimate_bpm_from_autocorrelation(flux: PackedFloat32Array, frame_r
 		center = fine_best
 		step = 0.002
 	return _refine_bpm_by_grid(flux, frame_rate, fine_best)
+
+
+static func _downsample_centered(curve: PackedFloat32Array) -> Dictionary:
+	var m := int(curve.size() / 2)
+	if m < 64:
+		return {"samples": PackedFloat32Array(), "energy": 0.0}
+	var samples := PackedFloat32Array()
+	samples.resize(m)
+	var mean := 0.0
+	for i in m:
+		samples[i] = maxf(curve[i * 2], curve[i * 2 + 1])
+		mean += samples[i]
+	mean /= float(m)
+	var energy := 0.0
+	for i in m:
+		samples[i] -= mean
+		energy += samples[i] * samples[i]
+	return {"samples": samples, "energy": energy}
+
+
+static func _tempo_prior(bpm: float) -> float:
+	var octaves := log(bpm / TEMPO_PRIOR_CENTER) / log(2.0)
+	return exp(-0.5 * (octaves / TEMPO_PRIOR_OCTAVE_SIGMA) * (octaves / TEMPO_PRIOR_OCTAVE_SIGMA))
 
 
 # Refine the tempo by maximizing how much onset energy sits on the 16th-note

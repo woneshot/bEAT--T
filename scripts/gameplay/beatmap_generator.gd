@@ -945,7 +945,7 @@ static func _pass_index_for_time(passes: Array[Dictionary], time_sec: float) -> 
 	if passes.is_empty():
 		return -1
 	for index in range(passes.size() - 1):
-		if time_sec < float(passes[index]["end_sec"]):
+		if time_sec < float(passes[index]["end_sec"]) - 0.0005:
 			return index
 	return passes.size() - 1
 

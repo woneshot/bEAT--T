@@ -32,6 +32,7 @@ func _initialize() -> void:
 	_test_fps_independence()
 	_test_audio_formats()
 	_test_track_library()
+	_test_tempo_harmonic_accuracy()
 	_test_generator_contrast()
 	_test_generator_constraints()
 	_test_generator_determinism()
@@ -525,6 +526,24 @@ func _test_audio_formats() -> void:
 		_check(not bool(calm.get("variable_tempo_supported", true)), "analysis explicitly does not claim variable-tempo support")
 
 
+func _test_tempo_harmonic_accuracy() -> void:
+	var by_id := {}
+	for entry: Dictionary in Library.load_bundled_tracks():
+		by_id[String(entry["id"])] = String(entry["path"])
+	if by_id.has("voxel_revolution"):
+		var voxel := Analyzer.analyze_file(String(by_id["voxel_revolution"]))
+		_check(
+			bool(voxel["ok"]) and absf(float(voxel["bpm"]) - 122.0) < 0.8,
+			"tempo prior resolves Voxel Revolution half-time ambiguity near 122 BPM (%.2f)" % float(voxel.get("bpm", 0.0))
+		)
+	if by_id.has("loopster"):
+		var loopster := Analyzer.analyze_file(String(by_id["loopster"]))
+		_check(
+			bool(loopster["ok"]) and absf(float(loopster["bpm"]) - 108.0) < 0.8,
+			"high-band periodicity resolves Loopster 4:3 alias near 108 BPM (%.2f)" % float(loopster.get("bpm", 0.0))
+		)
+
+
 func _test_generator_contrast() -> void:
 	var fixture_files := {
 		"calm": ["calm_sparse.wav", "calm_sparse.wav"],
@@ -965,7 +984,7 @@ func _check_pattern_constraints(chart: Dictionary, label: String, options: Dicti
 func _pass_index_for_chart_time(chart: Dictionary, time_sec: float) -> int:
 	var passes: Array = chart["scan"]["passes"]
 	for index in range(passes.size() - 1):
-		if time_sec < float(passes[index]["end_sec"]):
+		if time_sec < float(passes[index]["end_sec"]) - 0.0005:
 			return index
 	if not passes.is_empty():
 		return passes.size() - 1

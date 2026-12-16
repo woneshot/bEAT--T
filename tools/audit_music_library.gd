@@ -119,7 +119,7 @@ func _roll_layout_error(chart: Dictionary) -> String:
 
 func _pass_index_for_time(passes: Array, time_sec: float) -> int:
 	for index in range(passes.size() - 1):
-		if time_sec < float(passes[index]["end_sec"]):
+		if time_sec < float(passes[index]["end_sec"]) - 0.0005:
 			return index
 	if not passes.is_empty():
 		return passes.size() - 1

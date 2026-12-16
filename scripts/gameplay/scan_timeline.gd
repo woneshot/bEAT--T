@@ -26,7 +26,7 @@ func pass_index_for_time(time_sec: float) -> int:
 	if time_sec <= float(passes[0]["start_sec"]):
 		return 0
 	for index in range(passes.size() - 1):
-		if time_sec < float(passes[index]["end_sec"]):
+		if time_sec < float(passes[index]["end_sec"]) - 0.0005:
 			return index
 	return passes.size() - 1
 
