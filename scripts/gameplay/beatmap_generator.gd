@@ -133,12 +133,20 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	var phrase_count := int(ceil(float(bars.size()) / float(PHRASE_BARS)))
 	var phrase_counters := {"quiet": 0, "groove": 0, "peak": 0}
 	var phrase_focus_counts := {}
+	var phrase_playable: Array = []
+	var phrase_quiet_ordinal: Array[int] = []
+	var quiet_phrase_counter := 0
 	for phrase_index in phrase_count:
 		var first_bar := phrase_index * PHRASE_BARS
 		var last_bar := mini(first_bar + PHRASE_BARS, bars.size())
 		var counts := [0, 0, 0]
+		var playable_positions: Array[int] = []
 		for bi in range(first_bar, last_bar):
-			counts[int((bars[bi] as Dictionary)["level"])] += 1
+			var phrase_bar: Dictionary = bars[bi]
+			counts[int(phrase_bar["level"])] += 1
+			if not (phrase_bar["slots"] as Array).is_empty() and float(phrase_bar["energy"]) >= SILENCE_ENERGY:
+				playable_positions.append(int(phrase_bar["phrase_pos"]))
+		phrase_playable.append(playable_positions)
 		var phrase_level := LEVEL_QUIET
 		var phrase_key := "quiet"
 		if counts[LEVEL_PEAK] > 0 and counts[LEVEL_PEAK] >= counts[LEVEL_GROOVE] and counts[LEVEL_PEAK] >= counts[LEVEL_QUIET]:
@@ -147,6 +155,11 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		elif counts[LEVEL_GROOVE] > 0 and counts[LEVEL_GROOVE] >= counts[LEVEL_QUIET]:
 			phrase_level = LEVEL_GROOVE
 			phrase_key = "groove"
+		var quiet_ordinal := -1
+		if phrase_level == LEVEL_QUIET:
+			quiet_ordinal = quiet_phrase_counter
+			quiet_phrase_counter += 1
+		phrase_quiet_ordinal.append(quiet_ordinal)
 		var cycle: Array = ["holds"]
 		if phrase_level == LEVEL_GROOVE:
 			cycle = diff["groove_focus_cycle"]
@@ -188,6 +201,8 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	var roll_max_len := mini(int(diff["roll_max"]), 12)
 	var roll_guard_sec := maxf(float(options.get("roll_guard_sec", 0.36)), 0.0)
 	var roll_guard_slots := maxi(1, int(ceil(roll_guard_sec / grid_step - 0.001)))
+	var transfer_guard_sec := maxf(float(options.get("transfer_guard_sec", 0.60)), 0.0)
+	var transfer_guard_slots := maxi(1, int(ceil(transfer_guard_sec / grid_step - 0.001)))
 	var beat_threshold := float(diff["beat_threshold"])
 	var eighth_threshold := float(diff["eighth_threshold"])
 	var sixteenth_threshold := float(diff["sixteenth_threshold"])
@@ -205,6 +220,8 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	var last_chord_time := -1000.0
 	var last_hold_time := -1000.0
 	var blocked_until := -1000.0
+	var transfer_section_counts := {"quiet": 0, "groove": 0, "peak": 0}
+	var transfer_edge_count := 0
 	var prev_bar_globals := {}
 	for i in bars.size():
 		var bar: Dictionary = bars[i]
@@ -230,9 +247,67 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		var hold_end := -1
 		var hold_taps: Array[int] = []
 		var bar_has_transfer := false
+		var phrase_index := int(bar["phrase_index"])
+		var want_transfer := false
+		var playable_positions: Array = phrase_playable[phrase_index]
+		if not bool(diff.get("transfer_enabled", true)):
+			want_transfer = false
+		elif level == LEVEL_QUIET and int(phrase_quiet_ordinal[phrase_index]) % 2 == 0:
+			if playable_positions.has(2):
+				want_transfer = phrase_pos == 2
+			elif playable_positions.size() >= 2:
+				want_transfer = phrase_pos == int(playable_positions[playable_positions.size() - 1])
+		elif focus == "transfer" and level >= LEVEL_GROOVE and not playable_positions.is_empty():
+			# Alternate between a drop opener and a drop closer across phrases.
+			var edge_pos := int(playable_positions[0]) if phrase_index % 2 == 1 else int(playable_positions[playable_positions.size() - 1])
+			want_transfer = phrase_pos == edge_pos
+		if want_transfer:
+			var t0 := float((slots[0] as Dictionary)["time"])
+			var d1 := _max_hold_slots(passes, grid_step, t0, hold_duration_slots, duration_sec)
+			var k_mid := d1
+			var d2 := 0
+			if d1 > 0 and k_mid < slots.size():
+				var t_mid_probe := t0 + float(d1) * grid_step
+				d2 = _max_hold_slots(passes, grid_step, t_mid_probe, hold_duration_slots, duration_sec)
+			var dur1 := float(d1) * grid_step
+			var dur2 := float(d2) * grid_step
+			var t_end := t0 + dur1 + dur2
+			var sustain_required := minf(hold_sustain_threshold, 0.30)
+			var can_place := (
+				d1 > 0
+				and d2 > 0
+				and k_mid + d2 <= slots.size()
+				and dur1 >= effective_hold_min_sec
+				and dur2 >= effective_hold_min_sec
+				and t0 - last_hold_time >= hold_cooldown_sec - 0.01
+				and t0 >= MIN_NOTE_TIME_SEC
+				and t0 >= blocked_until
+				and t_end <= duration_sec - END_GUARD_SEC
+			)
+			if can_place:
+				var t_mid := t0 + dur1
+				can_place = (
+					_sustain_ratio(energy_curve, frame_rate, time_offset, t0, t_mid, bar_energy) >= sustain_required
+					and _sustain_ratio(energy_curve, frame_rate, time_offset, t_mid, t_end, bar_energy) >= sustain_required
+					and _clear_guard_before_transfer(groups, t0, transfer_guard_sec)
+				)
+			if can_place:
+				bar_has_transfer = true
+				hold_end = k_mid + d2
+				chosen[0] = _make_group(bar, 0, slots[0], "hold", dur1, i, slots_per_bar, "transfer")
+				chosen[k_mid] = _make_group(bar, k_mid, slots[k_mid], "hold", dur2, i, slots_per_bar, "transfer")
+				last_hold_time = t_end
+				blocked_until = maxf(blocked_until, t_end + transfer_guard_sec)
+				for rk in range(0, mini(hold_end + transfer_guard_slots + 1, slots.size())):
+					reserved[rk] = true
+				var level_key := "quiet" if level == LEVEL_QUIET else ("groove" if level == LEVEL_GROOVE else "peak")
+				transfer_section_counts[level_key] = int(transfer_section_counts.get(level_key, 0)) + 1
+				if level >= LEVEL_GROOVE and focus == "transfer":
+					transfer_edge_count += 1
 
 		# 1) Phrase focus pattern blocks
-		if focus == "chords":
+		var effective_focus := "none" if bar_has_transfer else focus
+		if effective_focus == "chords":
 			var chord_cap := int(chord_bar_caps[phrase_pos % chord_bar_caps.size()])
 			var chord_level_ok := level == LEVEL_PEAK if difficulty == "low" else level >= LEVEL_GROOVE
 			if chord_cap > 0 and chord_level_ok and max_chord_size >= 2 and intensity >= 0.55:
@@ -251,12 +326,12 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 						for offset in range(-same_lane_gap_slots + 1, same_lane_gap_slots):
 							if offset != 0:
 								reserved[chord_k + offset] = true
-		elif focus == "holds" or focus == "independent":
+		elif effective_focus == "holds" or effective_focus == "independent":
 			if phrase_pos % 2 == 0:
 				var want_hold := true
-				var desired_slots := hold_duration_slots if focus == "independent" else quiet_hold_slots
+				var desired_slots := hold_duration_slots if effective_focus == "independent" else quiet_hold_slots
 				var first_strength := float((slots[0] as Dictionary)["strength"])
-				if level == LEVEL_GROOVE and focus == "independent":
+				if level == LEVEL_GROOVE and effective_focus == "independent":
 					if first_strength < 0.28 and _count_strong_slots(slots, 0.34) > 1:
 						want_hold = false
 				elif level == LEVEL_PEAK:
@@ -281,7 +356,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 						chosen[0] = _make_group(bar, 0, slots[0], "hold", float(d) * grid_step, i, slots_per_bar, "")
 						for rk in range(0, mini(hold_end + same_lane_gap_slots, slots.size())):
 							reserved[rk] = true
-		elif focus == "roll":
+		elif effective_focus == "roll":
 			if phrase_pos % 2 == 1 and roll_max_len >= ROLL_MIN_LENGTH:
 				var roll_run := _find_roll_run(slots, passes, roll_step_slots, roll_max_len, roll_threshold)
 				if not roll_run.is_empty():
@@ -318,41 +393,9 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 						):
 							reserved[guard_k] = true
 						blocked_until = maxf(blocked_until, run_end + roll_guard_sec)
-		elif focus == "transfer":
-			if phrase_pos == 2 and level >= LEVEL_GROOVE and not bar_has_transfer:
-				var t0 := float((slots[0] as Dictionary)["time"])
-				var d1 := _max_hold_slots(passes, grid_step, t0, hold_duration_slots, duration_sec)
-				if d1 > 0 and d1 < slots.size():
-					var t_mid := t0 + float(d1) * grid_step
-					var d2 := _max_hold_slots(passes, grid_step, t_mid, hold_duration_slots, duration_sec)
-					var k_mid := d1
-					if d2 > 0 and k_mid + d2 <= slots.size():
-						var dur1 := float(d1) * grid_step
-						var dur2 := float(d2) * grid_step
-						var sustain1 := _sustain_ratio(energy_curve, frame_rate, time_offset, t0, t_mid, bar_energy) >= hold_sustain_threshold
-						var sustain2 := _sustain_ratio(energy_curve, frame_rate, time_offset, t_mid, t_mid + dur2, bar_energy) >= hold_sustain_threshold
-						var evidence := float((slots[0] as Dictionary)["strength"]) >= 0.32 or _count_strong_slots(slots, 0.34) <= 1
-						if (
-							dur1 >= effective_hold_min_sec
-							and dur2 >= effective_hold_min_sec
-							and sustain1
-							and sustain2
-							and evidence
-							and t0 - last_hold_time >= hold_cooldown_sec - 0.01
-							and t0 >= MIN_NOTE_TIME_SEC
-							and t0 >= blocked_until
-							and t0 + float(k_mid + d2) * grid_step <= duration_sec - END_GUARD_SEC
-						):
-							bar_has_transfer = true
-							hold_end = k_mid + d2
-							chosen[0] = _make_group(bar, 0, slots[0], "hold", dur1, i, slots_per_bar, "transfer")
-							chosen[k_mid] = _make_group(bar, k_mid, slots[k_mid], "hold", dur2, i, slots_per_bar, "transfer")
-							last_hold_time = t_mid + dur2
-							for rk in range(0, mini(hold_end + same_lane_gap_slots, slots.size())):
-								reserved[rk] = true
 		# 2) Free-hand taps inside a single hold (Independent Hold pattern)
 		if hold_start >= 0 and not bar_has_transfer:
-			hold_taps = _select_hold_taps(slots, hold_start, hold_end, level, same_lane_gap_slots, focus, beat_threshold, hold_tap_cap)
+			hold_taps = _select_hold_taps(slots, hold_start, hold_end, level, same_lane_gap_slots, effective_focus, beat_threshold, hold_tap_cap)
 			for k_v: Variant in hold_taps:
 				var k := int(k_v)
 				if chosen.has(k) or chosen.size() >= max_groups:
@@ -520,6 +563,8 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	var phrase_x_flip := 1.0
 	var roll_lane_cursor := -1
 	var last_roll_time := -100.0
+	var transfer_target_lane := -1
+	var skip_next_transfer := false
 	for group_v: Variant in groups:
 		var group: Dictionary = group_v
 		var bar_i := int(group["bar_index"])
@@ -534,6 +579,8 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		if String(group.get("pattern", "")) == "roll":
 			if roll_lane_cursor < 0 or t - last_roll_time > maxf(grid_step * 1.5, 0.12):
 				roll_lane_cursor = preferred
+				if last_single_lane == roll_lane_cursor:
+					roll_lane_cursor = 1 - last_single_lane
 			else:
 				roll_lane_cursor = 1 - roll_lane_cursor
 			last_roll_time = t
@@ -560,6 +607,48 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 			gtype = "tap"
 		var lanes_to_try := [preferred, 1 - preferred]
 		if gtype == "hold":
+			var hold_pattern := String(group.get("pattern", ""))
+			if hold_pattern == "transfer":
+				if skip_next_transfer:
+					skip_next_transfer = false
+					continue
+				var transfer_duration := float(group["duration"])
+				if transfer_target_lane >= 0:
+					var forced_lane := transfer_target_lane
+					transfer_target_lane = -1
+					last_lane_time[forced_lane] = t
+					lane_busy_until[forced_lane] = t + transfer_duration
+					last_single_lane = forced_lane
+					same_lane_streak = 1
+					preferred = 1 - forced_lane
+					var forced_x := 0.75 if forced_lane == 0 else 0.25
+					notes.append(_make_note(group, forced_lane, forced_x, "hold"))
+					continue
+				var first_lane := -1
+				var transfer_candidates := lanes_to_try
+				if last_single_lane >= 0 and int(transfer_candidates[0]) == last_single_lane:
+					transfer_candidates = [1 - last_single_lane, last_single_lane]
+				for cand_v: Variant in transfer_candidates:
+					var cand := int(cand_v)
+					var other_lane := 1 - cand
+					if not _lane_free(cand, t, last_lane_time, lane_busy_until, min_same_lane_sec):
+						continue
+					if not _lane_free(other_lane, t + transfer_duration, last_lane_time, lane_busy_until, min_same_lane_sec):
+						continue
+					first_lane = cand
+					break
+				if first_lane < 0:
+					skip_next_transfer = true
+					continue
+				transfer_target_lane = 1 - first_lane
+				last_lane_time[first_lane] = t
+				lane_busy_until[first_lane] = t + transfer_duration
+				last_single_lane = first_lane
+				same_lane_streak = 1
+				preferred = 1 - first_lane
+				var first_x := 0.75 if first_lane == 0 else 0.25
+				notes.append(_make_note(group, first_lane, first_x, "hold"))
+				continue
 			var hold_lane := -1
 			for cand_v: Variant in lanes_to_try:
 				var cand := int(cand_v)
@@ -671,6 +760,8 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		"roll_input_mode": roll_input_mode,
 		"roll_step_ms": float(roll_step_slots) * grid_step * 1000.0,
 		"transfer_pair_count": transfer_hold_count / 2,
+		"transfer_section_counts": transfer_section_counts.duplicate(true),
+		"transfer_edge_count": transfer_edge_count,
 		"independent_hold_count": independent_hold_count,
 		"max_chord_size": max_generated_chord,
 		"bpm_estimate": bpm,
@@ -984,6 +1075,28 @@ static func _find_roll_run(
 				best_run = run
 				best_score = score
 	return best_run
+
+
+static func _clear_guard_before_transfer(groups: Array, start_sec: float, guard_sec: float) -> bool:
+	var cutoff := start_sec - guard_sec
+	var removable: Array[int] = []
+	for gi in range(groups.size() - 1, -1, -1):
+		var group: Dictionary = groups[gi]
+		var group_start := float(group["time"])
+		var group_end := group_start
+		if String(group["type"]) == "hold":
+			group_end += float(group["duration"])
+		if group_end <= cutoff + 0.0005:
+			break
+		if group_start >= start_sec:
+			continue
+		if group_end > cutoff + 0.0005:
+			if String(group["type"]) == "hold" or String(group.get("pattern", "")) == "roll":
+				return false
+			removable.append(gi)
+	for gi in removable:
+		groups.remove_at(gi)
+	return true
 
 
 static func _make_group(

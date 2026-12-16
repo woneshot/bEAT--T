@@ -710,6 +710,8 @@ func _test_generator_difficulty_speed() -> void:
 	_check(Settings.allowed_speeds("extra") == ["slow", "mid", "fast", "extra"], "extra difficulty allows every speed")
 	_check(Settings.normalize_speed("low", "extra") == "mid", "low difficulty clamps an unavailable speed down")
 	_check(Settings.normalize_speed("mid", "extra") == "fast", "mid difficulty clamps extra speed to fast")
+	_check(not bool(Settings.DIFFICULTY_CONFIG["low"]["transfer_enabled"]), "low difficulty disables transfers")
+	_check(bool(Settings.DIFFICULTY_CONFIG["high"]["transfer_enabled"]), "high difficulty enables structural transfers")
 	_check(is_equal_approx(Settings.speed_beats_per_pass("slow"), 8.0), "slow scan pass spans 8 beats")
 	_check(is_equal_approx(Settings.speed_beats_per_pass("mid"), 4.0), "mid scan pass spans 4 beats")
 	_check(is_equal_approx(Settings.speed_beats_per_pass("fast"), 2.0), "fast scan pass spans 2 beats")
@@ -757,6 +759,15 @@ func _test_generator_difficulty_speed() -> void:
 		_check(int(mid_chart["generation"].get("roll_note_count", 0)) > 0, "mid difficulty introduces roll runs")
 		_check(int(high_chart["generation"].get("transfer_pair_count", 0)) > 0, "high difficulty introduces transfer holds")
 		_check(int(high_chart["generation"].get("independent_hold_count", 0)) > 0, "high difficulty includes independent holds")
+		var high_generation: Dictionary = high_chart["generation"]
+		var transfer_sections: Dictionary = high_generation.get("transfer_section_counts", {})
+		var section_total := (
+			int(transfer_sections.get("quiet", 0))
+			+ int(transfer_sections.get("groove", 0))
+			+ int(transfer_sections.get("peak", 0))
+		)
+		_check(section_total == int(high_generation.get("transfer_pair_count", 0)), "transfer section counts match the transfer pair total")
+		_check(int(high_generation.get("transfer_edge_count", 0)) > 0, "high difficulty anchors transfers to drop phrase edges")
 		var transfer_notes: Array = []
 		for note: Dictionary in high_chart["notes"]:
 			if String(note.get("pattern", "")) == "transfer":
@@ -940,6 +951,10 @@ func _check_pattern_constraints(chart: Dictionary, label: String, options: Dicti
 		_roll_runs_have_clear_guard(chart, float(options.get("roll_guard_sec", 0.36))),
 		label + ": roll chains keep a clear entry/exit guard"
 	)
+	_check(
+		_transfers_have_clear_guard(chart, float(options.get("transfer_guard_sec", 0.60))),
+		label + ": transfer pairs keep a clear switch guard"
+	)
 	_check(int(chart["stats"].get("hold_count", 0)) == actual_hold_count, label + ": hold count statistic matches notes")
 	_check(
 		chord_count == 0 or float(chord_count) / float(maxi(group_count, 1)) <= float(options["max_chord_ratio"]) + 0.0001,
@@ -1073,6 +1088,42 @@ func _roll_runs_have_clear_guard(chart: Dictionary, guard_sec: float) -> bool:
 			if inside_roll:
 				continue
 			if note_end > run_start - guard_sec + 0.003 and note_start < run_end + guard_sec - 0.003:
+				return false
+	return true
+
+
+func _transfers_have_clear_guard(chart: Dictionary, guard_sec: float) -> bool:
+	var notes: Array = chart["notes"]
+	for note_v: Variant in notes:
+		var note: Dictionary = note_v
+		if String(note.get("pattern", "")) != "transfer" or String(note.get("type", "")) != "hold":
+			continue
+		var note_start := float(note["time_sec"])
+		var note_end := note_start + float(note["duration_sec"])
+		var has_predecessor := false
+		var target: Dictionary = {}
+		for other_v: Variant in notes:
+			var other: Dictionary = other_v
+			if String(other.get("pattern", "")) != "transfer" or String(other.get("type", "")) != "hold":
+				continue
+			var other_start := float(other["time_sec"])
+			var other_end := other_start + float(other["duration_sec"])
+			if absf(other_end - note_start) < 0.002 and int(other["lane"]) != int(note["lane"]):
+				has_predecessor = true
+			if absf(other_start - note_end) < 0.002 and int(other["lane"]) != int(note["lane"]):
+				target = other
+		if has_predecessor:
+			continue
+		if target.is_empty():
+			return false
+		var pair_end := note_end + float(target["duration_sec"])
+		for other_v: Variant in notes:
+			var other: Dictionary = other_v
+			if String(other["id"]) == String(note["id"]) or String(other["id"]) == String(target["id"]):
+				continue
+			var other_start := float(other["time_sec"])
+			var other_end := other_start + float(other.get("duration_sec", 0.0))
+			if other_end > note_start - guard_sec + 0.003 and other_start < pair_end + guard_sec - 0.003:
 				return false
 	return true
 

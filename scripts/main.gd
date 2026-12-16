@@ -770,6 +770,8 @@ func _draw_field() -> void:
 	var next_group: Dictionary = _next_pending_group()
 	var next_lanes: Array[bool] = _group_lane_flags(next_group)
 	var next_pulse: float = 0.5 + 0.5 * sin(_anim_time * 7.0)
+	var transfer_hint := _active_transfer_hint()
+	var transfer_target_lane := int(transfer_hint.get("to", -1))
 
 	_draw_panel(FIELD_RECT, Color(0.025, 0.012, 0.055, 0.84), Color(1.0, 0.42, 0.75, 0.28), 18)
 
@@ -953,7 +955,7 @@ func _draw_field() -> void:
 
 	# Big F / J pads under each half.
 	for lane in Rules.LANE_COUNT:
-		_draw_key_pad(lane, bool(next_lanes[lane]), next_pulse)
+		_draw_key_pad(lane, bool(next_lanes[lane]), next_pulse, lane == transfer_target_lane)
 
 
 func _draw_soft_half(rect: Rect2, color: Color, outer_alpha: float, outer_on_left: bool) -> void:
@@ -994,7 +996,7 @@ func _draw_center_glow(top: Vector2, bottom: Vector2, half_width: float) -> void
 	)
 
 
-func _draw_key_pad(lane: int, next_lane: bool, next_pulse: float) -> void:
+func _draw_key_pad(lane: int, next_lane: bool, next_pulse: float, switch_target: bool = false) -> void:
 	var half_center_x: float = FIELD_RECT.position.x + (float(lane) + 0.5) * HALF_WIDTH
 	var rect := Rect2(
 		half_center_x - KEY_PAD_SIZE.x * 0.5,
@@ -1005,23 +1007,30 @@ func _draw_key_pad(lane: int, next_lane: bool, next_pulse: float) -> void:
 	var press_glow := clampf((_lane_flash_until[lane] - _anim_time) / 0.16, 0.0, 1.0)
 	var held := _lane_down[lane]
 	var glow := maxf(press_glow, 0.72 if held else 0.0)
+	if switch_target:
+		next_lane = true
 	if next_lane:
 		glow = maxf(glow, 0.34 + 0.24 * next_pulse)
 	var base: Color = SIDE_COLORS[lane]
 	var background := base.darkened(0.8).lerp(base.darkened(0.24), clampf(glow, 0.0, 1.0))
 	var border := base.lightened(0.10 + 0.30 * glow)
+	if switch_target:
+		background = background.lerp(COLOR_GOLD.darkened(0.42), 0.34 + 0.12 * next_pulse)
+		border = COLOR_GOLD.lightened(0.08 + 0.20 * next_pulse)
 	_draw_panel(rect, Color(background, 0.98), border, 20, 4)
 	if next_lane:
-		_draw_panel(rect.grow(-7.0), Color(0.0, 0.0, 0.0, 0.0), Color(1.0, 0.96, 0.99, 0.30 + 0.30 * next_pulse), 15, 2)
+		var inner_border := Color(COLOR_GOLD, 0.66 + 0.28 * next_pulse) if switch_target else Color(1.0, 0.96, 0.99, 0.30 + 0.30 * next_pulse)
+		_draw_panel(rect.grow(-7.0), Color(0.0, 0.0, 0.0, 0.0), inner_border, 15, 2)
 	var key_text := String(Rules.LANE_KEYS[lane])
 	var center := Vector2(rect.position.x + rect.size.x * 0.5, rect.position.y + 63.0)
 	_draw_centered_at(center + Vector2(0.0, 3.0), key_text, 58, Color(0.03, 0.01, 0.06, 0.55))
 	_draw_centered_at(center, key_text, 58, Color(1.0, 0.97, 0.99, 0.98))
 	_draw_text(Vector2(rect.position.x + 20.0, rect.position.y + 27.0), String(SIDE_NAMES[lane]), 15, Color(1.0, 0.95, 0.98, 0.68))
 	if next_lane:
-		var tag := "NEXT"
+		var tag := "SWITCH" if switch_target else "NEXT"
 		var tag_width: float = ThemeDB.fallback_font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 15).x
-		_draw_text(Vector2(rect.end.x - 20.0 - tag_width, rect.position.y + 27.0), tag, 15, Color(1.0, 0.98, 0.99, 0.86))
+		var tag_color := Color(1.0, 0.95, 0.72, 0.96) if switch_target else Color(1.0, 0.98, 0.99, 0.86)
+		_draw_text(Vector2(rect.end.x - 20.0 - tag_width, rect.position.y + 27.0), tag, 15, tag_color)
 
 
 func _note_x_for(note: Dictionary) -> float:
@@ -1448,6 +1457,26 @@ func _transfer_target(note: Dictionary) -> Dictionary:
 	return {}
 
 
+func _active_transfer_hint() -> Dictionary:
+	if _session == null:
+		return {}
+	for note_v: Variant in _session.notes:
+		var note: Dictionary = note_v
+		if (
+			String(note["state"]) == "holding"
+			and String(note["type"]) == "hold"
+			and String(note.get("pattern", "")) == "transfer"
+		):
+			var target := _transfer_target(note)
+			if not target.is_empty() and String(target["state"]) == "pending":
+				return {
+					"from": int(note["lane"]),
+					"to": int(target["lane"]),
+					"time_sec": float(target["time_sec"]),
+				}
+	return {}
+
+
 func _draw_chord_link(a: Vector2, b: Vector2, alpha: float, vivid: float) -> void:
 	draw_line(a, b, Color(COLOR_NOTE_EDGE, lerpf(0.34, 0.88, vivid) * alpha), lerpf(7.0, 16.0, vivid), true)
 	draw_line(a, b, Color(NOTE_FAR_LIGHT.lerp(Color(0.70, 0.92, 1.0), vivid), lerpf(0.18, 0.40, vivid) * alpha), lerpf(4.0, 10.0, vivid), true)
@@ -1477,13 +1506,25 @@ func _draw_transfer_link(a: Vector2, b: Vector2, alpha: float, vivid: float) -> 
 	var color := Color(1.0, 0.93, 0.70, lerpf(0.30, 0.95, vivid) * alpha)
 	var line_width := lerpf(2.2, 4.2, vivid)
 	var arrow_scale := lerpf(0.65, 1.0, vivid)
-	var cursor := 0.0
 	var dash := 14.0
 	var gap := 9.0
+	var period := dash + gap
+	var end_margin := 18.0 * arrow_scale
+	var flow_offset := fposmod(_anim_time * 54.0, period)
+	draw_line(
+		a,
+		b - unit * end_margin,
+		Color(COLOR_GOLD, 0.10 * vivid * alpha),
+		line_width + 8.0,
+		true
+	)
+	var cursor := -flow_offset
 	while cursor < length - 16.0:
-		var seg_end := minf(cursor + dash, length - 16.0)
-		draw_line(a + unit * cursor, a + unit * seg_end, color, line_width, true)
-		cursor += dash + gap
+		var seg_start := maxf(cursor, 0.0)
+		var seg_end := minf(cursor + dash, length - end_margin)
+		if seg_end > seg_start:
+			draw_line(a + unit * seg_start, a + unit * seg_end, color, line_width, true)
+		cursor += period
 	var tip := b - unit * 4.0
 	draw_colored_polygon(
 		PackedVector2Array([
@@ -1617,13 +1658,28 @@ func _draw_hud() -> void:
 		var roll_color := 0.72 + 0.28 * (0.5 + 0.5 * sin(_anim_time * 16.0))
 		_draw_centered_text("ROLL   KEEP F + J HELD", 82.0, 33, Color(COLOR_ROLL_CHARGE, 0.72 + 0.28 * roll_color))
 	else:
-		var next_group := _next_pending_group()
-		var next_notes: Array = next_group.get("notes", [])
-		if not next_notes.is_empty():
-			_draw_centered_text("NEXT   " + _format_group_keys(next_group), 82.0, 33, Color.WHITE)
-			var following := _upcoming_group_labels(float(next_group["time_sec"]), 5)
-			if not following.is_empty():
-				_draw_centered_text("THEN   " + "   ·   ".join(following), 116.0, 18, Color(1.0, 0.88, 0.95, 0.68))
+		var transfer_hint := _active_transfer_hint()
+		if not transfer_hint.is_empty():
+			var from_key := String(Rules.LANE_KEYS[int(transfer_hint["from"])])
+			var to_key := String(Rules.LANE_KEYS[int(transfer_hint["to"])])
+			var switch_pulse := 0.72 + 0.28 * (0.5 + 0.5 * sin(_anim_time * 14.0))
+			_draw_centered_text(
+				"TRANSFER   RELEASE %s  ·  HOLD %s" % [from_key, to_key],
+				82.0,
+				32,
+				Color(COLOR_GOLD, switch_pulse)
+			)
+			var after_transfer := _upcoming_group_labels(float(transfer_hint["time_sec"]), 5)
+			if not after_transfer.is_empty():
+				_draw_centered_text("THEN   " + "   ·   ".join(after_transfer), 116.0, 18, Color(1.0, 0.88, 0.95, 0.68))
+		else:
+			var next_group := _next_pending_group()
+			var next_notes: Array = next_group.get("notes", [])
+			if not next_notes.is_empty():
+				_draw_centered_text("NEXT   " + _format_group_keys(next_group), 82.0, 33, Color.WHITE)
+				var following := _upcoming_group_labels(float(next_group["time_sec"]), 5)
+				if not following.is_empty():
+					_draw_centered_text("THEN   " + "   ·   ".join(following), 116.0, 18, Color(1.0, 0.88, 0.95, 0.68))
 
 	var last: Dictionary = _session.last_judgment()
 	if not last.is_empty():
@@ -1667,9 +1723,10 @@ func _draw_pause_overlay() -> void:
 	if String(_session.roll_input_mode) == "hold_both":
 		_draw_centered_text("ROLL: PRESS F + J ON THE HEAD AND KEEP BOTH HELD THROUGH THE CHARGE", 608.0, 20, Color(1.0, 0.9, 0.95, 0.78))
 	else:
-		_draw_centered_text("ROLL: ALTERNATE F-J-F-J     DASHED LINK = TRANSFER HOLD", 608.0, 20, Color(1.0, 0.9, 0.95, 0.78))
-	_draw_centered_text("Audio clock and note states are frozen until you resume.", 646.0, 18, Color(1.0, 0.86, 0.93, 0.6))
-	_draw_centered_text("Score %07d    Combo %d    %.2f%%" % [int(_session.score), int(_session.combo), float(_session.accuracy())], 704.0, 26, COLOR_CYAN)
+		_draw_centered_text("ROLL: ALTERNATE F-J-F-J", 608.0, 20, Color(1.0, 0.9, 0.95, 0.78))
+	_draw_centered_text("TRANSFER: GOLD FLOW — RELEASE SOURCE KEY ON TAIL + PRESS TARGET KEY", 636.0, 20, Color(1.0, 0.9, 0.95, 0.78))
+	_draw_centered_text("Audio clock and note states are frozen until you resume.", 672.0, 18, Color(1.0, 0.86, 0.93, 0.6))
+	_draw_centered_text("Score %07d    Combo %d    %.2f%%" % [int(_session.score), int(_session.combo), float(_session.accuracy())], 720.0, 26, COLOR_CYAN)
 
 
 func _draw_result_overlay() -> void:
