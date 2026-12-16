@@ -45,8 +45,9 @@ func _initialize() -> void:
 				var chart: Dictionary = result["chart"]
 				var stats: Dictionary = chart["stats"]
 				var generation: Dictionary = chart["generation"]
-				var roll_error := _roll_layout_error(chart)
-				var transfer_error := _transfer_layout_error(chart, 0.60)
+				var generation_options: Dictionary = generation.get("options", {})
+				var roll_error := _roll_layout_error(chart, float(generation_options.get("roll_guard_sec", 0.30)))
+				var transfer_error := _transfer_layout_error(chart, float(generation_options.get("transfer_guard_sec", 0.60)))
 				var section_counts: Dictionary = generation.get("transfer_section_counts", {})
 				var layout_error := roll_error if not roll_error.is_empty() else transfer_error
 				print(
@@ -70,12 +71,11 @@ func _initialize() -> void:
 	quit(0)
 
 
-func _roll_layout_error(chart: Dictionary) -> String:
+func _roll_layout_error(chart: Dictionary, guard_sec: float) -> String:
 	var notes: Array = chart["notes"]
 	var passes: Array = chart["scan"]["passes"]
 	var bpm := float(chart["scan"]["bpm"])
 	var max_gap := maxf(0.55 * 60.0 / bpm, 0.20)
-	var guard_sec := 0.36
 	var index := 0
 	while index < notes.size():
 		var note: Dictionary = notes[index]

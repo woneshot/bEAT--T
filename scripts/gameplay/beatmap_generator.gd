@@ -198,9 +198,10 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	var pass_duration_sec := beats_per_pass * beat_period
 	var effective_hold_min_sec := minf(hold_min_duration_sec, pass_duration_sec * 0.9)
 	var roll_step_slots := maxi(1, int(ceil(min_global_gap_sec / grid_step - 0.001)))
-	var roll_max_len := mini(int(diff["roll_max"]), 12)
-	var roll_guard_sec := maxf(float(options.get("roll_guard_sec", 0.36)), 0.0)
+	var roll_max_len := mini(int(diff["roll_max"]), 8)
+	var roll_guard_sec := maxf(float(options.get("roll_guard_sec", 0.30)), 0.0)
 	var roll_guard_slots := maxi(1, int(ceil(roll_guard_sec / grid_step - 0.001)))
+	var roll_chain_gap_sec := maxf(beat_period * 0.55, 0.20)
 	var transfer_guard_sec := maxf(float(options.get("transfer_guard_sec", 0.60)), 0.0)
 	var transfer_guard_slots := maxi(1, int(ceil(transfer_guard_sec / grid_step - 0.001)))
 	var beat_threshold := float(diff["beat_threshold"])
@@ -258,8 +259,20 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 			elif playable_positions.size() >= 2:
 				want_transfer = phrase_pos == int(playable_positions[playable_positions.size() - 1])
 		elif focus == "transfer" and level >= LEVEL_GROOVE and not playable_positions.is_empty():
-			# Alternate between a drop opener and a drop closer across phrases.
-			var edge_pos := int(playable_positions[0]) if phrase_index % 2 == 1 else int(playable_positions[playable_positions.size() - 1])
+			# Put the pair on the stronger playable edge of the drop phrase;
+			# alternate opener/closer only when both edges are equally strong.
+			var first_pos := int(playable_positions[0])
+			var last_pos := int(playable_positions[playable_positions.size() - 1])
+			var edge_pos := last_pos
+			if first_pos != last_pos:
+				var first_bar: Dictionary = bars[phrase_index * PHRASE_BARS + first_pos]
+				var last_bar: Dictionary = bars[phrase_index * PHRASE_BARS + last_pos]
+				var first_peak := _bar_peak_strength(first_bar)
+				var last_peak := _bar_peak_strength(last_bar)
+				if first_peak > last_peak + 0.04:
+					edge_pos = first_pos
+				elif absf(first_peak - last_peak) <= 0.04 and phrase_index % 2 == 1:
+					edge_pos = first_pos
 			want_transfer = phrase_pos == edge_pos
 		if want_transfer:
 			var t0 := float((slots[0] as Dictionary)["time"])
@@ -286,10 +299,14 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 			)
 			if can_place:
 				var t_mid := t0 + dur1
+				var start_anchor := float((slots[0] as Dictionary)["strength"])
+				var mid_anchor := float((slots[k_mid] as Dictionary)["strength"])
+				var required_anchor := 0.35 if level == LEVEL_QUIET else (0.38 if level == LEVEL_GROOVE else 0.42)
 				can_place = (
-					_sustain_ratio(energy_curve, frame_rate, time_offset, t0, t_mid, bar_energy) >= sustain_required
+					maxf(start_anchor, mid_anchor) >= required_anchor
+					and _sustain_ratio(energy_curve, frame_rate, time_offset, t0, t_mid, bar_energy) >= sustain_required
 					and _sustain_ratio(energy_curve, frame_rate, time_offset, t_mid, t_end, bar_energy) >= sustain_required
-					and _clear_guard_before_transfer(groups, t0, transfer_guard_sec)
+					and _clear_guard_before_pattern(groups, t0, transfer_guard_sec)
 				)
 			if can_place:
 				bar_has_transfer = true
@@ -358,30 +375,28 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 							reserved[rk] = true
 		elif effective_focus == "roll":
 			if phrase_pos % 2 == 1 and roll_max_len >= ROLL_MIN_LENGTH:
-				var roll_run := _find_roll_run(slots, passes, roll_step_slots, roll_max_len, roll_threshold)
+				var roll_run: Array[int] = []
+				var candidate_steps: Array[int] = [roll_step_slots]
+				if roll_step_slots == 1:
+					candidate_steps.append(2)
+				for candidate_step in candidate_steps:
+					var candidate_run := _find_roll_run(slots, passes, candidate_step, roll_max_len, roll_threshold)
+					if not candidate_run.is_empty():
+						roll_run = candidate_run
+						break
 				if not roll_run.is_empty():
 					var roll_first := int(roll_run[0])
 					var roll_last := int(roll_run[roll_run.size() - 1])
 					var run_start := float((slots[roll_first] as Dictionary)["time"])
 					var run_end := float((slots[roll_last] as Dictionary)["time"])
-					var roll_conflict := run_start < blocked_until
+					var roll_conflict := (
+						run_start < blocked_until
+						or run_start < MIN_NOTE_TIME_SEC
+						or run_end > duration_sec - END_GUARD_SEC
+					)
 					if not roll_conflict:
-						for gi in range(groups.size() - 1, -1, -1):
-							var previous_group: Dictionary = groups[gi]
-							var previous_start := float(previous_group["time"])
-							var previous_end := previous_start
-							if String(previous_group["type"]) == "hold":
-								previous_end += float(previous_group["duration"])
-							if previous_end > run_start - roll_guard_sec and previous_start < run_start:
-								roll_conflict = true
-								break
-							if previous_end <= run_start - roll_guard_sec:
-								break
-					if (
-						not roll_conflict
-						and run_start >= MIN_NOTE_TIME_SEC
-						and run_end <= duration_sec - END_GUARD_SEC
-					):
+						roll_conflict = not _clear_guard_before_pattern(groups, run_start, roll_guard_sec)
+					if not roll_conflict:
 						for order in roll_run.size():
 							var rk := int(roll_run[order])
 							var roll_group := _make_group(bar, rk, slots[rk], "tap", 0.0, i, slots_per_bar, "roll")
@@ -720,7 +735,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 			"roll":
 				roll_note_count += 1
 				var roll_time := float(note["time_sec"])
-				if current_roll_length == 0 or roll_time - previous_roll_time > grid_step * 1.5:
+				if current_roll_length == 0 or roll_time - previous_roll_time > roll_chain_gap_sec:
 					roll_run_count += 1
 					current_roll_length = 1
 				else:
@@ -941,6 +956,13 @@ static func _count_strong_slots(slots: Array, threshold: float) -> int:
 	return count
 
 
+static func _bar_peak_strength(bar: Dictionary) -> float:
+	var peak := 0.0
+	for slot_v: Variant in (bar["slots"] as Array):
+		peak = maxf(peak, float((slot_v as Dictionary)["strength"]))
+	return peak
+
+
 static func _pass_index_for_time(passes: Array[Dictionary], time_sec: float) -> int:
 	if passes.is_empty():
 		return -1
@@ -1032,13 +1054,14 @@ static func _find_roll_run(
 	var n_slots := slots.size()
 	if max_len < ROLL_MIN_LENGTH:
 		return best_run
-	var start_min := mini(4, maxi(0, n_slots - 1))
+	var allowed_floor := maxf(threshold * 0.70, 0.18)
 	for length in range(ROLL_MIN_LENGTH, max_len + 1):
-		for start in range(start_min, n_slots):
+		for start in range(0, n_slots):
 			var run: Array[int] = []
 			var total_strength := 0.0
 			var total_priority := 0.0
 			var strong_count := 0
+			var weak_count := 0
 			var k := start
 			var fits := true
 			for i in length:
@@ -1052,6 +1075,8 @@ static func _find_roll_run(
 				total_priority += float(slot["priority"])
 				if strength >= threshold:
 					strong_count += 1
+				if strength < allowed_floor:
+					weak_count += 1
 				k += step_slots
 			if not fits:
 				continue
@@ -1059,15 +1084,18 @@ static func _find_roll_run(
 			var last_time := float((slots[run[run.size() - 1]] as Dictionary)["time"])
 			if _pass_index_for_time(passes, first_time) != _pass_index_for_time(passes, last_time):
 				continue
+			if not bool((slots[run[0]] as Dictionary)["on_eighth"]):
+				continue
 			var first_strength := float((slots[run[0]] as Dictionary)["strength"])
 			var last_strength := float((slots[run[run.size() - 1]] as Dictionary)["strength"])
 			var strong_ratio := float(strong_count) / float(length)
 			var average_strength := total_strength / float(length)
 			if (
-				first_strength < threshold * 0.65
-				or last_strength < threshold * 0.65
-				or strong_ratio < 0.50
-				or average_strength < threshold * 0.72
+				weak_count > 0
+				or first_strength < threshold
+				or last_strength < threshold * 0.90
+				or strong_ratio < 0.70
+				or average_strength < threshold * 0.98
 			):
 				continue
 			var score := (total_priority + total_strength) / float(length)
@@ -1077,7 +1105,7 @@ static func _find_roll_run(
 	return best_run
 
 
-static func _clear_guard_before_transfer(groups: Array, start_sec: float, guard_sec: float) -> bool:
+static func _clear_guard_before_pattern(groups: Array, start_sec: float, guard_sec: float) -> bool:
 	var cutoff := start_sec - guard_sec
 	var removable: Array[int] = []
 	for gi in range(groups.size() - 1, -1, -1):
@@ -1092,6 +1120,8 @@ static func _clear_guard_before_transfer(groups: Array, start_sec: float, guard_
 			continue
 		if group_end > cutoff + 0.0005:
 			if String(group["type"]) == "hold" or String(group.get("pattern", "")) == "roll":
+				return false
+			if String(group.get("pattern", "")) == "transfer":
 				return false
 			removable.append(gi)
 	for gi in removable:

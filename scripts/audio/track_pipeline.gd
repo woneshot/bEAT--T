@@ -13,7 +13,7 @@ static func process_file(path: String, overrides: Dictionary = {}) -> Dictionary
 		}
 	var generation_overrides := overrides.duplicate(true)
 	if not generation_overrides.has("title"):
-		generation_overrides["title"] = _title_from_path(path)
+		generation_overrides["title"] = title_from_path(path)
 	if not generation_overrides.has("artist"):
 		generation_overrides["artist"] = "Loaded Track"
 	var generated := BeatmapGenerator.generate(analysis, path, generation_overrides)
@@ -54,7 +54,7 @@ static func load_audio_stream(path: String) -> AudioStream:
 	return null
 
 
-static func _title_from_path(path: String) -> String:
+static func title_from_path(path: String) -> String:
 	var stem := path.get_file().get_basename().replace("_", " ").replace("-", " ").strip_edges()
 	if stem.is_empty():
 		return "Untitled Track"

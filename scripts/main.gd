@@ -3,6 +3,7 @@ extends Control
 const Rules = preload("res://scripts/gameplay/game_rules.gd")
 const Settings = preload("res://scripts/gameplay/game_settings.gd")
 const SessionScript = preload("res://scripts/gameplay/game_session.gd")
+const Analyzer = preload("res://scripts/audio/audio_analyzer.gd")
 const Pipeline = preload("res://scripts/audio/track_pipeline.gd")
 const Generator = preload("res://scripts/gameplay/beatmap_generator.gd")
 const Library = preload("res://scripts/audio/track_library.gd")
@@ -13,8 +14,9 @@ const KEY_PAD_SIZE := Vector2(320.0, 84.0)
 const KEY_PAD_GAP := 18.0
 const NOTE_X_MARGIN_RATIO := 0.20
 
-const PLAY_BUTTON := Rect2(620.0, 816.0, 340.0, 72.0)
-const LOAD_TRACK_BUTTON := Rect2(980.0, 816.0, 320.0, 72.0)
+const CALCULATE_BUTTON := Rect2(505.0, 816.0, 340.0, 72.0)
+const PLAY_BUTTON := Rect2(861.0, 816.0, 240.0, 72.0)
+const LOAD_TRACK_BUTTON := Rect2(1117.0, 816.0, 300.0, 72.0)
 const RETRY_BUTTON := Rect2(650.0, 850.0, 280.0, 72.0)
 const MENU_BUTTON := Rect2(990.0, 850.0, 280.0, 72.0)
 const OFFSET_MINUS_BUTTON := Rect2(794.0, 704.0, 56.0, 34.0)
@@ -64,7 +66,7 @@ const HOLD_TRACK_CORE_WIDTH := 5.0
 const HOLD_TRACK_TICKS := 4
 const HOLD_RELEASE_RADIUS := 19.0
 const HOLD_CURSOR_RADIUS := 16.0
-const ROLL_RADIUS := 25.0
+const ROLL_RADIUS := 16.0
 const COLOR_ROLL_GLOW := Color("#65d9ff")
 const COLOR_ROLL_CORE := Color("#f4fdff")
 const COLOR_ROLL_CHARGE := Color("#ffd166")
@@ -106,6 +108,13 @@ var _chord_partner_by_id: Dictionary = {}
 var _transfer_target_by_id: Dictionary = {}
 var _hud_group_cursor := 0
 var _panel_style_cache: Dictionary = {}
+var _analysis_cache: Dictionary = {}
+var _chart_cache: Dictionary = {}
+var _calc_thread: Thread = null
+var _calc_path := ""
+var _calc_key := ""
+var _calc_elapsed_sec := 0.0
+var _audio_track_path := ""
 
 
 func _ready() -> void:
@@ -118,9 +127,14 @@ func _ready() -> void:
 	_audio = AudioStreamPlayer.new()
 	add_child(_audio)
 	_setup_file_dialog()
-	_is_analyzing = true
 	call_deferred("_load_default_track")
 	queue_redraw()
+
+
+func _exit_tree() -> void:
+	if _calc_thread != null:
+		_calc_thread.wait_to_finish()
+		_calc_thread = null
 
 
 func _configure_startup_window() -> void:
@@ -167,25 +181,27 @@ func _open_track_dialog() -> void:
 
 
 func _on_track_file_selected(path: String) -> void:
-	_load_track_file(path, false, "", "")
+	_select_custom_track_file(path)
 
 
 func _load_default_track() -> void:
+	if _menu_tracks.is_empty() and FileAccess.file_exists(Settings.DEFAULT_FALLBACK_AUDIO):
+		_menu_tracks.append({
+			"id": "fallback_monkeys",
+			"path": Settings.DEFAULT_FALLBACK_AUDIO,
+			"title": "Monkeys Spinning Monkeys",
+			"artist": "Kevin MacLeod",
+			"genre": "Comedy / Test fallback",
+			"bpm_hint": 0,
+			"length_hint": "",
+			"license": "CC BY 4.0",
+			"source_url": "",
+		})
 	var preferred_index := Library.index_of_path(_menu_tracks, Settings.LOCAL_SNAKE_EYES_AUDIO)
 	if preferred_index < 0 and not _menu_tracks.is_empty():
 		preferred_index = 0
 	if preferred_index >= 0 and _select_track_index(preferred_index):
 		return
-	if FileAccess.file_exists(Settings.DEFAULT_FALLBACK_AUDIO):
-		_load_track_file(
-			Settings.DEFAULT_FALLBACK_AUDIO,
-			false,
-			"Monkeys Spinning Monkeys",
-			"Kevin MacLeod",
-			{"genre": "Comedy / Test fallback"}
-		)
-		return
-	_is_analyzing = false
 	_error_message = "No playable MP3/WAV/OGG track found. Use O to load a track."
 	queue_redraw()
 
@@ -195,13 +211,51 @@ func _select_track_index(index: int) -> bool:
 		return false
 	var entry: Dictionary = _menu_tracks[index]
 	_track_index = index
-	return _load_track_file(
+	return _apply_track_selection(
 		String(entry["path"]),
-		false,
-		String(entry["title"]),
-		String(entry["artist"]),
+		String(entry.get("title", "")),
+		String(entry.get("artist", "")),
 		entry
 	)
+
+
+func _select_custom_track_file(path: String) -> bool:
+	if path.is_empty() or not FileAccess.file_exists(path):
+		_error_message = "Track file does not exist: %s" % path
+		queue_redraw()
+		return false
+	var library_metadata := Library.metadata_for_path(_menu_tracks, path)
+	var title := String(library_metadata.get("title", Pipeline.title_from_path(path)))
+	var artist := String(library_metadata.get("artist", "Custom File"))
+	return _apply_track_selection(path, title, artist, library_metadata)
+
+
+func _apply_track_selection(path: String, title: String, artist: String, metadata: Dictionary) -> bool:
+	if _is_analyzing:
+		return false
+	_audio.stop()
+	_audio.stream_paused = false
+	_audio.stream = null
+	_audio_track_path = ""
+	_loaded_track_path = path
+	_track_title = title if not title.is_empty() else Pipeline.title_from_path(path)
+	_track_artist = artist
+	_track_genre = String(metadata.get("genre", ""))
+	if _track_genre.is_empty():
+		var library_metadata := Library.metadata_for_path(_menu_tracks, path)
+		_track_genre = String(library_metadata.get("genre", ""))
+	if _track_genre.is_empty():
+		_track_genre = path.get_extension().to_upper() + " FILE"
+	_track_index = Library.index_of_path(_menu_tracks, path)
+	_session = null
+	_clear_session_cache()
+	_screen = ScreenState.MENU
+	_error_message = ""
+	if not _restore_cached_selection():
+		_chart = {}
+		_analysis = {}
+	queue_redraw()
+	return true
 
 
 func _cycle_track(direction: int) -> void:
@@ -214,62 +268,87 @@ func _cycle_track(direction: int) -> void:
 	_select_track_index(next_index)
 
 
-func _load_track_file(
-	path: String,
-	auto_start: bool,
-	title: String,
-	artist: String,
-	metadata: Dictionary = {}
-) -> bool:
-	_is_analyzing = true
-	_error_message = ""
-	_loaded_track_path = path
-	var resolved_title := title
-	if resolved_title.is_empty():
-		resolved_title = String(metadata.get("title", ""))
-	var resolved_artist := artist
-	if resolved_artist.is_empty():
-		resolved_artist = String(metadata.get("artist", ""))
-	queue_redraw()
-	var overrides: Dictionary = {}
-	overrides["difficulty"] = _difficulty
-	overrides["speed"] = _speed
-	if not resolved_title.is_empty():
-		overrides["title"] = resolved_title
-	if not resolved_artist.is_empty():
-		overrides["artist"] = resolved_artist
-	var result: Dictionary = Pipeline.process_file(path, overrides)
-	_is_analyzing = false
-	if not bool(result["ok"]):
-		_error_message = String(result["error"])
-		queue_redraw()
+func _selection_key() -> String:
+	return "%s|%s|%s|%s|%s" % [
+		_loaded_track_path,
+		_difficulty,
+		_speed,
+		_track_title,
+		_track_artist,
+	]
+
+
+func _ensure_audio_stream() -> bool:
+	if _loaded_track_path.is_empty():
 		return false
-	_chart = result["chart"]
-	_analysis = result.get("analysis", {})
-	_track_title = resolved_title if not resolved_title.is_empty() else String(_chart.get("title", ""))
-	_track_artist = resolved_artist if not resolved_artist.is_empty() else String(_chart.get("artist", ""))
-	_track_genre = String(metadata.get("genre", ""))
-	if _track_genre.is_empty():
-		var library_metadata := Library.metadata_for_path(_menu_tracks, path)
-		_track_genre = String(library_metadata.get("genre", ""))
-	if _track_genre.is_empty():
-		_track_genre = path.get_extension().to_upper() + " FILE"
-	_track_index = Library.index_of_path(_menu_tracks, path)
+	if _audio.stream != null and _audio_track_path == _loaded_track_path:
+		return true
 	_audio.stop()
-	_audio.stream = result["stream"] as AudioStream
+	_audio.stream_paused = false
+	var stream: AudioStream = Pipeline.load_audio_stream(_loaded_track_path)
+	_audio.stream = stream
+	_audio_track_path = _loaded_track_path if stream != null else ""
+	return stream != null
+
+
+func _restore_cached_selection() -> bool:
+	if _loaded_track_path.is_empty():
+		return false
+	var key := _selection_key()
+	if not _chart_cache.has(key):
+		return false
+	_chart = _chart_cache[key]
+	_analysis = _analysis_cache.get(_loaded_track_path, {})
 	_session = null
 	_clear_session_cache()
 	_screen = ScreenState.MENU
-	_error_message = ""
-	queue_redraw()
-	if auto_start:
-		_start_game()
+	if _ensure_audio_stream():
+		_error_message = ""
+	else:
+		_error_message = "The chart is cached, but Godot could not open the audio stream for playback."
 	return true
 
 
-func _regenerate_chart() -> void:
-	if _analysis.is_empty() or not bool(_analysis.get("ok", false)):
+func _cache_analysis(path: String, analysis: Dictionary) -> void:
+	_analysis_cache[path] = analysis
+	if _analysis_cache.size() <= 8:
 		return
+	var evict := ""
+	for cached_path: Variant in _analysis_cache.keys():
+		var key := String(cached_path)
+		if key != path and key != _loaded_track_path:
+			evict = key
+			break
+	if not evict.is_empty():
+		_analysis_cache.erase(evict)
+
+
+func _cache_chart(key: String, chart: Dictionary) -> void:
+	_chart_cache[key] = chart
+	if _chart_cache.size() <= 24:
+		return
+	var evict := ""
+	for cached_key: Variant in _chart_cache.keys():
+		if String(cached_key) != key:
+			evict = String(cached_key)
+			break
+	if not evict.is_empty():
+		_chart_cache.erase(evict)
+
+
+func _start_calculation() -> bool:
+	if _is_analyzing:
+		return false
+	if _loaded_track_path.is_empty() or not FileAccess.file_exists(_loaded_track_path):
+		_error_message = "Select a valid MP3, WAV or OGG file before calculating."
+		queue_redraw()
+		return false
+	var key := _selection_key()
+	if _chart_cache.has(key):
+		_error_message = ""
+		_restore_cached_selection()
+		queue_redraw()
+		return true
 	var overrides: Dictionary = {
 		"difficulty": _difficulty,
 		"speed": _speed,
@@ -278,19 +357,66 @@ func _regenerate_chart() -> void:
 		overrides["title"] = _track_title
 	if not _track_artist.is_empty():
 		overrides["artist"] = _track_artist
-	var result: Dictionary = Generator.generate(_analysis, _loaded_track_path, overrides)
-	if not bool(result["ok"]):
-		_error_message = String(result["error"])
-		return
-	_chart = result["chart"]
+	_calc_key = key
+	_calc_path = _loaded_track_path
+	_calc_elapsed_sec = 0.0
 	_error_message = ""
-	_session = null
-	_clear_session_cache()
-	_screen = ScreenState.MENU
+	if _analysis_cache.has(_calc_path):
+		var generated: Dictionary = Generator.generate(_analysis_cache[_calc_path], _calc_path, overrides)
+		if not bool(generated["ok"]):
+			_error_message = String(generated["error"])
+			queue_redraw()
+			return false
+		_cache_chart(key, generated["chart"])
+		_restore_cached_selection()
+		queue_redraw()
+		return true
+	_is_analyzing = true
+	_calc_thread = Thread.new()
+	var start_error := _calc_thread.start(_calculate_worker.bind(_calc_path, overrides))
+	if start_error != OK:
+		_calc_thread = null
+		_is_analyzing = false
+		_error_message = "Could not start background calculation (error %d)." % start_error
+		queue_redraw()
+		return false
+	queue_redraw()
+	return true
+
+
+func _calculate_worker(path: String, overrides: Dictionary) -> Dictionary:
+	var analysis: Dictionary = Analyzer.analyze_file(path)
+	if not bool(analysis.get("ok", false)):
+		return {"ok": false, "error": String(analysis.get("error", "Audio analysis failed."))}
+	var generated: Dictionary = Generator.generate(analysis, path, overrides)
+	if not bool(generated.get("ok", false)):
+		return {"ok": false, "error": String(generated.get("error", "Chart generation failed."))}
+	return {
+		"ok": true,
+		"analysis": analysis,
+		"chart": generated["chart"],
+	}
+
+
+func _finish_background_calculation(result: Dictionary) -> void:
+	_is_analyzing = false
+	_calc_elapsed_sec = 0.0
+	if not bool(result.get("ok", false)):
+		_error_message = String(result.get("error", "Calculation failed."))
+		queue_redraw()
+		return
+	var analysis: Dictionary = result["analysis"]
+	var chart: Dictionary = result["chart"]
+	_cache_analysis(_calc_path, analysis)
+	_cache_chart(_calc_key, chart)
+	if _calc_key == _selection_key():
+		_restore_cached_selection()
 	queue_redraw()
 
 
 func _apply_play_options(difficulty: String, speed: String, persist: bool = true) -> void:
+	if _is_analyzing:
+		return
 	var new_difficulty := Settings.normalize_difficulty(difficulty)
 	var new_speed := Settings.normalize_speed(new_difficulty, speed)
 	if new_difficulty == _difficulty and new_speed == _speed:
@@ -299,7 +425,13 @@ func _apply_play_options(difficulty: String, speed: String, persist: bool = true
 	_speed = new_speed
 	if persist:
 		Settings.save_play_options(_difficulty, _speed)
-	_regenerate_chart()
+	_session = null
+	_clear_session_cache()
+	_screen = ScreenState.MENU
+	_error_message = ""
+	if not _restore_cached_selection():
+		_chart = {}
+		_analysis = {}
 	queue_redraw()
 
 
@@ -383,7 +515,9 @@ func _build_session_cache() -> void:
 
 
 func _start_game() -> void:
-	if _is_analyzing or _chart.is_empty() or _audio.stream == null:
+	if _is_analyzing or _chart.is_empty():
+		return
+	if _audio.stream == null and not _ensure_audio_stream():
 		return
 	_session = SessionScript.new(_chart)
 	_build_session_cache()
@@ -459,6 +593,7 @@ func _go_to_menu() -> void:
 	_screen = ScreenState.MENU
 	for lane in Rules.LANE_COUNT:
 		_lane_down[lane] = false
+	queue_redraw()
 
 func _adjust_offset(delta_ms: float) -> void:
 	_offset_ms = clampf(
@@ -467,6 +602,7 @@ func _adjust_offset(delta_ms: float) -> void:
 		Settings.AUDIO_OFFSET_LIMIT_MS
 	)
 	Settings.save_audio_offset_ms(_offset_ms)
+	queue_redraw()
 
 
 func _raw_audio_position_sec() -> float:
@@ -502,7 +638,9 @@ func _input(event: InputEvent) -> void:
 			return
 		var mouse_position: Vector2 = event.position
 		if _screen == ScreenState.MENU:
-			if PLAY_BUTTON.has_point(mouse_position):
+			if CALCULATE_BUTTON.has_point(mouse_position):
+				_start_calculation()
+			elif PLAY_BUTTON.has_point(mouse_position):
 				_start_game()
 			elif LOAD_TRACK_BUTTON.has_point(mouse_position):
 				_open_track_dialog()
@@ -573,9 +711,15 @@ func _input(event: InputEvent) -> void:
 
 	if _screen == ScreenState.MENU:
 		if _key_matches(key, KEY_ENTER) or _key_matches(key, KEY_KP_ENTER) or _key_matches(key, KEY_SPACE):
-			_start_game()
+			if _chart.is_empty():
+				_start_calculation()
+			else:
+				_start_game()
+		elif _key_matches(key, KEY_C):
+			_start_calculation()
 		elif _key_matches(key, KEY_TAB):
 			_option_row = (_option_row + 1) % OPTION_ROW_COUNT
+			queue_redraw()
 		elif _key_matches(key, KEY_LEFT):
 			_cycle_option(_option_row, -1)
 		elif _key_matches(key, KEY_RIGHT):
@@ -625,6 +769,16 @@ func _event_lane(key: InputEventKey) -> int:
 
 func _process(delta: float) -> void:
 	_anim_time += delta
+	if _is_analyzing:
+		_calc_elapsed_sec += delta
+		if _calc_thread != null and not _calc_thread.is_alive():
+			var result: Dictionary = _calc_thread.wait_to_finish()
+			_calc_thread = null
+			_finish_background_calculation(result)
+		queue_redraw()
+		return
+	if _screen == ScreenState.MENU:
+		return
 	if _screen == ScreenState.COUNTDOWN and _session != null:
 		_countdown_remaining -= delta
 		if _countdown_remaining <= 0.0:
@@ -694,44 +848,42 @@ func _draw_menu() -> void:
 
 	_draw_panel(Rect2(410.0, 414.0, 1100.0, 516.0), Color(0.055, 0.025, 0.09, 0.86), Color(1.0, 0.31, 0.68, 0.42), 30)
 	if _is_analyzing:
-		_draw_centered_text("ANALYZING MUSIC...", 574.0, 34, COLOR_PINK_LIGHT)
-		_draw_centered_text("DECODING AUDIO + DETECTING BEATS + BUILDING 2-KEY PATTERN", 628.0, 20, Color(1.0, 0.86, 0.93, 0.76))
-		if not _loaded_track_path.is_empty():
-			_draw_centered_text(_loaded_track_path.get_file().to_upper(), 676.0, 18, COLOR_CYAN)
-	elif _chart.is_empty():
-		_draw_centered_text("NO TRACK READY", 540.0, 32, COLOR_MISS)
-		_draw_centered_text(_error_message, 592.0, 20, Color(1.0, 0.86, 0.9, 0.82))
-		_draw_centered_text("LOAD AN MP3, WAV OR OGG FILE TO GENERATE A CHART AUTOMATICALLY", 642.0, 19, Color(1.0, 0.86, 0.93, 0.7))
+		_draw_calculation_overlay()
 	else:
-		_draw_centered_text(String(_chart["title"]).to_upper(), 452.0, 27, COLOR_PINK_LIGHT)
+		var display_title := _track_title if not _track_title.is_empty() else String(_chart.get("title", "No Track Selected"))
+		_draw_centered_text(display_title.to_upper(), 452.0, 27, COLOR_PINK_LIGHT)
 		_draw_track_selector()
-		var stats: Dictionary = _chart.get("stats", {})
-		var generation: Dictionary = _chart.get("generation", {})
-		var summary := "%.1f BPM    %d NOTES    %d HOLDS    %d CHORDS    %d PASSES    %.0f SEC" % [
-			float(_chart["scan"]["bpm"]),
-			int(stats.get("note_count", 0)),
-			int(stats.get("hold_count", 0)),
-			int(stats.get("chord_count", 0)),
-			int(stats.get("pass_count", 0)),
-			float(_chart["duration_sec"]),
-		]
-		_draw_centered_text(summary, 548.0, 19, Color(1.0, 0.86, 0.93, 0.76))
-		var source_format := String(generation.get("source_format", String(_chart.get("audio", "")).get_extension())).to_upper()
-		var density_class := String(generation.get("density_class", "standard")).to_upper()
-		var notes_per_sec := float(stats.get("note_count", 0)) / maxf(float(_chart["duration_sec"]), 0.1)
-		_draw_centered_text(
-			"AUTO %s  /  %s DENSITY  /  %.2f NOTES PER SEC  /  %d ROLL NOTES  /  %d TRANSFERS" % [
-				source_format,
-				density_class,
-				notes_per_sec,
-				int(generation.get("roll_note_count", 0)),
-				int(generation.get("transfer_pair_count", 0)),
-			],
-			572.0,
-			17,
-			COLOR_GOLD
-		)
-		_draw_centered_text("F LEFT HALF / PINK      J RIGHT HALF / MILKY BROWN      LIGHT BLUE = LINE UP / DEEP BLUE = LINE DOWN", 592.0, 15, COLOR_CYAN)
+		if _chart.is_empty():
+			_draw_centered_text("LEVEL NOT CALCULATED", 554.0, 25, COLOR_GOLD)
+			_draw_centered_text("CHOOSE TRACK, DIFFICULTY & SPEED, THEN PRESS CALCULATE  (C)", 586.0, 17, Color(1.0, 0.86, 0.93, 0.72))
+		else:
+			var stats: Dictionary = _chart.get("stats", {})
+			var generation: Dictionary = _chart.get("generation", {})
+			var summary := "%.1f BPM    %d NOTES    %d HOLDS    %d CHORDS    %d PASSES    %.0f SEC" % [
+				float(_chart["scan"]["bpm"]),
+				int(stats.get("note_count", 0)),
+				int(stats.get("hold_count", 0)),
+				int(stats.get("chord_count", 0)),
+				int(stats.get("pass_count", 0)),
+				float(_chart["duration_sec"]),
+			]
+			_draw_centered_text(summary, 548.0, 19, Color(1.0, 0.86, 0.93, 0.76))
+			var source_format := String(generation.get("source_format", String(_chart.get("audio", "")).get_extension())).to_upper()
+			var density_class := String(generation.get("density_class", "standard")).to_upper()
+			var notes_per_sec := float(stats.get("note_count", 0)) / maxf(float(_chart["duration_sec"]), 0.1)
+			_draw_centered_text(
+				"AUTO %s  /  %s DENSITY  /  %.2f NOTES PER SEC  /  %d ROLL NOTES  /  %d TRANSFERS" % [
+					source_format,
+					density_class,
+					notes_per_sec,
+					int(generation.get("roll_note_count", 0)),
+					int(generation.get("transfer_pair_count", 0)),
+				],
+				572.0,
+				17,
+				COLOR_GOLD
+			)
+			_draw_centered_text("F LEFT HALF / PINK      J RIGHT HALF / MILKY BROWN      LIGHT BLUE = LINE UP / DEEP BLUE = LINE DOWN", 592.0, 15, COLOR_CYAN)
 		_draw_option_row(OPTION_ROW_DIFFICULTY, "DIFFICULTY", Settings.DIFFICULTIES, _difficulty, Settings.DIFFICULTY_LABELS, [])
 		_draw_option_row(OPTION_ROW_SPEED, "SCAN SPEED", Settings.SPEEDS, _speed, Settings.SPEED_LABELS, Settings.allowed_speeds(_difficulty))
 		_draw_text(Vector2(604.0, 727.0), "AUDIO OFFSET", 14, Color(1.0, 0.84, 0.92, 0.62))
@@ -744,14 +896,29 @@ func _draw_menu() -> void:
 		if not _error_message.is_empty():
 			_draw_centered_text("ERROR: " + _error_message, 788.0, 15, COLOR_MISS)
 
+	var calc_enabled := not _is_analyzing and not _loaded_track_path.is_empty() and FileAccess.file_exists(_loaded_track_path)
+	var calc_label := "CALCULATING..." if _is_analyzing else ("RECALCULATE" if not _chart.is_empty() else "CALCULATE")
+	_draw_panel(
+		CALCULATE_BUTTON,
+		COLOR_PINK.darkened(0.18) if calc_enabled else Color("#2b1836"),
+		COLOR_GOLD if calc_enabled and _chart.is_empty() else (COLOR_PINK_LIGHT if calc_enabled else Color(1.0, 0.55, 0.72, 0.25)),
+		24,
+		3 if calc_enabled and _chart.is_empty() else 2
+	)
+	_draw_text_in_rect(
+		CALCULATE_BUTTON,
+		calc_label,
+		27 if calc_label.length() <= 11 else 23,
+		Color.WHITE if calc_enabled else Color(1.0, 0.8, 0.88, 0.36)
+	)
 	var play_ready := not _is_analyzing and not _chart.is_empty() and _audio != null and _audio.stream != null
 	_draw_panel(
 		PLAY_BUTTON,
-		COLOR_PINK.darkened(0.08) if play_ready else Color("#2b1836"),
-		COLOR_PINK_LIGHT if play_ready else Color(1.0, 0.55, 0.72, 0.25),
+		Color("#1f8ba4").darkened(0.25) if play_ready else Color("#2b1836"),
+		COLOR_CYAN if play_ready else Color(1.0, 0.55, 0.72, 0.25),
 		24
 	)
-	_draw_text_in_rect(PLAY_BUTTON, "PLAY", 36, Color.WHITE if play_ready else Color(1.0, 0.8, 0.88, 0.32))
+	_draw_text_in_rect(PLAY_BUTTON, "PLAY", 32, Color.WHITE if play_ready else Color(1.0, 0.8, 0.88, 0.32))
 	var load_enabled := not _is_analyzing
 	_draw_panel(
 		LOAD_TRACK_BUTTON,
@@ -761,10 +928,36 @@ func _draw_menu() -> void:
 	)
 	_draw_text_in_rect(LOAD_TRACK_BUTTON, "LOAD TRACK", 30, COLOR_GOLD if load_enabled else Color(1.0, 0.82, 0.45, 0.32))
 	_draw_centered_text(
-		"ENTER  PLAY      TAB + LEFT/RIGHT  OPTIONS      O  LOAD TRACK      [ / ]  OFFSET      F11  WINDOW",
+		"C  CALCULATE      ENTER  PLAY      TAB + LEFT/RIGHT  OPTIONS      O  LOAD TRACK      [ / ]  OFFSET      F11  WINDOW",
 		958.0,
 		17,
 		Color(1.0, 0.84, 0.93, 0.56)
+	)
+
+
+func _draw_calculation_overlay() -> void:
+	_draw_panel(Rect2(436.0, 440.0, 1048.0, 340.0), Color(0.025, 0.012, 0.05, 0.94), Color(1.0, 0.42, 0.75, 0.44), 24, 2)
+	_draw_centered_text("CALCULATING LEVEL", 500.0, 36, COLOR_PINK_LIGHT)
+	var track_name := _track_title if not _track_title.is_empty() else _loaded_track_path.get_file()
+	_draw_centered_text(track_name.to_upper(), 542.0, 22, COLOR_GOLD)
+	_draw_centered_text(
+		"DECODING AUDIO  ·  DETECTING BEATS  ·  BUILDING 2-KEY CHART",
+		580.0,
+		17,
+		Color(1.0, 0.86, 0.93, 0.74)
+	)
+	var bar_rect := Rect2(650.0, 612.0, 620.0, 16.0)
+	_draw_panel(bar_rect, Color("#21102f"), Color(1.0, 0.55, 0.78, 0.35), 8, 2)
+	var shuttle_width := 220.0
+	var shuttle_t := 0.5 - 0.5 * cos(_anim_time * 3.4)
+	var shuttle_x := bar_rect.position.x + 4.0 + (bar_rect.size.x - shuttle_width - 8.0) * shuttle_t
+	draw_rect(Rect2(shuttle_x, bar_rect.position.y + 4.0, shuttle_width, bar_rect.size.y - 8.0), COLOR_GOLD, true)
+	_draw_centered_text("%.1f s" % _calc_elapsed_sec, 670.0, 25, COLOR_CYAN)
+	_draw_centered_text(
+		"THE MENU STAYS RESPONSIVE · RESULT IS CACHED FOR THIS TRACK / DIFFICULTY / SPEED",
+		712.0,
+		15,
+		Color(1.0, 0.86, 0.93, 0.58)
 	)
 
 
@@ -1386,12 +1579,30 @@ func _draw_roll_chains(timeline: ScanTimeline) -> void:
 		var indices: Array = chain["note_indices"]
 		if indices.is_empty():
 			continue
-		var points: Array[Vector2] = []
-		var node_notes: Array[Dictionary] = []
+		var left_points: Array[Vector2] = []
+		var right_points: Array[Vector2] = []
+		var step_notes: Array[Dictionary] = []
 		for index_v: Variant in indices:
 			var note: Dictionary = _session.notes[int(index_v)]
-			node_notes.append(note)
-			points.append(_note_screen_position(note, timeline))
+			if (
+				not step_notes.is_empty()
+				and absf(float(note["time_sec"]) - float(step_notes.back()["time_sec"])) < 0.001
+			):
+				continue
+			var note_pos := _note_screen_position(note, timeline)
+			var lane := int(note["lane"])
+			var mirror_offset := 1.0 - clampf(float(note.get("x_offset", 0.5)), 0.0, 1.0)
+			var partner_x := _note_x_for({"lane": 1 - lane, "x_offset": mirror_offset})
+			var partner_pos := Vector2(partner_x, note_pos.y)
+			if lane == 0:
+				left_points.append(note_pos)
+				right_points.append(partner_pos)
+			else:
+				left_points.append(partner_pos)
+				right_points.append(note_pos)
+			step_notes.append(note)
+		if step_notes.is_empty():
+			continue
 
 		var grow := 1.0
 		var vivid := 1.0
@@ -1411,40 +1622,66 @@ func _draw_roll_chains(timeline: ScanTimeline) -> void:
 
 		var glow := _note_tone(COLOR_ROLL_GLOW, vivid, false)
 		var core := _note_tone(COLOR_ROLL_CORE, vivid, true)
-		if points.size() >= 2:
-			var packed := PackedVector2Array(points)
-			draw_polyline(packed, Color(COLOR_NOTE_EDGE, 0.74 * trail_alpha), 15.0, true)
-			draw_polyline(packed, Color(glow, 0.28 * trail_alpha), 10.0, true)
-			draw_polyline(packed, Color(core, 0.42 * trail_alpha), 3.4, true)
+		var charge := _note_tone(COLOR_ROLL_CHARGE, vivid, false)
+		_draw_roll_rail(
+			left_points,
+			Color(COLOR_NOTE_EDGE, 0.78 * trail_alpha),
+			Color(glow, 0.28 * trail_alpha),
+			Color(core, 0.34 * trail_alpha)
+		)
+		_draw_roll_rail(
+			right_points,
+			Color(COLOR_NOTE_EDGE, 0.78 * trail_alpha),
+			Color(glow, 0.28 * trail_alpha),
+			Color(core, 0.34 * trail_alpha)
+		)
 
 		var progress := 0.0
 		if state == "active":
 			progress = clampf((_song_time_sec - start_sec) / maxf(end_sec - start_sec, 0.001), 0.0, 1.0)
 		elif state == "done":
 			progress = 1.0
-		if (state == "active" or state == "done") and points.size() >= 2:
-			var prefix := _roll_polyline_prefix(points, progress)
-			if prefix.size() >= 2:
-				draw_polyline(prefix, Color(COLOR_ROLL_CHARGE, 0.86 * trail_alpha), 12.5, true)
-				draw_polyline(prefix, Color(1.0, 0.99, 0.94, 0.96 * trail_alpha), 4.8, true)
-			if state == "active":
-				var charge_pos := _roll_polyline_sample(points, progress)
-				var pulse := 0.5 + 0.5 * sin(_anim_time * 19.0)
-				draw_circle(charge_pos, 32.0 + 5.0 * pulse, Color(COLOR_ROLL_CHARGE, 0.16 * trail_alpha))
-				draw_circle(charge_pos, 19.0, Color(COLOR_NOTE_EDGE, 0.94 * trail_alpha))
-				draw_circle(charge_pos, 14.0, Color(COLOR_ROLL_CHARGE, 0.98 * trail_alpha))
-				draw_circle(charge_pos, 6.0, Color(1.0, 1.0, 1.0, 0.98 * trail_alpha))
-				draw_arc(charge_pos, 22.0 + 2.0 * pulse, 0.0, TAU, 36, Color(1.0, 0.98, 0.92, 0.78 * trail_alpha), 3.0, true)
-		elif state == "pending" and points.size() >= 2:
-			for pulse_index in 2:
-				var pulse_t := fposmod(_anim_time * 1.55 + float(pulse_index) * 0.5, 1.0)
-				var pulse_pos := _roll_polyline_sample(points, pulse_t)
-				draw_circle(pulse_pos, 7.5, Color(core, 0.46 * trail_alpha))
-				draw_circle(pulse_pos, 3.5, Color(1.0, 1.0, 1.0, 0.70 * trail_alpha))
+		elif state == "failed":
+			var failed_at := float(chain.get("resolved_at_sec", start_sec))
+			progress = clampf((failed_at - start_sec) / maxf(end_sec - start_sec, 0.001), 0.0, 1.0)
 
-		for node_index in node_notes.size():
-			var note := node_notes[node_index]
-			var pos := points[node_index]
+		var span_sec := maxf(end_sec - start_sec, 0.001)
+		for step_index in step_notes.size():
+			var note: Dictionary = step_notes[step_index]
+			var left_pos := left_points[step_index]
+			var right_pos := right_points[step_index]
+			var note_state := String(note["state"])
+			var rung_color := Color(COLOR_MISS, 0.72 * trail_alpha) if note_state == "miss" else Color(glow, 0.64 * trail_alpha)
+			draw_line(left_pos, right_pos, Color(COLOR_NOTE_EDGE, 0.82 * trail_alpha), 11.0, true)
+			draw_line(left_pos, right_pos, rung_color, 5.2, true)
+			draw_line(left_pos, right_pos, Color(core, 0.34 * trail_alpha), 2.0, true)
+			var step_progress := clampf((float(note["time_sec"]) - start_sec) / span_sec, 0.0, 1.0)
+			var is_charged_step := (
+				note_state == "hit"
+				and (state == "done" or ((state == "active" or state == "failed") and step_progress <= progress + 0.001))
+			)
+			if is_charged_step:
+				draw_line(left_pos, right_pos, Color(COLOR_NOTE_EDGE, 0.88 * trail_alpha), 9.0, true)
+				draw_line(left_pos, right_pos, Color(charge, 0.90 * trail_alpha), 5.0, true)
+				draw_line(left_pos, right_pos, Color(1.0, 0.99, 0.94, 0.95 * trail_alpha), 2.0, true)
+
+		if state == "active" or state == "done":
+			_draw_roll_charge_rail(left_points, progress, trail_alpha)
+			_draw_roll_charge_rail(right_points, progress, trail_alpha)
+			if state == "active" and left_points.size() >= 2:
+				var left_charge := _roll_polyline_sample(left_points, progress)
+				var right_charge := _roll_polyline_sample(right_points, progress)
+				var pulse := 0.5 + 0.5 * sin(_anim_time * 19.0)
+				_draw_roll_charge_bar(left_charge, right_charge, pulse, trail_alpha)
+		elif state == "pending" and left_points.size() >= 2:
+			var pulse_t := fposmod(_anim_time * 1.25, 1.0)
+			var left_hint := _roll_polyline_sample(left_points, pulse_t)
+			var right_hint := _roll_polyline_sample(right_points, pulse_t)
+			draw_circle(left_hint, 5.5, Color(core, 0.36 * trail_alpha))
+			draw_circle(right_hint, 5.5, Color(core, 0.36 * trail_alpha))
+
+		for step_index in step_notes.size():
+			var note: Dictionary = step_notes[step_index]
 			var note_state := String(note["state"])
 			var node_scale := 1.0
 			var node_alpha := trail_alpha
@@ -1452,53 +1689,96 @@ func _draw_roll_chains(timeline: ScanTimeline) -> void:
 				node_scale = lerpf(Settings.NOTE_START_SCALE, 1.0, grow)
 				node_alpha = appear_alpha
 			elif note_state == "hit":
-				node_alpha *= 0.42
+				node_alpha *= 0.52
 			var radius := ROLL_RADIUS * node_scale
-			if node_index == 0 and state == "pending":
+			if step_index == 0 and state == "pending":
 				radius *= 1.12
-			if note_state == "miss":
-				draw_arc(pos, radius, 0.0, TAU, 36, Color(COLOR_MISS, 0.86 * node_alpha), 4.2, true)
-				draw_line(pos - Vector2(9.0, 9.0), pos + Vector2(9.0, 9.0), Color(COLOR_MISS, 0.80 * node_alpha), 3.0, true)
-				draw_line(pos + Vector2(-9.0, 9.0), pos + Vector2(9.0, -9.0), Color(COLOR_MISS, 0.80 * node_alpha), 3.0, true)
-				continue
-			draw_circle(pos, radius + 9.0, Color(glow, 0.12 * node_alpha))
-			draw_circle(pos, radius + 4.0, Color(COLOR_NOTE_EDGE, lerpf(0.52, 0.94, vivid) * node_alpha))
-			draw_circle(pos, radius, Color(glow, 0.86 * node_alpha))
-			draw_circle(pos, radius * 0.46, Color(core, 0.96 * node_alpha))
-			draw_arc(
-				pos,
-				radius,
-				0.0,
-				TAU,
-				40,
-				Color(1.0, 1.0, 1.0, 0.92 * node_alpha),
-				maxf(1.8, 3.2 * node_scale),
-				true
-			)
-			draw_arc(
-				pos,
-				radius * 0.72,
-				0.0,
-				TAU,
-				32,
-				Color(core, 0.58 * node_alpha),
-				maxf(1.2, 2.0 * node_scale),
-				true
-			)
-			if node_index == 0 and state == "pending":
-				var time_distance := absf(float(note["time_sec"]) - _song_time_sec)
-				if time_distance <= hit_window_sec + 0.015:
-					var closeness := 1.0 - time_distance / (hit_window_sec + 0.015)
-					draw_arc(
-						pos,
-						radius + 10.0,
-						0.0,
-						TAU,
-						44,
-						Color(1.0, 1.0, 1.0, (0.34 + 0.58 * closeness) * node_alpha),
-						3.6,
-						true
-					)
+			for side in 2:
+				var pos := left_points[step_index] if side == 0 else right_points[step_index]
+				if note_state == "miss":
+					draw_arc(pos, radius, 0.0, TAU, 34, Color(COLOR_MISS, 0.86 * node_alpha), 3.8, true)
+					draw_line(pos - Vector2(7.0, 7.0), pos + Vector2(7.0, 7.0), Color(COLOR_MISS, 0.80 * node_alpha), 2.8, true)
+					draw_line(pos + Vector2(-7.0, 7.0), pos + Vector2(7.0, -7.0), Color(COLOR_MISS, 0.80 * node_alpha), 2.8, true)
+					continue
+				var charged_node := note_state == "hit" or state == "done"
+				var socket_glow := charge if charged_node else glow
+				var socket_core := Color(1.0, 0.99, 0.94) if charged_node else core
+				var socket_alpha := node_alpha * (0.62 if charged_node else 1.0)
+				draw_circle(pos, radius + 7.0, Color(socket_glow, 0.12 * socket_alpha))
+				draw_circle(pos, radius + 3.5, Color(COLOR_NOTE_EDGE, lerpf(0.56, 0.94, vivid) * socket_alpha))
+				draw_circle(pos, radius, Color(socket_glow, 0.88 * socket_alpha))
+				draw_circle(pos, radius * 0.42, Color(socket_core, 0.96 * socket_alpha))
+				draw_arc(
+					pos,
+					radius,
+					0.0,
+					TAU,
+					36,
+					Color(1.0, 1.0, 1.0, 0.92 * socket_alpha),
+					maxf(1.8, 3.0 * node_scale),
+					true
+				)
+				draw_arc(
+					pos,
+					radius * 0.70,
+					0.0,
+					TAU,
+					28,
+					Color(socket_core, 0.52 * socket_alpha),
+					maxf(1.2, 1.8 * node_scale),
+					true
+				)
+				if step_index == 0 and state == "pending":
+					var time_distance := absf(float(note["time_sec"]) - _song_time_sec)
+					if time_distance <= hit_window_sec + 0.015:
+						var closeness := 1.0 - time_distance / (hit_window_sec + 0.015)
+						draw_arc(
+							pos,
+							radius + 9.0,
+							0.0,
+							TAU,
+							40,
+							Color(1.0, 1.0, 1.0, (0.34 + 0.58 * closeness) * node_alpha),
+							3.4,
+							true
+						)
+
+
+func _draw_roll_rail(
+	rail: Array[Vector2],
+	edge_color: Color,
+	body_color: Color,
+	core_color: Color
+) -> void:
+	if rail.size() < 2:
+		return
+	var packed := PackedVector2Array(rail)
+	draw_polyline(packed, edge_color, 11.0, true)
+	draw_polyline(packed, body_color, 6.0, true)
+	draw_polyline(packed, core_color, 2.2, true)
+
+
+func _draw_roll_charge_rail(rail: Array[Vector2], progress: float, alpha: float) -> void:
+	var prefix := _roll_polyline_prefix(rail, progress)
+	if prefix.size() < 2:
+		return
+	draw_polyline(prefix, Color(COLOR_NOTE_EDGE, 0.90 * alpha), 10.0, true)
+	draw_polyline(prefix, Color(COLOR_ROLL_CHARGE, 0.88 * alpha), 6.5, true)
+	draw_polyline(prefix, Color(1.0, 0.99, 0.94, 0.95 * alpha), 2.5, true)
+
+
+func _draw_roll_charge_bar(left_pos: Vector2, right_pos: Vector2, pulse: float, alpha: float) -> void:
+	draw_line(left_pos, right_pos, Color(COLOR_ROLL_CHARGE, 0.16 * alpha), 22.0 + 6.0 * pulse, true)
+	draw_line(left_pos, right_pos, Color(COLOR_NOTE_EDGE, 0.94 * alpha), 13.0, true)
+	draw_line(left_pos, right_pos, Color(COLOR_ROLL_CHARGE, 0.96 * alpha), 8.5, true)
+	draw_line(left_pos, right_pos, Color(1.0, 0.99, 0.94, 0.98 * alpha), 3.2, true)
+	for side in 2:
+		var pos := left_pos if side == 0 else right_pos
+		draw_circle(pos, 27.0 + 4.0 * pulse, Color(COLOR_ROLL_CHARGE, 0.16 * alpha))
+		draw_circle(pos, 15.0, Color(COLOR_NOTE_EDGE, 0.95 * alpha))
+		draw_circle(pos, 11.5, Color(COLOR_ROLL_CHARGE, 0.98 * alpha))
+		draw_circle(pos, 5.0, Color(1.0, 1.0, 1.0, 0.98 * alpha))
+		draw_arc(pos, 18.0 + 2.0 * pulse, 0.0, TAU, 34, Color(1.0, 0.98, 0.92, 0.82 * alpha), 2.8, true)
 
 
 func _roll_polyline_sample(points: Array[Vector2], progress: float) -> Vector2:

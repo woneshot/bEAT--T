@@ -18,26 +18,65 @@ func _check(condition: bool, label: String) -> void:
 		push_error("FAILED: " + label)
 
 
+func _wait_for_calculation(main: Node, timeout_sec: float = 15.0) -> bool:
+	var waited := 0.0
+	while bool(main.get("_is_analyzing")) and waited < timeout_sec:
+		await create_timer(0.05, true, false, true).timeout
+		waited += 0.05
+	return not bool(main.get("_is_analyzing"))
+
+
 func _run() -> void:
 	var main_scene := load("res://scenes/main/main.tscn") as PackedScene
 	var main := main_scene.instantiate()
 	root.add_child(main)
 	await process_frame
-	var waited_frames := 0
-	while bool(main.get("_is_analyzing")) and waited_frames < 20:
-		await process_frame
-		waited_frames += 1
-
-	var chart: Dictionary = main.get("_chart")
+	await process_frame
 	var audio := main.get("_audio") as AudioStreamPlayer
 	var loaded_path := String(main.get("_loaded_track_path"))
-	_check(not bool(main.get("_is_analyzing")), "default track analysis completes")
-	_check(not chart.is_empty(), "default track produces a chart")
-	_check(audio != null and audio.stream != null, "default track attaches audio stream")
-	_check(audio != null and audio.stream is AudioStreamMP3, "default track is a decoded MP3 stream")
-	_check(audio != null and audio.stream.get_length() > 100.0, "default MP3 is a full-length track")
+	_check(int(main.get("_screen")) == 0, "app opens on the menu")
+	_check(not bool(main.get("_is_analyzing")), "startup does not run heavy analysis")
+	_check(main.get("_calc_thread") == null, "startup does not spawn a calculation thread")
+	_check((main.get("_chart") as Dictionary).is_empty(), "startup menu has no auto-calculated chart")
+	_check(audio != null and audio.stream == null and not audio.playing, "startup menu does not preload an audio stream")
+	_check(main.get("_session") == null, "menu keeps the game session cleared before PLAY")
+	var menu_tracks: Array = main.get("_menu_tracks")
+	_check(menu_tracks.size() >= 5, "menu exposes the bundled music library (%d tracks)" % menu_tracks.size())
 	if FileAccess.file_exists(Settings.LOCAL_SNAKE_EYES_AUDIO):
-		_check(loaded_path == Settings.LOCAL_SNAKE_EYES_AUDIO, "local Snake Eyes is preferred by default")
+		_check(loaded_path == Settings.LOCAL_SNAKE_EYES_AUDIO, "local Snake Eyes is selected by default")
+	else:
+		var first_bundled := String((menu_tracks[0] as Dictionary).get("path", "")) if not menu_tracks.is_empty() else ""
+		_check(
+			loaded_path == first_bundled or loaded_path == Settings.DEFAULT_FALLBACK_AUDIO,
+			"bundled licensed track is selected when local Snake Eyes is absent"
+		)
+	main.call("_start_game")
+	_check(int(main.get("_screen")) == 0, "PLAY is ignored until a level is calculated")
+
+	main.call("_apply_play_options", "mid", "mid", false)
+	_check(
+		(main.get("_chart") as Dictionary).is_empty() and not bool(main.get("_is_analyzing")),
+		"changing options does not auto-calculate"
+	)
+	var calculate_click := InputEventMouseButton.new()
+	calculate_click.button_index = MOUSE_BUTTON_LEFT
+	calculate_click.pressed = true
+	calculate_click.position = Rect2(505.0, 816.0, 340.0, 72.0).get_center()
+	main.call("_input", calculate_click)
+	_check(
+		bool(main.get("_is_analyzing")) and String(main.get("_calc_path")) == loaded_path,
+		"CALCULATE button starts background calculation for the selected track"
+	)
+	var calc_finished: bool = await _wait_for_calculation(main)
+	_check(calc_finished, "background calculation completes without blocking the menu")
+	var chart: Dictionary = main.get("_chart")
+	_check(not chart.is_empty(), "calculated track produces a chart")
+	_check(audio != null and audio.stream != null, "calculated track attaches an audio stream")
+	_check(audio != null and audio.stream is AudioStreamMP3, "calculated track is a decoded MP3 stream")
+	_check(audio != null and audio.stream.get_length() > 100.0, "calculated MP3 is a full-length track")
+	_check(not (main.get("_chart_cache") as Dictionary).is_empty(), "calculated chart is stored in the cache")
+	_check(not (main.get("_analysis_cache") as Dictionary).is_empty(), "audio analysis is stored in the cache")
+	if FileAccess.file_exists(Settings.LOCAL_SNAKE_EYES_AUDIO):
 		_check(String(chart.get("title", "")) == Settings.SNAKE_EYES_TITLE, "Snake Eyes title is displayed")
 		var snake_bpm := float(chart.get("scan", {}).get("bpm", 0.0))
 		_check(absf(snake_bpm - 87.0) < 0.6, "Snake Eyes tempo is locked near 87 BPM (%.2f)" % snake_bpm)
@@ -53,17 +92,10 @@ func _run() -> void:
 		_check(intro_notes > 0, "Snake Eyes intro has notes (%d)" % intro_notes)
 		_check(breakdown_notes > 0, "Snake Eyes breakdown has notes (%d)" % breakdown_notes)
 	else:
-		var bundled_tracks: Array = main.get("_menu_tracks")
-		var first_bundled := String((bundled_tracks[0] as Dictionary).get("path", "")) if not bundled_tracks.is_empty() else ""
-		_check(
-			loaded_path == first_bundled or loaded_path == Settings.DEFAULT_FALLBACK_AUDIO,
-			"bundled licensed track is used when local Snake Eyes is absent"
-		)
-		_check(int(chart.get("stats", {}).get("note_count", 0)) > 0, "default autogenerated chart has notes")
-
-	_check(int(main.get("_screen")) == 0, "app opens on the menu with the default chart loaded")
+		_check(int(chart.get("stats", {}).get("note_count", 0)) > 0, "default calculated chart has notes")
+	_check(int(main.get("_screen")) == 0, "app stays on the menu after calculation")
 	_check(main.get("_session") == null, "menu keeps the game session cleared before PLAY")
-	_check(audio != null and not audio.playing, "default track waits in the menu until PLAY")
+	_check(audio != null and not audio.playing, "calculated track waits in the menu until PLAY")
 
 	main.call("_start_game")
 	_check(int(main.get("_screen")) == 4, "PLAY starts the 3-second countdown")
@@ -154,9 +186,27 @@ func _run() -> void:
 	var resumed_time := float(main.get("_song_time_sec"))
 	_check(resumed_time > paused_time + 0.12 and resumed_time < paused_time + 0.75, "resume continues without a clock jump")
 
-	var loaded: bool = bool(main.call("_load_track_file", "res://assets/audio/fixtures/beat_regular.mp3", true, "", ""))
-	_check(loaded, "MP3 file can be loaded and auto-started through app pipeline")
-	_check(int(main.get("_screen")) == 4, "loaded MP3 starts a countdown before autoplay")
+	var fixture_path := "res://assets/audio/fixtures/beat_regular.mp3"
+	var selected_fixture: bool = bool(main.call("_select_custom_track_file", fixture_path))
+	_check(selected_fixture, "MP3 file can be selected through app pipeline")
+	_check(
+		(main.get("_chart") as Dictionary).is_empty() and not bool(main.get("_is_analyzing")),
+		"selecting a custom MP3 does not auto-calculate"
+	)
+	_check(int(main.get("_screen")) == 0, "custom track selection returns to menu")
+	main.call("_apply_play_options", "mid", "mid", false)
+	main.call("_start_calculation")
+	_check(bool(main.get("_is_analyzing")), "CALCULATE starts background analysis for the fixture MP3")
+	var fixture_calc_done: bool = await _wait_for_calculation(main)
+	_check(fixture_calc_done, "fixture MP3 background calculation completes")
+	_check((main.get("_analysis_cache") as Dictionary).has(fixture_path), "fixture analysis is cached by track path")
+	var fixture_chart: Dictionary = main.get("_chart")
+	audio = main.get("_audio") as AudioStreamPlayer
+	var fixture_notes := int(fixture_chart.get("stats", {}).get("note_count", 0))
+	_check(fixture_notes >= 30 and fixture_notes <= 44, "loaded MP3 produces its own generated chart (%d notes)" % fixture_notes)
+	_check(audio != null and audio.stream != null, "calculated fixture attaches an audio stream")
+	main.call("_start_game")
+	_check(int(main.get("_screen")) == 4, "calculated fixture starts a countdown before playback")
 	var fixture_guard := 0
 	while int(main.get("_screen")) == 4 and fixture_guard < 120:
 		await create_timer(0.05, true, false, true).timeout
@@ -165,48 +215,65 @@ func _run() -> void:
 	var fixture_time_a := float(main.get("_song_time_sec"))
 	await create_timer(0.25, true, false, true).timeout
 	var fixture_time_b := float(main.get("_song_time_sec"))
-	var fixture_chart: Dictionary = main.get("_chart")
-	audio = main.get("_audio") as AudioStreamPlayer
-	var fixture_notes := int(fixture_chart.get("stats", {}).get("note_count", 0))
-	_check(fixture_notes >= 30 and fixture_notes <= 44, "loaded MP3 produces its own generated chart (%d notes)" % fixture_notes)
-	_check(audio != null and audio.playing, "loaded MP3 auto-starts playback")
+	_check(audio != null and audio.playing, "calculated fixture starts playback after the countdown")
 	_check(
 		fixture_time_b > fixture_time_a + 0.08 and fixture_time_b < 1.5,
-		"loaded MP3 clock advances (%.3f -> %.3f)" % [fixture_time_a, fixture_time_b]
+		"fixture MP3 clock advances (%.3f -> %.3f)" % [fixture_time_a, fixture_time_b]
 	)
 
 	main.call("_go_to_menu")
 	_check(main.get("_session") == null, "menu transition clears active session")
 	_check(audio != null and not audio.playing, "menu transition stops playback")
 
+	var cache_size_before_low: int = (main.get("_chart_cache") as Dictionary).size()
 	main.call("_apply_play_options", "low", "extra", false)
 	_check(
 		String(main.get("_difficulty")) == "low" and String(main.get("_speed")) == "mid",
 		"menu options clamp an unavailable speed for low difficulty"
 	)
+	_check(
+		(main.get("_chart") as Dictionary).is_empty() and not bool(main.get("_is_analyzing")),
+		"changing difficulty/speed does not auto-calculate"
+	)
+	main.call("_start_calculation")
+	_check(not bool(main.get("_is_analyzing")), "cached analysis builds a new chart without another thread")
 	var low_chart: Dictionary = main.get("_chart")
 	_check(
 		String(low_chart.get("generation", {}).get("difficulty", "")) == "low",
-		"changing difficulty regenerates the chart from cached analysis"
+		"CALCULATE builds the requested low chart from cached analysis"
 	)
+	_check((main.get("_chart_cache") as Dictionary).size() > cache_size_before_low, "calculated chart is cached by track/difficulty/speed")
+	var cache_size_after_low: int = (main.get("_chart_cache") as Dictionary).size()
 	main.call("_apply_play_options", "mid", "mid", false)
 	_check(
-		String(main.get("_chart").get("generation", {}).get("difficulty", "")) == "mid",
-		"difficulty can be restored without re-analysis"
+		String((main.get("_chart") as Dictionary).get("generation", {}).get("difficulty", "")) == "mid",
+		"previously calculated difficulty restores without recalculation"
+	)
+	_check(
+		not bool(main.get("_is_analyzing")) and (main.get("_chart_cache") as Dictionary).size() == cache_size_after_low,
+		"cached restore does not rebuild the chart or add cache entries"
 	)
 
-	var menu_tracks: Array = main.get("_menu_tracks")
-	_check(menu_tracks.size() >= 5, "menu exposes the bundled music library (%d tracks)" % menu_tracks.size())
-	var track_before_index := int(main.get("_track_index"))
-	var track_before_path := String(main.get("_loaded_track_path"))
-	main.call("_cycle_track", 1)
-	_check(int(main.get("_track_index")) != track_before_index, "track selector advances to another bundled track")
-	_check(String(main.get("_loaded_track_path")) != track_before_path, "track selector loads a different audio file")
-	var selected_chart: Dictionary = main.get("_chart")
-	_check(not selected_chart.is_empty() and bool(selected_chart.get("scan", {}).has("bpm")), "selected library track regenerates a playable chart")
-	var selected_audio := main.get("_audio") as AudioStreamPlayer
-	_check(selected_audio != null and selected_audio.stream != null, "selected library track attaches an audio stream")
+	var target_index := 1 if menu_tracks.size() > 1 else 0
+	var target_path := String((menu_tracks[target_index] as Dictionary).get("path", ""))
+	main.call("_select_track_index", target_index)
+	_check(String(main.get("_loaded_track_path")) == target_path, "track selector selects a library track without analyzing")
+	_check(
+		(main.get("_chart") as Dictionary).is_empty() and not bool(main.get("_is_analyzing")),
+		"selecting an uncalculated track does not auto-analyze"
+	)
 	_check(not String(main.get("_track_genre")).is_empty(), "selected library track exposes genre metadata")
+	main.call("_start_calculation")
+	_check(bool(main.get("_is_analyzing")), "CALCULATE starts background analysis for a new library track")
+	var library_done: bool = await _wait_for_calculation(main)
+	_check(library_done, "library track background calculation completes")
+	var selected_chart: Dictionary = main.get("_chart")
+	_check(
+		not selected_chart.is_empty() and bool(selected_chart.get("scan", {}).has("bpm")),
+		"selected library track produces a playable chart after CALCULATE"
+	)
+	var selected_audio := main.get("_audio") as AudioStreamPlayer
+	_check(selected_audio != null and selected_audio.stream != null, "selected library track attaches an audio stream after CALCULATE")
 
 	if _failed == 0:
 		print("APP FLOW PASSED (%d checks)" % _passed)
