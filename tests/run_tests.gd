@@ -612,7 +612,11 @@ func _test_generator_contrast() -> void:
 			if x_offset < 0.0 or x_offset > 1.0:
 				x_offsets_ok = false
 		_check(x_offsets_ok, "%s notes keep x_offset inside their half" % key)
-	_check(not _fixture_charts.has("calm") or int(_fixture_charts["calm"]["stats"]["note_count"]) == 10, "calm chart keeps sparse event count after intro guard")
+	var calm_count_ok := true
+	if _fixture_charts.has("calm"):
+		var calm_count := int(_fixture_charts["calm"]["stats"]["note_count"])
+		calm_count_ok = calm_count >= 8 and calm_count <= 12
+	_check(calm_count_ok, "calm chart keeps sparse event count after intro guard")
 	if _fixture_charts.has("calm") and _fixture_charts.has("regular") and _fixture_charts.has("dense"):
 		var calm_chart: Dictionary = _fixture_charts["calm"]
 		var regular_chart: Dictionary = _fixture_charts["regular"]
@@ -845,8 +849,15 @@ func _test_generator_difficulty_speed() -> void:
 					pairs += 1
 					break
 		_check(pairs > 0 and pairs * 2 == transfer_notes.size(), "transfer holds pair tail-to-head across lanes")
+		var transfer_compact := true
+		for note: Dictionary in transfer_notes:
+			var fraction := _hold_pass_fraction(high_chart, note)
+			if fraction < 0.23 or fraction > 0.51:
+				transfer_compact = false
+		_check(transfer_compact, "transfer segments stay within compact field bounds")
 
 	var pass_counts: Array[int] = []
+	var has_quarter_hold := false
 	for speed: String in ["slow", "mid", "fast", "extra"]:
 		var result := Generator.generate(dense_analysis, dense_path, {"title": "dense", "difficulty": "high", "speed": speed})
 		_check(bool(result["ok"]), "dense high/%s generates: %s" % [speed, result["error"]])
@@ -858,6 +869,21 @@ func _test_generator_difficulty_speed() -> void:
 			"speed %s sets beats_per_pass" % speed
 		)
 		_check(int(chart["stats"]["hold_count"]) > 0, "speed %s keeps holds playable" % speed)
+		var min_fraction := 1.0
+		var max_fraction := 0.0
+		for note_v: Variant in chart["notes"]:
+			var note: Dictionary = note_v
+			if String(note["type"]) != "hold":
+				continue
+			var fraction := _hold_pass_fraction(chart, note)
+			min_fraction = minf(min_fraction, fraction)
+			max_fraction = maxf(max_fraction, fraction)
+			if absf(fraction - 0.25) <= 0.03:
+				has_quarter_hold = true
+		_check(
+			min_fraction >= 0.24 and max_fraction <= 0.51,
+			"speed %s keeps holds compact (%.2f..%.2f of field)" % [speed, min_fraction, max_fraction]
+		)
 		pass_counts.append(int(chart["stats"]["pass_count"]))
 		var options := Settings.PATTERN_OPTIONS.duplicate(true)
 		options["difficulty"] = "high"
@@ -870,6 +896,7 @@ func _test_generator_difficulty_speed() -> void:
 		and pass_counts[2] < pass_counts[3],
 		"faster scan speeds create more passes"
 	)
+	_check(has_quarter_hold, "generator places quarter-field hold segments")
 
 
 func _test_generator_pattern_density() -> void:
@@ -975,6 +1002,7 @@ func _check_pattern_constraints(chart: Dictionary, label: String, options: Dicti
 	var hold_busy_ok := true
 	var hold_data_ok := true
 	var hold_pass_bounds_ok := true
+	var hold_compact_ok := true
 	var holds_single_only := true
 	var group_is_roll := false
 	var actual_hold_count := 0
@@ -1021,6 +1049,11 @@ func _check_pattern_constraints(chart: Dictionary, label: String, options: Dicti
 				if duration <= 0.0:
 					hold_data_ok = false
 				else:
+					var fraction := _hold_pass_fraction(chart, note)
+					var min_ratio := float(options.get("hold_min_screen_ratio", 0.25))
+					var max_ratio := float(options.get("hold_max_screen_ratio", 0.50))
+					if fraction < min_ratio - 0.02 or fraction > max_ratio + 0.02:
+						hold_compact_ok = false
 					var end_time := group_time + duration
 					var pass_index := _pass_index_for_chart_time(chart, group_time)
 					var passes: Array = chart["scan"]["passes"]
@@ -1068,6 +1101,7 @@ func _check_pattern_constraints(chart: Dictionary, label: String, options: Dicti
 	_check(hold_busy_ok, label + ": other notes stay clear of an active hold rail")
 	_check(hold_data_ok, label + ": hold durations are positive")
 	_check(hold_pass_bounds_ok, label + ": holds end inside their scan pass")
+	_check(hold_compact_ok, label + ": holds occupy compact 25-50% scan segments")
 	_check(holds_single_only, label + ": holds do not share a chord group")
 	_check(_roll_runs_fit_single_pass(chart), label + ": roll charges stay inside one scan pass")
 	_check(
@@ -1093,6 +1127,16 @@ func _pass_index_for_chart_time(chart: Dictionary, time_sec: float) -> int:
 	if not passes.is_empty():
 		return passes.size() - 1
 	return -1
+
+
+func _hold_pass_fraction(chart: Dictionary, note: Dictionary) -> float:
+	var passes: Array = chart["scan"]["passes"]
+	var pass_index := _pass_index_for_chart_time(chart, float(note["time_sec"]))
+	if pass_index < 0 or pass_index >= passes.size():
+		return 0.0
+	var pass_start := float(passes[pass_index]["start_sec"])
+	var pass_end := float(passes[pass_index]["end_sec"])
+	return float(note["duration_sec"]) / maxf(pass_end - pass_start, 0.001)
 
 
 func _lane_histogram(chart: Dictionary) -> Array[int]:

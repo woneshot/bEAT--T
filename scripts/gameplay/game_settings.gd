@@ -142,8 +142,13 @@ const PATTERN_OPTIONS := {
 	"roll_input_mode": ROLL_INPUT_MODE,
 	"roll_guard_sec": 0.30,
 	"transfer_guard_sec": 0.60,
-	"hold_duration_beats": 2.0,
-	"hold_min_duration_ms": 550.0,
+	# Hold/transfer spans are fractions of one scan pass (= field height).
+	# 0.25 is a quarter-screen segment; 0.50 is the compact upper bound.
+	"hold_min_screen_ratio": 0.25,
+	"hold_max_screen_ratio": 0.50,
+	"hold_screen_ratio": 0.25,
+	"independent_hold_screen_ratio": 0.50,
+	"transfer_segment_screen_ratio": 0.25,
 	"hold_cooldown_beats": 8.0,
 	"max_hold_ratio": 0.16,
 	"hold_sustain_threshold": 0.62,

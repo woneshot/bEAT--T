@@ -13,7 +13,6 @@ const MIN_NOTE_TIME_SEC := 0.20
 const END_GUARD_SEC := 0.18
 const SILENCE_ENERGY := 0.012
 const MUSICAL_BAR_BEATS := 4.0
-const QUIET_HOLD_BEATS := 3.0
 const PHRASE_BARS := 4
 const ROLL_MIN_LENGTH := 4
 
@@ -208,19 +207,30 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	var chord_cooldown_sec := float(options["chord_cooldown_beats"]) * beat_period
 	var max_chord_ratio := clampf(float(options["max_chord_ratio"]), 0.0, 1.0)
 	var chord_bar_caps: Array = diff.get("chord_bar_caps", [1])
-	var hold_min_duration_sec := float(options["hold_min_duration_ms"]) / 1000.0
-	var hold_duration_sec := float(options["hold_duration_beats"]) * beat_period
 	var hold_cooldown_sec := float(options["hold_cooldown_beats"]) * beat_period
 	var hold_sustain_threshold := float(options["hold_sustain_threshold"])
 	var max_hold_ratio := clampf(float(options["max_hold_ratio"]), 0.0, 1.0)
 	var max_burst := maxi(1, int(options["max_burst_notes"]))
 	var same_lane_gap_slots := maxi(1, int(ceil(min_same_lane_sec / grid_step - 0.001)))
 	var min_tap_gap_slots := maxi(1, int(ceil(min_same_lane_sec / (2.0 * grid_step) - 0.001)))
-	var hold_duration_slots := maxi(1, int(round(hold_duration_sec / grid_step)))
-	var quiet_hold_slots := maxi(hold_duration_slots, int(round(QUIET_HOLD_BEATS * float(grid_divisions))))
 	var tempo_group_cap := maxi(2, int(round(float(diff["max_groups_per_second"]) * bar_sec)))
 	var pass_duration_sec := beats_per_pass * beat_period
-	var effective_hold_min_sec := minf(hold_min_duration_sec, pass_duration_sec * 0.9)
+	var pass_slots := maxi(1, int(round(pass_duration_sec / grid_step)))
+	var min_hold_screen_ratio := clampf(float(options["hold_min_screen_ratio"]), 0.05, 1.0)
+	var max_hold_screen_ratio := clampf(float(options["hold_max_screen_ratio"]), min_hold_screen_ratio, 1.0)
+	var hold_screen_ratio := clampf(float(options["hold_screen_ratio"]), min_hold_screen_ratio, max_hold_screen_ratio)
+	var independent_hold_screen_ratio := clampf(float(options["independent_hold_screen_ratio"]), min_hold_screen_ratio, max_hold_screen_ratio)
+	var max_transfer_segment_ratio := max_hold_screen_ratio * 0.5
+	var transfer_screen_ratio := clampf(
+		float(options["transfer_segment_screen_ratio"]),
+		min_hold_screen_ratio,
+		maxf(min_hold_screen_ratio, max_transfer_segment_ratio)
+	)
+	var min_hold_slots := maxi(1, int(ceil(float(pass_slots) * min_hold_screen_ratio - 0.0001)))
+	var max_hold_span_slots := maxi(min_hold_slots, int(floor(float(pass_slots) * max_hold_screen_ratio + 0.0001)))
+	var hold_slots := clampi(int(round(float(pass_slots) * hold_screen_ratio)), min_hold_slots, pass_slots)
+	var independent_hold_slots := clampi(int(round(float(pass_slots) * independent_hold_screen_ratio)), min_hold_slots, pass_slots)
+	var transfer_segment_slots := clampi(int(round(float(pass_slots) * transfer_screen_ratio)), min_hold_slots, pass_slots)
 	var roll_step_slots := maxi(1, int(ceil(min_global_gap_sec / grid_step - 0.001)))
 	var roll_max_len := mini(int(diff["roll_max"]), 8)
 	var roll_guard_sec := maxf(float(options.get("roll_guard_sec", 0.30)), 0.0)
@@ -300,12 +310,12 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 			want_transfer = phrase_pos == edge_pos
 		if want_transfer:
 			var t0 := float((slots[0] as Dictionary)["time"])
-			var d1 := _max_hold_slots(passes, grid_step, t0, hold_duration_slots, duration_sec)
+			var d1 := _max_hold_slots(passes, grid_step, t0, transfer_segment_slots, duration_sec)
 			var k_mid := d1
 			var d2 := 0
 			if d1 > 0 and k_mid < slots.size():
 				var t_mid_probe := t0 + float(d1) * grid_step
-				d2 = _max_hold_slots(passes, grid_step, t_mid_probe, hold_duration_slots, duration_sec)
+				d2 = _max_hold_slots(passes, grid_step, t_mid_probe, transfer_segment_slots, duration_sec)
 			var dur1 := float(d1) * grid_step
 			var dur2 := float(d2) * grid_step
 			var t_end := t0 + dur1 + dur2
@@ -314,8 +324,11 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 				d1 > 0
 				and d2 > 0
 				and k_mid + d2 <= slots.size()
-				and dur1 >= effective_hold_min_sec
-				and dur2 >= effective_hold_min_sec
+				and d1 >= transfer_segment_slots
+				and d2 >= transfer_segment_slots
+				and d1 >= min_hold_slots
+				and d2 >= min_hold_slots
+				and d1 + d2 <= max_hold_span_slots
 				and t0 - last_hold_time >= hold_cooldown_sec - 0.01
 				and t0 >= MIN_NOTE_TIME_SEC
 				and t0 >= intro_simple_until_sec
@@ -372,7 +385,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		elif effective_focus == "holds" or effective_focus == "independent":
 			if phrase_pos % 2 == 0:
 				var want_hold := true
-				var desired_slots := hold_duration_slots if effective_focus == "independent" else quiet_hold_slots
+				var desired_slots := independent_hold_slots if effective_focus == "independent" else hold_slots
 				var first_strength := float((slots[0] as Dictionary)["strength"])
 				if level == LEVEL_GROOVE and effective_focus == "independent":
 					if first_strength < 0.28 and _count_strong_slots(slots, 0.34) > 1:
@@ -386,7 +399,9 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 					var t_end := t0 + float(d) * grid_step
 					if (
 						d > 0
-						and float(d) * grid_step >= effective_hold_min_sec
+						and d >= desired_slots
+						and d >= min_hold_slots
+						and d <= max_hold_span_slots
 						and t0 - last_hold_time >= hold_cooldown_sec - 0.01
 						and t0 >= MIN_NOTE_TIME_SEC
 						and t0 >= intro_min_sec
@@ -804,7 +819,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	var max_generated_chord := 2 if chord_count > 0 else 1
 	var density_class := "calm" if intensity < 0.45 else ("standard" if intensity < 0.90 else "dense")
 	var generation_metadata := {
-		"engine": "music_rhythm_phrases_v5",
+		"engine": "music_rhythm_phrases_v6",
 		"seed": int(options["seed"]),
 		"key_count": GameRules.LANE_COUNT,
 		"difficulty": difficulty,
