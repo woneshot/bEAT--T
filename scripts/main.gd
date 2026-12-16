@@ -8,6 +8,7 @@ const Pipeline = preload("res://scripts/audio/track_pipeline.gd")
 const Generator = preload("res://scripts/gameplay/beatmap_generator.gd")
 const Library = preload("res://scripts/audio/track_library.gd")
 const ParallaxBackdrop = preload("res://scripts/ui/parallax_backdrop.gd")
+const HubScript = preload("res://scripts/ui/hub.gd")
 
 const FIELD_RECT := Rect2(360.0, 166.0, 1200.0, 700.0)
 const HALF_WIDTH := 600.0
@@ -15,24 +16,12 @@ const KEY_PAD_SIZE := Vector2(320.0, 84.0)
 const KEY_PAD_GAP := 18.0
 const NOTE_X_MARGIN_RATIO := 0.20
 
-const CALCULATE_BUTTON := Rect2(505.0, 816.0, 340.0, 72.0)
-const PLAY_BUTTON := Rect2(861.0, 816.0, 240.0, 72.0)
-const LOAD_TRACK_BUTTON := Rect2(1117.0, 816.0, 300.0, 72.0)
 const RETRY_BUTTON := Rect2(650.0, 850.0, 280.0, 72.0)
 const MENU_BUTTON := Rect2(990.0, 850.0, 280.0, 72.0)
-const OFFSET_MINUS_BUTTON := Rect2(794.0, 704.0, 56.0, 34.0)
-const OFFSET_PLUS_BUTTON := Rect2(1070.0, 704.0, 56.0, 34.0)
-const OPTION_BUTTON_SIZE := Vector2(168.0, 40.0)
-const OPTION_BUTTON_GAP := 12.0
 const OPTION_ROW_TRACK := 0
 const OPTION_ROW_DIFFICULTY := 1
 const OPTION_ROW_SPEED := 2
 const OPTION_ROW_COUNT := 3
-const OPTION_ROW_DIFFICULTY_Y := 604.0
-const OPTION_ROW_SPEED_Y := 654.0
-const TRACK_PREV_BUTTON := Rect2(468.0, 478.0, 54.0, 40.0)
-const TRACK_NEXT_BUTTON := Rect2(1398.0, 478.0, 54.0, 40.0)
-const TRACK_SELECTOR_RECT := Rect2(532.0, 478.0, 856.0, 40.0)
 
 const COLOR_PINK := Color("#ff4fa3")
 const COLOR_PINK_LIGHT := Color("#ffd0e8")
@@ -70,6 +59,7 @@ const COLOR_ROLL_CHARGE := Color("#ffd166")
 enum ScreenState { MENU, PLAYING, PAUSED, RESULT, COUNTDOWN }
 
 @onready var _backdrop: ParallaxBackdrop = $ParallaxBackdrop
+@onready var _hub: HubScript = $Hub
 
 var _screen := ScreenState.MENU
 var _chart: Dictionary = {}
@@ -129,8 +119,83 @@ func _ready() -> void:
 	_audio = AudioStreamPlayer.new()
 	add_child(_audio)
 	_setup_file_dialog()
+	_connect_hub_signals()
+	_hub.visible = _screen == ScreenState.MENU
+	_refresh_hub()
 	call_deferred("_load_default_track")
-	queue_redraw()
+
+
+func _connect_hub_signals() -> void:
+	_hub.calculate_requested.connect(_start_calculation)
+	_hub.play_requested.connect(_start_game)
+	_hub.load_track_requested.connect(_open_track_dialog)
+	_hub.track_previous_requested.connect(_cycle_track.bind(-1))
+	_hub.track_next_requested.connect(_cycle_track.bind(1))
+	_hub.track_selected.connect(_on_hub_track_selected)
+	_hub.difficulty_selected.connect(_on_hub_difficulty_selected)
+	_hub.speed_selected.connect(_on_hub_speed_selected)
+	_hub.offset_changed.connect(_adjust_offset)
+	_hub.parallax_toggle_requested.connect(_on_hub_parallax_toggle)
+	_hub.fullscreen_toggle_requested.connect(_toggle_fullscreen)
+
+
+func _refresh_hub() -> void:
+	if _hub == null:
+		return
+	_hub.visible = _screen == ScreenState.MENU
+	if not _hub.visible:
+		return
+	var play_ready := (
+		not _is_analyzing
+		and not _chart.is_empty()
+		and _audio != null
+		and _audio.stream != null
+	)
+	var calc_enabled := (
+		not _is_analyzing
+		and not _loaded_track_path.is_empty()
+		and FileAccess.file_exists(_loaded_track_path)
+	)
+	_hub.render_state({
+		"tracks": _menu_tracks,
+		"track_index": _track_index,
+		"track_title": _track_title,
+		"track_artist": _track_artist,
+		"track_genre": _track_genre,
+		"loaded_track_path": _loaded_track_path,
+		"difficulty": _difficulty,
+		"speed": _speed,
+		"allowed_speeds": Settings.allowed_speeds(_difficulty),
+		"offset_ms": _offset_ms,
+		"option_row": _option_row,
+		"is_analyzing": _is_analyzing,
+		"calc_elapsed_sec": _calc_elapsed_sec,
+		"has_chart": not _chart.is_empty(),
+		"chart": _chart,
+		"calc_enabled": calc_enabled,
+		"play_ready": play_ready,
+		"error_message": _error_message,
+		"parallax_enabled": _backdrop.enabled,
+	})
+
+
+func _on_hub_track_selected(index: int) -> void:
+	_select_track_index(index)
+	_refresh_hub()
+
+
+func _on_hub_difficulty_selected(value: String) -> void:
+	_apply_play_options(value, _speed)
+
+
+func _on_hub_speed_selected(value: String) -> void:
+	if Settings.is_speed_allowed(_difficulty, value):
+		_apply_play_options(_difficulty, value)
+
+
+func _on_hub_parallax_toggle() -> void:
+	_backdrop.toggle_backdrop()
+	_refresh_hub()
 
 
 func _exit_tree() -> void:
@@ -205,7 +270,7 @@ func _load_default_track() -> void:
 	if preferred_index >= 0 and _select_track_index(preferred_index):
 		return
 	_error_message = "No playable MP3/WAV/OGG track found. Use O to load a track."
-	queue_redraw()
+	_refresh_hub()
 
 
 func _select_track_index(index: int) -> bool:
@@ -224,7 +289,7 @@ func _select_track_index(index: int) -> bool:
 func _select_custom_track_file(path: String) -> bool:
 	if path.is_empty() or not FileAccess.file_exists(path):
 		_error_message = "Track file does not exist: %s" % path
-		queue_redraw()
+		_refresh_hub()
 		return false
 	var library_metadata := Library.metadata_for_path(_menu_tracks, path)
 	var title := String(library_metadata.get("title", Pipeline.title_from_path(path)))
@@ -256,7 +321,7 @@ func _apply_track_selection(path: String, title: String, artist: String, metadat
 	if not _restore_cached_selection():
 		_chart = {}
 		_analysis = {}
-	queue_redraw()
+	_refresh_hub()
 	return true
 
 
@@ -343,13 +408,13 @@ func _start_calculation() -> bool:
 		return false
 	if _loaded_track_path.is_empty() or not FileAccess.file_exists(_loaded_track_path):
 		_error_message = "Select a valid MP3, WAV or OGG file before calculating."
-		queue_redraw()
+		_refresh_hub()
 		return false
 	var key := _selection_key()
 	if _chart_cache.has(key):
 		_error_message = ""
 		_restore_cached_selection()
-		queue_redraw()
+		_refresh_hub()
 		return true
 	var overrides: Dictionary = {
 		"difficulty": _difficulty,
@@ -367,11 +432,11 @@ func _start_calculation() -> bool:
 		var generated: Dictionary = Generator.generate(_analysis_cache[_calc_path], _calc_path, overrides)
 		if not bool(generated["ok"]):
 			_error_message = String(generated["error"])
-			queue_redraw()
+			_refresh_hub()
 			return false
 		_cache_chart(key, generated["chart"])
 		_restore_cached_selection()
-		queue_redraw()
+		_refresh_hub()
 		return true
 	_is_analyzing = true
 	_calc_thread = Thread.new()
@@ -380,9 +445,9 @@ func _start_calculation() -> bool:
 		_calc_thread = null
 		_is_analyzing = false
 		_error_message = "Could not start background calculation (error %d)." % start_error
-		queue_redraw()
+		_refresh_hub()
 		return false
-	queue_redraw()
+	_refresh_hub()
 	return true
 
 
@@ -405,7 +470,7 @@ func _finish_background_calculation(result: Dictionary) -> void:
 	_calc_elapsed_sec = 0.0
 	if not bool(result.get("ok", false)):
 		_error_message = String(result.get("error", "Calculation failed."))
-		queue_redraw()
+		_refresh_hub()
 		return
 	var analysis: Dictionary = result["analysis"]
 	var chart: Dictionary = result["chart"]
@@ -413,7 +478,7 @@ func _finish_background_calculation(result: Dictionary) -> void:
 	_cache_chart(_calc_key, chart)
 	if _calc_key == _selection_key():
 		_restore_cached_selection()
-	queue_redraw()
+	_refresh_hub()
 
 
 func _apply_play_options(difficulty: String, speed: String, persist: bool = true) -> void:
@@ -434,7 +499,7 @@ func _apply_play_options(difficulty: String, speed: String, persist: bool = true
 	if not _restore_cached_selection():
 		_chart = {}
 		_analysis = {}
-	queue_redraw()
+	_refresh_hub()
 
 
 func _cycle_option(row: int, direction: int) -> void:
@@ -452,14 +517,6 @@ func _cycle_option(row: int, direction: int) -> void:
 		if index < 0:
 			index = 0
 		_apply_play_options(_difficulty, allowed[posmod(index + direction, allowed.size())])
-
-
-func _option_button_rect(row: int, item_index: int) -> Rect2:
-	var count := 4
-	var total_w := float(count) * OPTION_BUTTON_SIZE.x + float(count - 1) * OPTION_BUTTON_GAP
-	var start_x := 960.0 - total_w * 0.5
-	var y := OPTION_ROW_DIFFICULTY_Y if row == OPTION_ROW_DIFFICULTY else OPTION_ROW_SPEED_Y
-	return Rect2(start_x + float(item_index) * (OPTION_BUTTON_SIZE.x + OPTION_BUTTON_GAP), y, OPTION_BUTTON_SIZE.x, OPTION_BUTTON_SIZE.y)
 
 
 func _clear_session_cache() -> void:
@@ -535,6 +592,7 @@ func _start_game() -> void:
 	_audio.stop()
 	_audio.stream_paused = false
 	_sync_backdrop_driver()
+	_refresh_hub()
 
 
 func _begin_playback() -> void:
@@ -584,6 +642,7 @@ func _finish_game() -> void:
 	for lane in Rules.LANE_COUNT:
 		_lane_down[lane] = false
 		_lane_flash_until[lane] = 0.0
+	_refresh_hub()
 
 
 func _go_to_menu() -> void:
@@ -597,7 +656,7 @@ func _go_to_menu() -> void:
 	for lane in Rules.LANE_COUNT:
 		_lane_down[lane] = false
 	_backdrop.clear_external_driver()
-	queue_redraw()
+	_refresh_hub()
 
 func _adjust_offset(delta_ms: float) -> void:
 	_offset_ms = clampf(
@@ -606,7 +665,7 @@ func _adjust_offset(delta_ms: float) -> void:
 		Settings.AUDIO_OFFSET_LIMIT_MS
 	)
 	Settings.save_audio_offset_ms(_offset_ms)
-	queue_redraw()
+	_refresh_hub()
 
 
 func _raw_audio_position_sec() -> float:
@@ -636,43 +695,15 @@ func _input(event: InputEvent) -> void:
 	if _file_dialog != null and _file_dialog.visible:
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
-		if not event.pressed:
+		if not event.pressed or _is_analyzing:
 			return
-		if _is_analyzing:
-			return
-		var mouse_position: Vector2 = event.position
-		if _screen == ScreenState.MENU:
-			if CALCULATE_BUTTON.has_point(mouse_position):
-				_start_calculation()
-			elif PLAY_BUTTON.has_point(mouse_position):
-				_start_game()
-			elif LOAD_TRACK_BUTTON.has_point(mouse_position):
-				_open_track_dialog()
-			elif TRACK_PREV_BUTTON.has_point(mouse_position):
-				_cycle_track(-1)
-			elif TRACK_NEXT_BUTTON.has_point(mouse_position):
-				_cycle_track(1)
-			elif OFFSET_MINUS_BUTTON.has_point(mouse_position):
-				_adjust_offset(-Settings.AUDIO_OFFSET_STEP_MS)
-			elif OFFSET_PLUS_BUTTON.has_point(mouse_position):
-				_adjust_offset(Settings.AUDIO_OFFSET_STEP_MS)
-			else:
-				for di in Settings.DIFFICULTIES.size():
-					if _option_button_rect(OPTION_ROW_DIFFICULTY, di).has_point(mouse_position):
-						_apply_play_options(String(Settings.DIFFICULTIES[di]), _speed)
-						return
-				for si in Settings.SPEEDS.size():
-					if _option_button_rect(OPTION_ROW_SPEED, si).has_point(mouse_position):
-						var clicked_speed := String(Settings.SPEEDS[si])
-						if Settings.is_speed_allowed(_difficulty, clicked_speed):
-							_apply_play_options(_difficulty, clicked_speed)
-						return
-		elif _screen == ScreenState.RESULT:
+		if _screen == ScreenState.RESULT:
+			var mouse_position: Vector2 = event.position
 			if RETRY_BUTTON.has_point(mouse_position):
 				_start_game()
 			elif MENU_BUTTON.has_point(mouse_position):
 				_go_to_menu()
-		# Mouse input is deliberately ignored on the gameplay and pause screens.
+		# Menu clicks are handled by the Hub Control nodes; gameplay ignores mouse.
 		return
 
 	if not (event is InputEventKey):
@@ -685,6 +716,7 @@ func _input(event: InputEvent) -> void:
 		return
 	if _key_matches(key, KEY_F2) and key.pressed:
 		_backdrop.toggle_backdrop()
+		_refresh_hub()
 		return
 	if _is_analyzing:
 		return
@@ -726,7 +758,7 @@ func _input(event: InputEvent) -> void:
 			_start_calculation()
 		elif _key_matches(key, KEY_TAB):
 			_option_row = (_option_row + 1) % OPTION_ROW_COUNT
-			queue_redraw()
+			_refresh_hub()
 		elif _key_matches(key, KEY_LEFT):
 			_cycle_option(_option_row, -1)
 		elif _key_matches(key, KEY_RIGHT):
@@ -783,7 +815,7 @@ func _process(delta: float) -> void:
 			_calc_thread = null
 			_finish_background_calculation(result)
 		_sync_backdrop_driver()
-		queue_redraw()
+		_hub.set_calculation_elapsed(_calc_elapsed_sec)
 		return
 	if _screen == ScreenState.MENU:
 		_sync_backdrop_driver()
@@ -809,9 +841,7 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	if _screen == ScreenState.MENU:
-		_draw_menu()
-	elif _screen == ScreenState.COUNTDOWN:
+	if _screen == ScreenState.COUNTDOWN:
 		_draw_gameplay()
 		_draw_countdown_overlay()
 	elif _screen == ScreenState.PLAYING or _screen == ScreenState.PAUSED:
@@ -835,184 +865,6 @@ func _sync_backdrop_driver() -> void:
 	var progress := clampf(_song_time_sec / duration, 0.0, 1.0)
 	_backdrop.set_external_driver(Vector2(sin(progress * TAU), y_norm))
 
-
-func _draw_menu() -> void:
-	_draw_centered_text("bEAT-!T", 196.0, 118, Color(1.0, 0.08, 0.49, 0.32), Vector2(0.0, 7.0))
-	_draw_centered_text("bEAT-!T", 190.0, 118, COLOR_PINK_LIGHT)
-	_draw_centered_text("2-KEY ACTIVE SCAN", 244.0, 32, COLOR_GOLD)
-	_draw_centered_text("F LEFT HALF  /  J RIGHT HALF  /  BIDIRECTIONAL SCAN LINE  /  TAP + CHORD + HOLD + ROLL + TRANSFER", 286.0, 19, Color(1.0, 0.86, 0.93, 0.7))
-
-	for lane in Rules.LANE_COUNT:
-		var key_center := Vector2(840.0 + lane * 240.0, 350.0)
-		var key_rect := Rect2(key_center - Vector2(80.0, 40.0), Vector2(160.0, 80.0))
-		_draw_panel(key_rect, SIDE_COLORS[lane].darkened(0.74), SIDE_COLORS[lane].lightened(0.16), 18, 3)
-		_draw_centered_at(key_center + Vector2(0.0, 16.0), String(Rules.LANE_KEYS[lane]), 46, Color.WHITE)
-		_draw_centered_at(key_center + Vector2(0.0, 66.0), String(SIDE_NAMES[lane]) + " HALF", 15, Color(1.0, 0.94, 0.98, 0.7))
-
-	_draw_panel(Rect2(410.0, 414.0, 1100.0, 516.0), Color(0.055, 0.025, 0.09, 0.86), Color(1.0, 0.31, 0.68, 0.42), 30)
-	if _is_analyzing:
-		_draw_calculation_overlay()
-	else:
-		var display_title := _track_title if not _track_title.is_empty() else String(_chart.get("title", "No Track Selected"))
-		_draw_centered_text(display_title.to_upper(), 452.0, 27, COLOR_PINK_LIGHT)
-		_draw_track_selector()
-		if _chart.is_empty():
-			_draw_centered_text("LEVEL NOT CALCULATED", 554.0, 25, COLOR_GOLD)
-			_draw_centered_text("CHOOSE TRACK, DIFFICULTY & SPEED, THEN PRESS CALCULATE  (C)", 586.0, 17, Color(1.0, 0.86, 0.93, 0.72))
-		else:
-			var stats: Dictionary = _chart.get("stats", {})
-			var generation: Dictionary = _chart.get("generation", {})
-			var summary := "%.1f BPM    %d NOTES    %d HOLDS    %d CHORDS    %d PASSES    %.0f SEC" % [
-				float(_chart["scan"]["bpm"]),
-				int(stats.get("note_count", 0)),
-				int(stats.get("hold_count", 0)),
-				int(stats.get("chord_count", 0)),
-				int(stats.get("pass_count", 0)),
-				float(_chart["duration_sec"]),
-			]
-			_draw_centered_text(summary, 548.0, 19, Color(1.0, 0.86, 0.93, 0.76))
-			var source_format := String(generation.get("source_format", String(_chart.get("audio", "")).get_extension())).to_upper()
-			var density_class := String(generation.get("density_class", "standard")).to_upper()
-			var notes_per_sec := float(stats.get("note_count", 0)) / maxf(float(_chart["duration_sec"]), 0.1)
-			_draw_centered_text(
-				"AUTO %s  /  %s DENSITY  /  %.2f NOTES PER SEC  /  %d ROLL NOTES  /  %d TRANSFERS" % [
-					source_format,
-					density_class,
-					notes_per_sec,
-					int(generation.get("roll_note_count", 0)),
-					int(generation.get("transfer_pair_count", 0)),
-				],
-				572.0,
-				17,
-				COLOR_GOLD
-			)
-			_draw_centered_text("F LEFT HALF / PINK      J RIGHT HALF / MILKY BROWN      LIGHT BLUE = LINE UP / DEEP BLUE = LINE DOWN", 592.0, 15, COLOR_CYAN)
-		_draw_option_row(OPTION_ROW_DIFFICULTY, "DIFFICULTY", Settings.DIFFICULTIES, _difficulty, Settings.DIFFICULTY_LABELS, [])
-		_draw_option_row(OPTION_ROW_SPEED, "SCAN SPEED", Settings.SPEEDS, _speed, Settings.SPEED_LABELS, Settings.allowed_speeds(_difficulty))
-		_draw_text(Vector2(604.0, 727.0), "AUDIO OFFSET", 14, Color(1.0, 0.84, 0.92, 0.62))
-		_draw_panel(OFFSET_MINUS_BUTTON, Color("#341943"), COLOR_GOLD.darkened(0.15), 12)
-		_draw_text_in_rect(OFFSET_MINUS_BUTTON, "-", 24, COLOR_GOLD)
-		_draw_centered_text("%+d ms" % int(round(_offset_ms)), 728.0, 23, Color.WHITE)
-		_draw_panel(OFFSET_PLUS_BUTTON, Color("#341943"), COLOR_GOLD.darkened(0.15), 12)
-		_draw_text_in_rect(OFFSET_PLUS_BUTTON, "+", 24, COLOR_GOLD)
-		_draw_centered_text("DIFFICULTY SETS DENSITY, FOCUS & PATTERNS  /  SPEED SETS BEATS PER SCAN PASS", 766.0, 15, Color(1.0, 0.86, 0.93, 0.5))
-		if not _error_message.is_empty():
-			_draw_centered_text("ERROR: " + _error_message, 788.0, 15, COLOR_MISS)
-
-	var calc_enabled := not _is_analyzing and not _loaded_track_path.is_empty() and FileAccess.file_exists(_loaded_track_path)
-	var calc_label := "CALCULATING..." if _is_analyzing else ("RECALCULATE" if not _chart.is_empty() else "CALCULATE")
-	_draw_panel(
-		CALCULATE_BUTTON,
-		COLOR_PINK.darkened(0.18) if calc_enabled else Color("#2b1836"),
-		COLOR_GOLD if calc_enabled and _chart.is_empty() else (COLOR_PINK_LIGHT if calc_enabled else Color(1.0, 0.55, 0.72, 0.25)),
-		24,
-		3 if calc_enabled and _chart.is_empty() else 2
-	)
-	_draw_text_in_rect(
-		CALCULATE_BUTTON,
-		calc_label,
-		27 if calc_label.length() <= 11 else 23,
-		Color.WHITE if calc_enabled else Color(1.0, 0.8, 0.88, 0.36)
-	)
-	var play_ready := not _is_analyzing and not _chart.is_empty() and _audio != null and _audio.stream != null
-	_draw_panel(
-		PLAY_BUTTON,
-		Color("#1f8ba4").darkened(0.25) if play_ready else Color("#2b1836"),
-		COLOR_CYAN if play_ready else Color(1.0, 0.55, 0.72, 0.25),
-		24
-	)
-	_draw_text_in_rect(PLAY_BUTTON, "PLAY", 32, Color.WHITE if play_ready else Color(1.0, 0.8, 0.88, 0.32))
-	var load_enabled := not _is_analyzing
-	_draw_panel(
-		LOAD_TRACK_BUTTON,
-		Color("#321841") if load_enabled else Color("#25142f"),
-		COLOR_GOLD.darkened(0.15) if load_enabled else Color(1.0, 0.82, 0.45, 0.25),
-		24
-	)
-	_draw_text_in_rect(LOAD_TRACK_BUTTON, "LOAD TRACK", 30, COLOR_GOLD if load_enabled else Color(1.0, 0.82, 0.45, 0.32))
-	_draw_centered_text(
-		"C  CALCULATE      ENTER  PLAY      TAB + LEFT/RIGHT  OPTIONS      O  LOAD TRACK      [ / ]  OFFSET      F2  PARALLAX      F11  WINDOW",
-		958.0,
-		17,
-		Color(1.0, 0.84, 0.93, 0.56)
-	)
-
-
-func _draw_calculation_overlay() -> void:
-	_draw_panel(Rect2(436.0, 440.0, 1048.0, 340.0), Color(0.025, 0.012, 0.05, 0.94), Color(1.0, 0.42, 0.75, 0.44), 24, 2)
-	_draw_centered_text("CALCULATING LEVEL", 500.0, 36, COLOR_PINK_LIGHT)
-	var track_name := _track_title if not _track_title.is_empty() else _loaded_track_path.get_file()
-	_draw_centered_text(track_name.to_upper(), 542.0, 22, COLOR_GOLD)
-	_draw_centered_text(
-		"DECODING AUDIO  ·  DETECTING BEATS  ·  BUILDING 2-KEY CHART",
-		580.0,
-		17,
-		Color(1.0, 0.86, 0.93, 0.74)
-	)
-	var bar_rect := Rect2(650.0, 612.0, 620.0, 16.0)
-	_draw_panel(bar_rect, Color("#21102f"), Color(1.0, 0.55, 0.78, 0.35), 8, 2)
-	var shuttle_width := 220.0
-	var shuttle_t := 0.5 - 0.5 * cos(_anim_time * 3.4)
-	var shuttle_x := bar_rect.position.x + 4.0 + (bar_rect.size.x - shuttle_width - 8.0) * shuttle_t
-	draw_rect(Rect2(shuttle_x, bar_rect.position.y + 4.0, shuttle_width, bar_rect.size.y - 8.0), COLOR_GOLD, true)
-	_draw_centered_text("%.1f s" % _calc_elapsed_sec, 670.0, 25, COLOR_CYAN)
-	_draw_centered_text(
-		"THE MENU STAYS RESPONSIVE · RESULT IS CACHED FOR THIS TRACK / DIFFICULTY / SPEED",
-		712.0,
-		15,
-		Color(1.0, 0.86, 0.93, 0.58)
-	)
-
-
-func _draw_track_selector() -> void:
-	var focused := _option_row == OPTION_ROW_TRACK and not _menu_tracks.is_empty()
-	var fill := Color("#321841") if _menu_tracks.size() > 0 else Color("#25142f")
-	var border := COLOR_PINK_LIGHT if focused else Color(1.0, 0.72, 0.88, 0.42)
-	_draw_panel(TRACK_SELECTOR_RECT, fill, border, 13, 3 if focused else 2)
-	var display_title := _track_title if not _track_title.is_empty() else String(_chart.get("title", "No Track"))
-	var genre := _track_genre if not _track_genre.is_empty() else "NO GENRE"
-	var position_label := "CUSTOM"
-	if _track_index >= 0 and not _menu_tracks.is_empty():
-		position_label = "%d/%d" % [_track_index + 1, _menu_tracks.size()]
-	_draw_text_in_rect(
-		TRACK_SELECTOR_RECT,
-		"TRACK %s  ·  %s  ·  %s" % [position_label, display_title.to_upper(), genre.to_upper()],
-		19,
-		Color(1.0, 0.96, 0.99, 0.96)
-	)
-	var arrows_enabled := not _is_analyzing and _menu_tracks.size() > 1
-	for side in 2:
-		var rect := TRACK_PREV_BUTTON if side == 0 else TRACK_NEXT_BUTTON
-		_draw_panel(
-			rect,
-			Color("#341943") if arrows_enabled else Color("#25142f"),
-			COLOR_GOLD.darkened(0.15) if arrows_enabled else Color(1.0, 0.82, 0.45, 0.22),
-			12
-		)
-		_draw_text_in_rect(rect, "<" if side == 0 else ">", 24, COLOR_GOLD if arrows_enabled else Color(1.0, 0.82, 0.45, 0.3))
-
-
-func _draw_option_row(row: int, label: String, values: Array, selected: String, labels: Dictionary, allowed: Array) -> void:
-	var y := OPTION_ROW_DIFFICULTY_Y if row == OPTION_ROW_DIFFICULTY else OPTION_ROW_SPEED_Y
-	_draw_text(Vector2(440.0, y + 27.0), label, 16, Color(1.0, 0.86, 0.93, 0.66))
-	for i in values.size():
-		var value := String(values[i])
-		var rect := _option_button_rect(row, i)
-		var enabled := allowed.is_empty() or value in allowed
-		var is_selected := value == selected
-		var focused_row := row == _option_row
-		var bg := Color("#2a1638")
-		var border := Color(1.0, 0.55, 0.78, 0.28)
-		if enabled:
-			if is_selected:
-				bg = COLOR_PINK.darkened(0.14)
-				border = COLOR_PINK_LIGHT
-			elif focused_row:
-				bg = Color("#3a1d4d")
-				border = Color(1.0, 0.72, 0.88, 0.62)
-		var text_color := Color(1.0, 0.96, 0.99, 0.96) if enabled else Color(1.0, 0.7, 0.8, 0.25)
-		_draw_panel(rect, bg, border, 12, 3 if is_selected else 2)
-		_draw_text_in_rect(rect, String(labels.get(value, value.to_upper())), 19, text_color)
 
 func _draw_gameplay() -> void:
 	if _session == null:

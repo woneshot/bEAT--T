@@ -1,0 +1,821 @@
+[gd_scene format=3]
+
+[ext_resource type="Theme" path="res://scenes/ui/hub_theme.tres" id="1_hu3mh"]
+[ext_resource type="Script" path="res://scripts/ui/hub.gd" id="2_was6o"]
+
+[sub_resource type="ButtonGroup" id="ButtonGroup_anrew"]
+
+[sub_resource type="ButtonGroup" id="ButtonGroup_03a6o"]
+
+[sub_resource type="ButtonGroup" id="ButtonGroup_2kuh5"]
+
+[node name="Hub" type="Control" unique_id=1635596095]
+layout_mode = 3
+anchors_preset = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+theme = ExtResource("1_hu3mh")
+script = ExtResource("2_was6o")
+
+[node name="BackdropTint" type="ColorRect" parent="." unique_id=321164410]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0.02, 0.01, 0.04, 0.3)
+
+[node name="PageMargin" type="MarginContainer" parent="." unique_id=1922459419]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme_override_constants/margin_left = 40
+theme_override_constants/margin_top = 28
+theme_override_constants/margin_right = 40
+theme_override_constants/margin_bottom = 22
+
+[node name="MainLayout" type="VBoxContainer" parent="PageMargin" unique_id=1494871537]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 14
+
+[node name="TopBar" type="HBoxContainer" parent="PageMargin/MainLayout" unique_id=368083137]
+custom_minimum_size = Vector2(0, 74)
+layout_mode = 2
+theme_override_constants/separation = 16
+
+[node name="TitleBlock" type="VBoxContainer" parent="PageMargin/MainLayout/TopBar" unique_id=1926773419]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 2
+
+[node name="TitleLabel" type="Label" parent="PageMargin/MainLayout/TopBar/TitleBlock" unique_id=297342476]
+layout_mode = 2
+theme_override_font_sizes/font_size = 46
+theme_override_colors/font_color = Color(1, 0.8156863, 0.9098039, 1)
+text = "bEAT-!T"
+
+[node name="SubtitleLabel" type="Label" parent="PageMargin/MainLayout/TopBar/TitleBlock" unique_id=775951524]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(1, 0.82, 0.91, 0.68)
+text = "2-KEY ACTIVE SCAN   /   CONTROL HUB"
+
+[node name="StatusPanel" type="PanelContainer" parent="PageMargin/MainLayout/TopBar" unique_id=1571240622]
+custom_minimum_size = Vector2(260, 62)
+layout_mode = 2
+size_flags_vertical = 4
+theme_type_variation = &"SectionPanel"
+
+[node name="StatusLabel" type="Label" parent="PageMargin/MainLayout/TopBar/StatusPanel" unique_id=1392348990]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(1, 0.81960785, 0.4, 1)
+text = "NOT CALCULATED"
+horizontal_alignment = 1
+vertical_alignment = 1
+
+[node name="Body" type="HBoxContainer" parent="PageMargin/MainLayout" unique_id=330063624]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 20
+
+[node name="Sidebar" type="VBoxContainer" parent="PageMargin/MainLayout/Body" unique_id=2101909947]
+custom_minimum_size = Vector2(270, 0)
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 14
+
+[node name="NavPanel" type="PanelContainer" parent="PageMargin/MainLayout/Body/Sidebar" unique_id=1017780502]
+layout_mode = 2
+size_flags_vertical = 3
+theme_type_variation = &"SectionPanel"
+
+[node name="NavBox" type="VBoxContainer" parent="PageMargin/MainLayout/Body/Sidebar/NavPanel" unique_id=753755336]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 10
+
+[node name="NavCaption" type="Label" parent="PageMargin/MainLayout/Body/Sidebar/NavPanel/NavBox" unique_id=304663298]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(1, 0.82, 0.91, 0.58)
+text = "HUB NAVIGATION"
+
+[node name="NavPlayButton" type="Button" parent="PageMargin/MainLayout/Body/Sidebar/NavPanel/NavBox" unique_id=32719938]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_pressed = true
+button_group = SubResource("ButtonGroup_anrew")
+text = "PLAY"
+alignment = 0
+
+[node name="NavLibraryButton" type="Button" parent="PageMargin/MainLayout/Body/Sidebar/NavPanel/NavBox" unique_id=516924412]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("ButtonGroup_anrew")
+text = "LIBRARY"
+alignment = 0
+
+[node name="NavSettingsButton" type="Button" parent="PageMargin/MainLayout/Body/Sidebar/NavPanel/NavBox" unique_id=778780957]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 50)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("ButtonGroup_anrew")
+text = "SETTINGS"
+alignment = 0
+
+[node name="NavSpacer" type="Control" parent="PageMargin/MainLayout/Body/Sidebar/NavPanel/NavBox" unique_id=1048229277]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="NavHint" type="Label" parent="PageMargin/MainLayout/Body/Sidebar/NavPanel/NavBox" unique_id=1053897115]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(1, 0.84, 0.93, 0.5)
+text = "Template hub: all controls are real Godot nodes."
+autowrap_mode = 3
+
+[node name="ControlsPanel" type="PanelContainer" parent="PageMargin/MainLayout/Body/Sidebar" unique_id=929402460]
+layout_mode = 2
+theme_type_variation = &"InsetPanel"
+
+[node name="ControlsBox" type="VBoxContainer" parent="PageMargin/MainLayout/Body/Sidebar/ControlsPanel" unique_id=1364960824]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="ControlsTitle" type="Label" parent="PageMargin/MainLayout/Body/Sidebar/ControlsPanel/ControlsBox" unique_id=2136644714]
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+theme_override_colors/font_color = Color(1, 0.81960785, 0.4, 1)
+text = "CONTROLS"
+
+[node name="ControlsText" type="Label" parent="PageMargin/MainLayout/Body/Sidebar/ControlsPanel/ControlsBox" unique_id=2075625754]
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+theme_override_colors/font_color = Color(0.96, 0.9, 0.97, 0.72)
+text = "F - left half
+J - right half
+ESC / P - pause
+F2 - parallax
+F11 - fullscreen"
+
+[node name="ContentStack" type="Control" parent="PageMargin/MainLayout/Body" unique_id=2079103716]
+custom_minimum_size = Vector2(0, 640)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+
+[node name="PlayPage" type="PanelContainer" parent="PageMargin/MainLayout/Body/ContentStack" unique_id=1533462358]
+unique_name_in_owner = true
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="PlayBox" type="VBoxContainer" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage" unique_id=1418378702]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 12
+
+[node name="PlayHeader" type="HBoxContainer" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox" unique_id=1700297907]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="PlayTitle" type="Label" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/PlayHeader" unique_id=1984446425]
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+theme_override_colors/font_color = Color(1, 0.8156863, 0.9098039, 1)
+text = "PLAY / TRACK SETUP"
+
+[node name="PlayHeaderSpacer" type="Control" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/PlayHeader" unique_id=917794396]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="TrackPositionLabel" type="Label" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/PlayHeader" unique_id=880811575]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+theme_override_colors/font_color = Color(1, 0.82, 0.91, 0.65)
+text = "TRACK 1 / 1"
+
+[node name="TrackCard" type="PanelContainer" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox" unique_id=1089951150]
+layout_mode = 2
+theme_type_variation = &"SectionPanel"
+
+[node name="TrackBox" type="VBoxContainer" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/TrackCard" unique_id=335399946]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="TrackTitleLabel" type="Label" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/TrackCard/TrackBox" unique_id=209674386]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 26
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+text = "NO TRACK SELECTED"
+
+[node name="TrackArtistLabel" type="Label" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/TrackCard/TrackBox" unique_id=1956367951]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 17
+theme_override_colors/font_color = Color(1, 0.82, 0.91, 0.72)
+text = "Unknown artist"
+
+[node name="TrackControls" type="HBoxContainer" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/TrackCard/TrackBox" unique_id=1459019997]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="TrackGenreLabel" type="Label" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/TrackCard/TrackBox/TrackControls" unique_id=737786669]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 15
+theme_override_colors/font_color = Color(0.45882353, 0.9019608, 1, 1)
+text = "NO GENRE"
+
+[node name="PrevTrackButton" type="Button" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/TrackCard/TrackBox/TrackControls" unique_id=1573144428]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(48, 40)
+layout_mode = 2
+focus_mode = 0
+text = "<"
+
+[node name="NextTrackButton" type="Button" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/TrackCard/TrackBox/TrackControls" unique_id=252495453]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(48, 40)
+layout_mode = 2
+focus_mode = 0
+text = ">"
+
+[node name="LoadTrackButton" type="Button" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/TrackCard/TrackBox/TrackControls" unique_id=1284614309]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(170, 40)
+layout_mode = 2
+focus_mode = 0
+text = "LOAD TRACK..."
+
+[node name="OptionsPanel" type="PanelContainer" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox" unique_id=517166799]
+layout_mode = 2
+theme_type_variation = &"SectionPanel"
+
+[node name="OptionsBox" type="VBoxContainer" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/OptionsPanel" unique_id=1398332278]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="DifficultyRow" type="HBoxContainer" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/OptionsPanel/OptionsBox" unique_id=2052480117]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="DifficultyRowLabel" type="Label" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/OptionsPanel/OptionsBox/DifficultyRow" unique_id=984333786]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(0.96, 0.88, 0.94, 0.72)
+text = "DIFFICULTY"
+
+[node name="DifficultyLowButton" type="Button" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/OptionsPanel/OptionsBox/DifficultyRow" unique_id=1971334510]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("ButtonGroup_03a6o")
+text = "LOW"
+
+[node name="DifficultyMidButton" type="Button" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/OptionsPanel/OptionsBox/DifficultyRow" unique_id=825511892]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("ButtonGroup_03a6o")
+text = "MID"
+
+[node name="DifficultyHighButton" type="Button" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/OptionsPanel/OptionsBox/DifficultyRow" unique_id=1376196794]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("ButtonGroup_03a6o")
+text = "HIGH"
+
+[node name="DifficultyExtraButton" type="Button" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/OptionsPanel/OptionsBox/DifficultyRow" unique_id=1347060621]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("ButtonGroup_03a6o")
+text = "EXTRA"
+
+[node name="SpeedRow" type="HBoxContainer" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/OptionsPanel/OptionsBox" unique_id=653559876]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SpeedRowLabel" type="Label" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/OptionsPanel/OptionsBox/SpeedRow" unique_id=1774518991]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(0.96, 0.88, 0.94, 0.72)
+text = "SCAN SPEED"
+
+[node name="SpeedSlowButton" type="Button" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/OptionsPanel/OptionsBox/SpeedRow" unique_id=1157661045]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("ButtonGroup_2kuh5")
+text = "SLOW"
+
+[node name="SpeedMidButton" type="Button" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/OptionsPanel/OptionsBox/SpeedRow" unique_id=712875634]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("ButtonGroup_2kuh5")
+text = "MID"
+
+[node name="SpeedFastButton" type="Button" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/OptionsPanel/OptionsBox/SpeedRow" unique_id=1094924945]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("ButtonGroup_2kuh5")
+text = "FAST"
+
+[node name="SpeedExtraButton" type="Button" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/OptionsPanel/OptionsBox/SpeedRow" unique_id=1136121002]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 40)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+toggle_mode = true
+button_group = SubResource("ButtonGroup_2kuh5")
+text = "EXTRA"
+
+[node name="OffsetRow" type="HBoxContainer" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/OptionsPanel/OptionsBox" unique_id=1780717303]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="OffsetTitle" type="Label" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/OptionsPanel/OptionsBox/OffsetRow" unique_id=571035001]
+custom_minimum_size = Vector2(150, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(0.96, 0.88, 0.94, 0.72)
+text = "AUDIO OFFSET"
+
+[node name="OffsetMinusButton" type="Button" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/OptionsPanel/OptionsBox/OffsetRow" unique_id=1375474395]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(48, 38)
+layout_mode = 2
+focus_mode = 0
+text = "-"
+
+[node name="OffsetValueLabel" type="Label" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/OptionsPanel/OptionsBox/OffsetRow" unique_id=1196649999]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(110, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+text = "+0 ms"
+horizontal_alignment = 1
+
+[node name="OffsetPlusButton" type="Button" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/OptionsPanel/OptionsBox/OffsetRow" unique_id=2083698885]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(48, 38)
+layout_mode = 2
+focus_mode = 0
+text = "+"
+
+[node name="OffsetSpacer" type="Control" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/OptionsPanel/OptionsBox/OffsetRow" unique_id=380109758]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="FocusHintLabel" type="Label" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/OptionsPanel/OptionsBox/OffsetRow" unique_id=1862845946]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(1, 0.84, 0.93, 0.58)
+text = "KEYBOARD FOCUS: DIFFICULTY"
+horizontal_alignment = 2
+
+[node name="ChartCard" type="PanelContainer" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox" unique_id=2059281956]
+layout_mode = 2
+size_flags_vertical = 3
+theme_type_variation = &"SectionPanel"
+
+[node name="ChartBox" type="VBoxContainer" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/ChartCard" unique_id=777109708]
+layout_mode = 2
+size_flags_vertical = 3
+theme_override_constants/separation = 8
+
+[node name="ChartStatusLabel" type="Label" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/ChartCard/ChartBox" unique_id=657187888]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 21
+theme_override_colors/font_color = Color(1, 0.81960785, 0.4, 1)
+text = "LEVEL NOT CALCULATED"
+
+[node name="ChartHintLabel" type="Label" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/ChartCard/ChartBox" unique_id=1987157203]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(1, 0.86, 0.93, 0.72)
+text = "Choose a track, difficulty and speed, then press CALCULATE (C)."
+autowrap_mode = 3
+
+[node name="ChartStatsLabel" type="Label" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/ChartCard/ChartBox" unique_id=2045653676]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+autowrap_mode = 3
+
+[node name="ChartMetaLabel" type="Label" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/ChartCard/ChartBox" unique_id=578351981]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+theme_override_colors/font_color = Color(0.45882353, 0.9019608, 1, 1)
+autowrap_mode = 3
+
+[node name="ChartSpacer" type="Control" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/ChartCard/ChartBox" unique_id=137000678]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="ErrorLabel" type="Label" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/ChartCard/ChartBox" unique_id=682455571]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+theme_override_colors/font_color = Color(1, 0.4, 0.49019608, 1)
+autowrap_mode = 3
+
+[node name="ActionBar" type="HBoxContainer" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox" unique_id=2029693404]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="CalculateButton" type="Button" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/ActionBar" unique_id=507097834]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(320, 54)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_type_variation = &"PrimaryButton"
+text = "CALCULATE  [C]"
+
+[node name="PlayButton" type="Button" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/ActionBar" unique_id=1201739712]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(260, 54)
+layout_mode = 2
+size_flags_horizontal = 3
+focus_mode = 0
+theme_type_variation = &"PrimaryButton"
+disabled = true
+text = "PLAY  [ENTER]"
+
+[node name="LibraryPage" type="PanelContainer" parent="PageMargin/MainLayout/Body/ContentStack" unique_id=1002387806]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="LibraryBox" type="VBoxContainer" parent="PageMargin/MainLayout/Body/ContentStack/LibraryPage" unique_id=1932609304]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 12
+
+[node name="LibraryHeader" type="HBoxContainer" parent="PageMargin/MainLayout/Body/ContentStack/LibraryPage/LibraryBox" unique_id=2073403320]
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="LibraryTitle" type="Label" parent="PageMargin/MainLayout/Body/ContentStack/LibraryPage/LibraryBox/LibraryHeader" unique_id=1739485714]
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+theme_override_colors/font_color = Color(1, 0.8156863, 0.9098039, 1)
+text = "TRACK LIBRARY"
+
+[node name="LibraryHeaderSpacer" type="Control" parent="PageMargin/MainLayout/Body/ContentStack/LibraryPage/LibraryBox/LibraryHeader" unique_id=334142104]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="TrackCountLabel" type="Label" parent="PageMargin/MainLayout/Body/ContentStack/LibraryPage/LibraryBox/LibraryHeader" unique_id=1977463587]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+theme_override_colors/font_color = Color(1, 0.82, 0.91, 0.65)
+text = "0 TRACKS IN LIBRARY"
+
+[node name="LibraryHint" type="Label" parent="PageMargin/MainLayout/Body/ContentStack/LibraryPage/LibraryBox" unique_id=1808137273]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(1, 0.86, 0.93, 0.68)
+text = "Select a bundled licensed track and use it, or load your own MP3 / WAV / OGG."
+autowrap_mode = 3
+
+[node name="TrackList" type="ItemList" parent="PageMargin/MainLayout/Body/ContentStack/LibraryPage/LibraryBox" unique_id=979788858]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 360)
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+allow_reselect = true
+
+[node name="LibraryActions" type="HBoxContainer" parent="PageMargin/MainLayout/Body/ContentStack/LibraryPage/LibraryBox" unique_id=161434525]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="UseTrackButton" type="Button" parent="PageMargin/MainLayout/Body/ContentStack/LibraryPage/LibraryBox/LibraryActions" unique_id=1454684006]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(240, 46)
+layout_mode = 2
+focus_mode = 0
+text = "USE SELECTED TRACK"
+
+[node name="BrowseTrackButton" type="Button" parent="PageMargin/MainLayout/Body/ContentStack/LibraryPage/LibraryBox/LibraryActions" unique_id=1567605666]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(170, 46)
+layout_mode = 2
+focus_mode = 0
+text = "LOAD FILE..."
+
+[node name="LibraryActionsSpacer" type="Control" parent="PageMargin/MainLayout/Body/ContentStack/LibraryPage/LibraryBox/LibraryActions" unique_id=1991397682]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="LibraryCurrentLabel" type="Label" parent="PageMargin/MainLayout/Body/ContentStack/LibraryPage/LibraryBox/LibraryActions" unique_id=1751216310]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(1, 0.82, 0.91, 0.62)
+text = "CURRENT: NONE"
+
+[node name="LibraryInfoLabel" type="Label" parent="PageMargin/MainLayout/Body/ContentStack/LibraryPage/LibraryBox" unique_id=1694152234]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+theme_override_colors/font_color = Color(0.45882353, 0.9019608, 1, 1)
+text = "Select a bundled track."
+autowrap_mode = 3
+
+[node name="SettingsPage" type="PanelContainer" parent="PageMargin/MainLayout/Body/ContentStack" unique_id=1911879685]
+unique_name_in_owner = true
+visible = false
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="SettingsBox" type="VBoxContainer" parent="PageMargin/MainLayout/Body/ContentStack/SettingsPage" unique_id=2022325618]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+theme_override_constants/separation = 14
+
+[node name="SettingsTitle" type="Label" parent="PageMargin/MainLayout/Body/ContentStack/SettingsPage/SettingsBox" unique_id=485668275]
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+theme_override_colors/font_color = Color(1, 0.8156863, 0.9098039, 1)
+text = "SETTINGS"
+
+[node name="SettingsOffsetPanel" type="PanelContainer" parent="PageMargin/MainLayout/Body/ContentStack/SettingsPage/SettingsBox" unique_id=1589667835]
+layout_mode = 2
+theme_type_variation = &"SectionPanel"
+
+[node name="SettingsOffsetBox" type="VBoxContainer" parent="PageMargin/MainLayout/Body/ContentStack/SettingsPage/SettingsBox/SettingsOffsetPanel" unique_id=1621000500]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SettingsOffsetTitle" type="Label" parent="PageMargin/MainLayout/Body/ContentStack/SettingsPage/SettingsBox/SettingsOffsetPanel/SettingsOffsetBox" unique_id=118032968]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+text = "AUDIO OFFSET"
+
+[node name="SettingsOffsetRow" type="HBoxContainer" parent="PageMargin/MainLayout/Body/ContentStack/SettingsPage/SettingsBox/SettingsOffsetPanel/SettingsOffsetBox" unique_id=2074252815]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="SettingsOffsetMinusButton" type="Button" parent="PageMargin/MainLayout/Body/ContentStack/SettingsPage/SettingsBox/SettingsOffsetPanel/SettingsOffsetBox/SettingsOffsetRow" unique_id=996714722]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(52, 42)
+layout_mode = 2
+focus_mode = 0
+text = "-"
+
+[node name="SettingsOffsetValueLabel" type="Label" parent="PageMargin/MainLayout/Body/ContentStack/SettingsPage/SettingsBox/SettingsOffsetPanel/SettingsOffsetBox/SettingsOffsetRow" unique_id=1927823992]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(120, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+text = "+0 ms"
+horizontal_alignment = 1
+
+[node name="SettingsOffsetPlusButton" type="Button" parent="PageMargin/MainLayout/Body/ContentStack/SettingsPage/SettingsBox/SettingsOffsetPanel/SettingsOffsetBox/SettingsOffsetRow" unique_id=240163519]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(52, 42)
+layout_mode = 2
+focus_mode = 0
+text = "+"
+
+[node name="SettingsOffsetSpacer" type="Control" parent="PageMargin/MainLayout/Body/ContentStack/SettingsPage/SettingsBox/SettingsOffsetPanel/SettingsOffsetBox/SettingsOffsetRow" unique_id=1568708438]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="SettingsOffsetHint" type="Label" parent="PageMargin/MainLayout/Body/ContentStack/SettingsPage/SettingsBox/SettingsOffsetPanel/SettingsOffsetBox" unique_id=1881223766]
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+theme_override_colors/font_color = Color(1, 0.86, 0.93, 0.64)
+text = "Positive offset delays notes relative to audible output. Hotkeys: [ and ]."
+autowrap_mode = 3
+
+[node name="SettingsDisplayPanel" type="PanelContainer" parent="PageMargin/MainLayout/Body/ContentStack/SettingsPage/SettingsBox" unique_id=688355287]
+layout_mode = 2
+theme_type_variation = &"SectionPanel"
+
+[node name="SettingsDisplayBox" type="VBoxContainer" parent="PageMargin/MainLayout/Body/ContentStack/SettingsPage/SettingsBox/SettingsDisplayPanel" unique_id=305373285]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="SettingsDisplayTitle" type="Label" parent="PageMargin/MainLayout/Body/ContentStack/SettingsPage/SettingsBox/SettingsDisplayPanel/SettingsDisplayBox" unique_id=1629903249]
+layout_mode = 2
+theme_override_font_sizes/font_size = 18
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+text = "DISPLAY"
+
+[node name="SettingsDisplayRow" type="HBoxContainer" parent="PageMargin/MainLayout/Body/ContentStack/SettingsPage/SettingsBox/SettingsDisplayPanel/SettingsDisplayBox" unique_id=1333159447]
+layout_mode = 2
+theme_override_constants/separation = 10
+
+[node name="ParallaxToggleButton" type="Button" parent="PageMargin/MainLayout/Body/ContentStack/SettingsPage/SettingsBox/SettingsDisplayPanel/SettingsDisplayBox/SettingsDisplayRow" unique_id=1929614952]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(230, 44)
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+button_pressed = true
+text = "PARALLAX: ON"
+
+[node name="FullscreenButton" type="Button" parent="PageMargin/MainLayout/Body/ContentStack/SettingsPage/SettingsBox/SettingsDisplayPanel/SettingsDisplayBox/SettingsDisplayRow" unique_id=1231063403]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(260, 44)
+layout_mode = 2
+focus_mode = 0
+text = "TOGGLE FULLSCREEN  [F11]"
+
+[node name="SettingsDisplaySpacer" type="Control" parent="PageMargin/MainLayout/Body/ContentStack/SettingsPage/SettingsBox/SettingsDisplayPanel/SettingsDisplayBox/SettingsDisplayRow" unique_id=1602782218]
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="SettingsDisplayHint" type="Label" parent="PageMargin/MainLayout/Body/ContentStack/SettingsPage/SettingsBox/SettingsDisplayPanel/SettingsDisplayBox" unique_id=1242390332]
+layout_mode = 2
+theme_override_font_sizes/font_size = 15
+theme_override_colors/font_color = Color(1, 0.86, 0.93, 0.64)
+text = "F2 toggles the layered parallax backdrop. F11 switches windowed/fullscreen mode."
+autowrap_mode = 3
+
+[node name="SettingsInfoPanel" type="PanelContainer" parent="PageMargin/MainLayout/Body/ContentStack/SettingsPage/SettingsBox" unique_id=2043822111]
+layout_mode = 2
+theme_type_variation = &"InsetPanel"
+
+[node name="SettingsInfoBox" type="VBoxContainer" parent="PageMargin/MainLayout/Body/ContentStack/SettingsPage/SettingsBox/SettingsInfoPanel" unique_id=1967832871]
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="SettingsInfoTitle" type="Label" parent="PageMargin/MainLayout/Body/ContentStack/SettingsPage/SettingsBox/SettingsInfoPanel/SettingsInfoBox" unique_id=123488962]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(1, 0.81960785, 0.4, 1)
+text = "CONTROLS / HOTKEYS"
+
+[node name="SettingsInfoText" type="Label" parent="PageMargin/MainLayout/Body/ContentStack/SettingsPage/SettingsBox/SettingsInfoPanel/SettingsInfoBox" unique_id=1866017239]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(0.96, 0.9, 0.97, 0.76)
+text = "F / J — left / right scan lane
+TAB, LEFT / RIGHT — switch row and option
+C — calculate level, ENTER — play
+O — load track, [ / ] — audio offset
+ESC / P — pause, R — restart, Q — hub"
+
+[node name="SettingsSpacer" type="Control" parent="PageMargin/MainLayout/Body/ContentStack/SettingsPage/SettingsBox" unique_id=802726400]
+layout_mode = 2
+size_flags_vertical = 3
+
+[node name="Footer" type="HBoxContainer" parent="PageMargin/MainLayout" unique_id=1787660377]
+custom_minimum_size = Vector2(0, 24)
+layout_mode = 2
+theme_override_constants/separation = 12
+
+[node name="FooterHintLabel" type="Label" parent="PageMargin/MainLayout/Footer" unique_id=1087294128]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(1, 0.84, 0.93, 0.58)
+text = "C CALCULATE / ENTER PLAY / TAB + LEFT/RIGHT OPTIONS / O LOAD TRACK / [ ] OFFSET / F2 PARALLAX / F11 WINDOW"
+
+[node name="ParallaxStatusLabel" type="Label" parent="PageMargin/MainLayout/Footer" unique_id=1144986539]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(1, 0.82, 0.45, 0.8)
+text = "PARALLAX: ON"
+horizontal_alignment = 2
+
+[node name="CalcOverlay" type="Control" parent="." unique_id=1656809754]
+unique_name_in_owner = true
+visible = false
+anchors_preset = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Dim" type="ColorRect" parent="CalcOverlay" unique_id=1009808868]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.02, 0.01, 0.04, 0.56)
+
+[node name="Center" type="CenterContainer" parent="CalcOverlay" unique_id=804158622]
+layout_mode = 0
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="CalcPanel" type="PanelContainer" parent="CalcOverlay/Center" unique_id=13246348]
+custom_minimum_size = Vector2(780, 290)
+layout_mode = 2
+theme_type_variation = &"SectionPanel"
+
+[node name="CalcBox" type="VBoxContainer" parent="CalcOverlay/Center/CalcPanel" unique_id=1834449801]
+layout_mode = 2
+theme_override_constants/separation = 12
+alignment = 1
+
+[node name="CalcTitle" type="Label" parent="CalcOverlay/Center/CalcPanel/CalcBox" unique_id=9299404]
+layout_mode = 2
+theme_override_font_sizes/font_size = 30
+theme_override_colors/font_color = Color(1, 0.8156863, 0.9098039, 1)
+text = "CALCULATING LEVEL"
+horizontal_alignment = 1
+
+[node name="CalcTrackLabel" type="Label" parent="CalcOverlay/Center/CalcPanel/CalcBox" unique_id=1589904035]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(1, 0.81960785, 0.4, 1)
+text = "TRACK"
+horizontal_alignment = 1
+
+[node name="CalcDescription" type="Label" parent="CalcOverlay/Center/CalcPanel/CalcBox" unique_id=830069507]
+layout_mode = 2
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_color = Color(1, 0.86, 0.93, 0.74)
+text = "DECODING AUDIO   /   DETECTING BEATS   /   BUILDING 2-KEY CHART"
+horizontal_alignment = 1
+autowrap_mode = 3
+
+[node name="CalcProgress" type="ProgressBar" parent="CalcOverlay/Center/CalcPanel/CalcBox" unique_id=852894593]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 28)
+layout_mode = 2
+value = 50.0
+show_percentage = false
+
+[node name="CalcTimeLabel" type="Label" parent="CalcOverlay/Center/CalcPanel/CalcBox" unique_id=172782116]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_font_sizes/font_size = 22
+theme_override_colors/font_color = Color(0.45882353, 0.9019608, 1, 1)
+text = "0.0 s"
+horizontal_alignment = 1
+
+[node name="CalcHint" type="Label" parent="CalcOverlay/Center/CalcPanel/CalcBox" unique_id=1167041298]
+layout_mode = 2
+theme_override_font_sizes/font_size = 14
+theme_override_colors/font_color = Color(1, 0.86, 0.93, 0.58)
+text = "THE HUB STAYS RESPONSIVE   /   RESULT IS CACHED FOR THIS TRACK, DIFFICULTY AND SPEED"
+horizontal_alignment = 1
+autowrap_mode = 3

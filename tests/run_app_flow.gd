@@ -33,6 +33,7 @@ func _run() -> void:
 	await process_frame
 	await process_frame
 	var audio := main.get("_audio") as AudioStreamPlayer
+	var hub := main.get_node_or_null("Hub") as Control
 	var loaded_path := String(main.get("_loaded_track_path"))
 	_check(int(main.get("_screen")) == 0, "app opens on the menu")
 	_check(not bool(main.get("_is_analyzing")), "startup does not run heavy analysis")
@@ -49,6 +50,39 @@ func _run() -> void:
 		_check(
 			loaded_path == first_bundled or loaded_path == Settings.DEFAULT_FALLBACK_AUDIO,
 			"bundled licensed track is selected when local Snake Eyes is absent"
+		)
+	_check(hub != null and hub.visible, "main scene instances the editable Hub control")
+	if hub != null:
+		var hub_title := hub.get_node("%TrackTitleLabel") as Label
+		var track_list := hub.get_node("%TrackList") as ItemList
+		_check(
+			hub_title != null and not hub_title.text.is_empty(),
+			"Hub shows the selected track title"
+		)
+		_check(
+			track_list != null and track_list.item_count == menu_tracks.size(),
+			"Hub library lists every available bundled track"
+		)
+		_check(
+			(hub.get_node("%PlayPage") as Control).visible
+			and not (hub.get_node("%LibraryPage") as Control).visible
+			and not (hub.get_node("%SettingsPage") as Control).visible,
+			"Hub opens on the PLAY page"
+		)
+		(hub.get_node("%NavLibraryButton") as Button).pressed.emit()
+		_check(
+			(hub.get_node("%LibraryPage") as Control).visible
+			and not (hub.get_node("%PlayPage") as Control).visible,
+			"Hub switches between PLAY and LIBRARY pages"
+		)
+		(hub.get_node("%NavPlayButton") as Button).pressed.emit()
+		_check(
+			(hub.get_node("%PlayButton") as Button).disabled,
+			"Hub disables PLAY until the level is calculated"
+		)
+		_check(
+			(hub.get_node("%CalculateButton") as Button).text.contains("CALCULATE"),
+			"Hub exposes a real CALCULATE button"
 		)
 	var backdrop := main.get_node("ParallaxBackdrop") as CanvasLayer
 	_check(backdrop != null, "main scene instances the editable parallax backdrop scene")
@@ -107,25 +141,64 @@ func _run() -> void:
 		backdrop != null and bool(backdrop.get("enabled")) == parallax_before,
 		"F2 restores the parallax backdrop"
 	)
+	if hub != null:
+		(hub.get_node("%NavSettingsButton") as Button).pressed.emit()
+		var parallax_button := hub.get_node("%ParallaxToggleButton") as Button
+		parallax_button.pressed.emit()
+		_check(
+			backdrop != null and bool(backdrop.get("enabled")) != parallax_before
+			and parallax_button.button_pressed == bool(backdrop.get("enabled")),
+			"Hub settings button toggles the parallax backdrop"
+		)
+		parallax_button.pressed.emit()
+		_check(
+			backdrop != null and bool(backdrop.get("enabled")) == parallax_before,
+			"Hub settings button restores the parallax backdrop"
+		)
+		(hub.get_node("%NavPlayButton") as Button).pressed.emit()
 	main.call("_start_game")
 	_check(int(main.get("_screen")) == 0, "PLAY is ignored until a level is calculated")
 
 	main.call("_apply_play_options", "mid", "mid", false)
+	if hub != null:
+		var option_before := int(main.get("_option_row"))
+		var tab_key := InputEventKey.new()
+		tab_key.keycode = KEY_TAB
+		tab_key.pressed = true
+		main.call("_input", tab_key)
+		_check(
+			int(main.get("_option_row")) == (option_before + 1) % 3
+			and (hub.get_node("%FocusHintLabel") as Label).text.contains(
+				["TRACK", "DIFFICULTY", "SCAN SPEED"][int(main.get("_option_row"))]
+			),
+			"TAB updates Hub keyboard focus row"
+		)
+		main.call("_apply_play_options", "mid", "mid", false)
 	_check(
 		(main.get("_chart") as Dictionary).is_empty() and not bool(main.get("_is_analyzing")),
 		"changing options does not auto-calculate"
 	)
-	var calculate_click := InputEventMouseButton.new()
-	calculate_click.button_index = MOUSE_BUTTON_LEFT
-	calculate_click.pressed = true
-	calculate_click.position = Rect2(505.0, 816.0, 340.0, 72.0).get_center()
-	main.call("_input", calculate_click)
+	var calculate_button: Button = null
+	if hub != null:
+		calculate_button = hub.get_node("%CalculateButton") as Button
+	_check(calculate_button != null and not calculate_button.disabled, "Hub CALCULATE button is enabled")
+	if calculate_button != null:
+		calculate_button.pressed.emit()
 	_check(
 		bool(main.get("_is_analyzing")) and String(main.get("_calc_path")) == loaded_path,
 		"CALCULATE button starts background calculation for the selected track"
 	)
 	var calc_finished: bool = await _wait_for_calculation(main)
 	_check(calc_finished, "background calculation completes without blocking the menu")
+	if hub != null:
+		_check(
+			not (hub.get_node("%CalcOverlay") as Control).visible,
+			"Hub hides the calculation overlay after completion"
+		)
+		_check(
+			not (hub.get_node("%PlayButton") as Button).disabled,
+			"Hub enables PLAY after the level is ready"
+		)
 	var chart: Dictionary = main.get("_chart")
 	_check(not chart.is_empty(), "calculated track produces a chart")
 	_check(audio != null and audio.stream != null, "calculated track attaches an audio stream")
@@ -156,6 +229,7 @@ func _run() -> void:
 
 	main.call("_start_game")
 	_check(int(main.get("_screen")) == 4, "PLAY starts the 3-second countdown")
+	_check(hub == null or not hub.visible, "Hub hides when gameplay starts")
 	var countdown_initial := float(main.get("_countdown_remaining"))
 	_check(countdown_initial > 2.5 and countdown_initial <= 3.001, "countdown starts at 3 seconds (%.2f)" % countdown_initial)
 	_check(main.get("_session") != null, "game session is created on PLAY")
@@ -281,6 +355,7 @@ func _run() -> void:
 	main.call("_go_to_menu")
 	_check(main.get("_session") == null, "menu transition clears active session")
 	_check(audio != null and not audio.playing, "menu transition stops playback")
+	_check(hub == null or hub.visible, "Hub returns when gameplay exits to menu")
 
 	var cache_size_before_low: int = (main.get("_chart_cache") as Dictionary).size()
 	main.call("_apply_play_options", "low", "extra", false)
