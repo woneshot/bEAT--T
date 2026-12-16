@@ -4,6 +4,18 @@
 
 Запись добавляется после значимого этапа, механики или явного одобрения владельцем («да, топ, это заебись»). Формат: дата и этап; одобрение владельца; текущее состояние (что работает, ключевые файлы, параметры, решения и ограничения); проверка; открытые вопросы и следующий шаг.
 
+## 2026-12-16 — исследование: маппинг классики и неоднородных жанров
+
+**Статус:** код не менялся; ждём идеи/выбор владельца.
+
+**Диагноз (HIGH/MID, временный прогон):** `Voxel Revolution` — confidence 0.727, 98.1% атак в 25 мс, карта читается по `kick/hat/snare/melody`; `Hall of the Mountain King` — confidence **0.154**, только 44.9% атак в 25 мс, 31 из 311 нот без атаки в 90 мс, 242/566 событий ошибочно классифицированы как `kick` (оркестровые низы/литавры); `Hard Boiled` — confidence 0.392, 306 `kick`/167 `hat`/10 `melody`, свинг не поддержан 16-й сеткой.
+
+**Изучено:** madmom (onset/beat/downbeat confidence), Essentia (HPCP/chroma, MIR descriptors; AGPLv3), Spotify Basic Pitch (polyphonic note transcription), Demucs (stems drums/bass/vocals/other), librosa/BeatMapSynthesizer (auto-mapping), Beat Saber BSMG mapping guide (one main instrument, emphasis/consistency/sight-readability, re-align timing grid).
+
+**Предложение:** musical event graph с ролями инструментов; timing confidence и onset-anchored режим для классики/rubato + триольная сетка для свинга; section mapping plan / chart identity (`DRUMS`, `MELODY`, `BASS/HARMONY`, `HYBRID`); осмысленная грамматика F/J для мелодии и барабанов; общий ритмический скелет для LOW..EXTRA; объяснимые причины нот и QA-метрики. Native Godot вариант — HPSS/chroma/multi-resolution onsets; deep-вариант — offline Demucs/Basic Pitch/madmom с кэшем.
+
+**Следующий шаг:** обсудить идеи владельца и выбрать первый вертикальный этап.
+
 ## 2026-12-16 — этап 23: HUB-сцена и удаление процедурного меню
 
 **Одобрение владельца:** запрос на адекватный HUB-шаблон без декоративной красоты; идеи развития ещё не выбраны.
