@@ -24,7 +24,7 @@
 
 ## 1. CURRENT STATE
 
-**Обновлено:** 2026-12-16. Последний кодовый коммит: `d3be157` (исследование маппинга); активной незавершённой работы нет.
+**Обновлено:** 2026-12-16. Идёт мастер-задача **Musical Intelligence & Adaptive Mapping Engine V2**; Phase 0 (baseline + корпус) завершён, Phase 1–10 в работе.
 
 **Продукт:** Godot 4.7.2, Forward+, Jolt Physics, 2-key Active Scan (F — левая половина, J — правая), автогенерация карт из MP3/WAV/OGG.
 
@@ -40,17 +40,16 @@
 
 ## 2. ACTIVE WORK / NEXT ACTION
 
-**Активная работа:** нет. Рабочее дерево после этого этапа должно содержать только чужие локальные изменения (`project.godot`, при наличии — `AGENTS.md`/`.ai`), которые не коммитить.
+**Цель:** мастер-задача `docs/tasks/musical-intelligence-v2.md` — полноценная система музыкальной интерпретации и генерации карт V2 с сохранением 2-key Active Scan.
 
-**Следующий запланированный этап (НЕ начат):** genre-aware маппинг по итогам исследования:
+**Статус фаз:**
+- `[x] Phase 0` — аудит, baseline v7 (`docs/benchmarks/baseline_v7.json`, 13 треков / 156 карт), синтетический корпус `assets/audio/fixtures/intelligence/`.
+- `[~] Phase 1` — исследование open-source (2 субагента + web), выбор native/advanced архитектуры.
+- `[ ] Phase 2–10` — Event Graph, Adaptive Tempo Map, Structure/Focus/Skeleton, Grammar/Motifs/Difficulty, Seed System, Advanced Analyzer, QA/DevTools, Refinement, Final Integration.
 
-- Musical Event Graph: роли `drums/bass/melody/harmony/percussion`, pitch/register, длительность, уверенность и причина каждой ноты.
-- Timing confidence: высокая → сетка; низкая (классика/rubato) → onset-anchored режим; свинг → триольная/12-я сетка.
-- Section Mapping Plan / Chart Identity: `DRUMS | MELODY | BASS/HARMONY | HYBRID`, стабильный ведущий слой внутри секции.
-- Грамматика 2 клавиш: мелодия по регистру/контуру, барабаны по тембру, holds для протяжённых слоёв, chords/rolls/transfers для акцентов и ответов.
-- QA-метрики: близость нот к реальным атакам, доля нот ведущего слоя, ноты без слышимой причины, свинг, playability.
+**Грязные файлы (не коммитить как чужие):** `project.godot` (локальная правка владельца), `AGENTS.md`, `.ai/`. Наши файлы этапа перечислены в `git status`; коммитить только явные пути.
 
-**Перед стартом:** сверить с идеями владельца и выбрать объём: сначала native Godot (HPSS/chroma/timing confidence) или гибрид с offline deep-analysis кэшем.
+**Точная следующая команда / действие:** продолжить Phase 1–2 — реализовать Musical Event Graph и обогатить Native Analyzer (HPSS-признаки, chroma/pitch, роли, timing confidence), затем перестроить timing/structure/skeleton и генератор.
 
 > **Если работа прервана на середине — замени этот раздел на:**
 > - `[x] Сделано и проверено:` …
@@ -118,6 +117,11 @@ godot --headless --path . --script res://tools/audit_music_library.gd
 
 > Держать здесь не больше 4 последних записей; подробности и старые этапы — в `docs/dev-log.md`.
 
+### 2026-12-16 — Phase 0 V2: baseline и музыкальный корпус
+- **Сделано:** `docs/tasks/musical-intelligence-v2.md`, `tools/benchmark_musical_engine.gd`, `tools/generate_musical_corpus.py`, 7 синтетических WAV в `assets/audio/fixtures/intelligence/`, `docs/benchmarks/baseline_v7.json` (13 треков × 12 карт = 156).
+- **Baseline v7:** ghost 9.2%, onset<50ms 87.1%; Hall of the Mountain King ghost 10.4% / onset<50ms 77.0%; Ambient Pad ghost 59.3% / onset<50ms 18.6%; `pattern_diff` между сидами 0.000 (сиды меняют почти только зеркало F/J).
+- **Следующий шаг:** Phase 1–2 (Event Graph, роли, timing confidence).
+
 ### 2026-12-16 — инфраструктура: двухфайловая система логов
 - **Сделано:** `codex-handoff.md` превращён в короткую живую сводку (состояние, активная работа, инварианты, архитектура, решения, baseline, протокол); `dev-log.md` остаётся полной хронологией. Старые дублирующие handoff-записи убраны из handoff и доступны в `dev-log.md`.
 - **Проверка:** docs-only; проверено наличие обязательных секций и ссылок.
@@ -131,10 +135,6 @@ godot --headless --path . --script res://tools/audit_music_library.gd
 ### 2026-12-16 — этап 23: HUB-сцена (`33bdf2e`)
 - **Сделано:** `scenes/ui/hub.tscn`, `hub_theme.tres`, `scripts/ui/hub.gd`; вкладки `PLAY / LIBRARY / SETTINGS`, `ItemList`, `ProgressBar`, `CalcOverlay`; `main.tscn` инстанцирует HUB; `_draw_menu` и menu-hit-rect удалены.
 - **Проверка:** `run_tests` 598, `run_app_flow` 95; визуально проверены все вкладки, calc overlay и ready.
-
-### 2026-12-16 — этап 22: отпускание hold и длинные удержания (`5163aab`)
-- **Сделано:** release-окна 110/190/280 мс, поздний hold ≤ Good, золотая цель с сужающимся кольцом; полноэкранные и редкие 2–3-экранные hold (`HOLD xN`), полноэкранные transfer-пары; генератор v7.
-- **Проверка:** `run_tests` 598, `run_app_flow` 80, аудит 45/45; визуально проверены 3-экранный hold и release cue.
 
 ## 8. LOGGING PROTOCOL
 

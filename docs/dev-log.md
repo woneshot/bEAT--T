@@ -13,6 +13,29 @@
 >
 > Поиск по этапам: `rg '^## ' docs/dev-log.md`.
 
+## 2026-12-16 — Phase 0 V2: baseline v7 и синтетический музыкальный корпус
+
+**Цель/запрос:** мастер-задача Musical Intelligence & Adaptive Mapping Engine V2; нужен воспроизводимый baseline до изменений и тестовый корпус, покрывающий классику, drumless, rubato, swing, ambient, polyrhythm, metal и переменный темп.
+
+**Состояние после:** baseline v7 зафиксирован; создан синтетический корпус из 7 WAV; добавлен инструмент бенчмарка; код анализатора/генератора ещё не менялся.
+
+**Изменено:**
+- `docs/tasks/musical-intelligence-v2.md` — рабочая спека/чек-лист фаз 0–10 и Definition of Done.
+- `tools/generate_musical_corpus.py` + `assets/audio/fixtures/intelligence/*.wav` — 7 детерминированных 12–16-секундных кейсов: `drumless_melody`, `rubato_expressivo`, `swing_triplets`, `ambient_pad`, `polyrhythm_motif`, `metal_riff`, `variable_tempo_study`.
+- `tools/benchmark_musical_engine.gd` — воспроизводимый бенчмарк: анализ + генерация 4 сложностей × 3 сида (101/202/303) на скорости MID, метрики onset proximity, ghost ratio, mapped roles, lane balance, ergonomics, pattern entropy, seed diversity; JSON-отчёт.
+- `docs/benchmarks/baseline_v7.json` — baseline v7: **13 треков × 12 карт = 156 карт**.
+
+**Проверка:**
+- `godot --headless --path . --import` — без ошибок.
+- `godot --headless --path . --script res://tools/benchmark_musical_engine.gd -- --output=res://docs/benchmarks/baseline_v7.json --label=baseline_v7` — 156 карт.
+- Baseline v7 overall: ghost-note ratio **9.2%**, onset within 50 мс **87.1%**, avg generation **12.0 мс**.
+- Проблемные точки: `Hall of the Mountain King` — ghost 10.4%, onset<50 мс 77.0%, confidence 0.15; `Ambient Pad` — ghost 59.3%, onset<50 мс 18.6%; `Drumless Melody` — ghost 19.5%; `Rubato Expressivo` — ghost 13.5%; `Snake Eyes` — ghost 9.0%.
+- Seed diversity v7: `pattern_diff = 0.000` на всех треках, `lane_diff ≈ 0.52–0.61`, до 67–83% различий — зеркало F↔J. Это подтверждает отсутствие полноценной системы сидов.
+
+**Решения / отвергнуто:** baseline фиксируется до любых изменений анализатора/генератора. Синтетические WAV выбраны вместо тяжёлых внешних датасетов для быстрых и детерминированных регрессий; реальные жанры остаются на 5 библиотечных треках + Snake Eyes.
+
+**Открыто / следующий шаг:** Phase 1–2 — Event Graph, улучшенные роли событий/HPSS/chroma, Adaptive Tempo Map и Timing Confidence.
+
 ## 2026-12-16 — инфраструктура: двухфайловая система логов и handoff
 
 **Цель/запрос:** усилить передачу контекста между агентами, но не разводить 10 лог-файлов; любой новый агент должен быстро понять состояние, ограничения и следующее действие.
