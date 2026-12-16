@@ -58,9 +58,12 @@ const NOTE_FAR_TONE := Color("#5d5a72")
 const NOTE_FAR_LIGHT := Color("#8b879f")
 const NOTE_FAR_ALPHA := 0.42
 const NOTE_VIVID_RAMP_END := 0.68
-const HOLD_RAIL_HEAD_WIDTH := 4.0
-const HOLD_RAIL_TAIL_WIDTH := 24.0
-const HOLD_RAIL_SLICES := 10
+const HOLD_TRACK_EDGE_WIDTH := 28.0
+const HOLD_TRACK_BODY_WIDTH := 18.0
+const HOLD_TRACK_CORE_WIDTH := 5.0
+const HOLD_TRACK_TICKS := 4
+const HOLD_RELEASE_RADIUS := 19.0
+const HOLD_CURSOR_RADIUS := 16.0
 const ROLL_RADIUS := 25.0
 const COLOR_ROLL_GLOW := Color("#65d9ff")
 const COLOR_ROLL_CORE := Color("#f4fdff")
@@ -1076,115 +1079,157 @@ func _draw_hold_rail(
 	var end_time := start_time + float(note["duration_sec"])
 	var start_pos := _note_position_at_time(note, timeline, start_time)
 	var end_pos := _note_position_at_time(note, timeline, end_time)
-	var rail_scale := lerpf(0.72, 1.0, clampf(scale, 0.0, 1.0))
+	var rail_scale := lerpf(0.78, 1.0, clampf(scale, 0.0, 1.0))
 	var body_color := _note_tone(tone, vivid, false)
 	var light_color := _note_tone(tone_light, vivid, true)
-	# The rail stays slim and faint near the head and thickens only toward the
-	# release target, so long holds do not cover upcoming notes.
-	_draw_hold_ribbon(
+	var holding := note_state == "holding"
+	var edge_width := HOLD_TRACK_EDGE_WIDTH * rail_scale
+	var body_width := HOLD_TRACK_BODY_WIDTH * rail_scale
+	var core_width := HOLD_TRACK_CORE_WIDTH * rail_scale
+	var edge_alpha := (0.62 if holding else lerpf(0.48, 0.84, vivid)) * alpha
+	var body_alpha := (0.42 if holding else lerpf(0.34, 0.64, vivid)) * alpha
+	var core_alpha := (0.32 if holding else lerpf(0.40, 0.76, vivid)) * alpha
+	# A consistent rounded capsule reads as one continuous hold lane instead of
+	# a wedge; the darker sleeve and light core keep it separate from the balls.
+	_draw_hold_track_segment(
 		start_pos,
 		end_pos,
-		(HOLD_RAIL_HEAD_WIDTH + 5.0) * rail_scale,
-		(HOLD_RAIL_TAIL_WIDTH + 5.0) * rail_scale,
-		lerpf(0.34, 0.58, vivid) * alpha,
-		lerpf(0.58, 0.78, vivid) * alpha,
-		COLOR_NOTE_EDGE
+		edge_width,
+		body_width,
+		core_width,
+		Color(COLOR_NOTE_EDGE, edge_alpha),
+		Color(body_color, body_alpha),
+		Color(light_color, core_alpha)
 	)
-	_draw_hold_ribbon(
+	_draw_hold_track_ticks(
 		start_pos,
 		end_pos,
-		HOLD_RAIL_HEAD_WIDTH * rail_scale,
-		HOLD_RAIL_TAIL_WIDTH * rail_scale,
-		lerpf(0.16, 0.42, vivid) * alpha,
-		lerpf(0.42, 0.82, vivid) * alpha,
-		body_color
-	)
-	_draw_hold_ribbon(
-		start_pos,
-		end_pos,
-		1.2 * rail_scale,
-		3.4 * rail_scale,
-		lerpf(0.16, 0.38, vivid) * alpha,
-		lerpf(0.38, 0.62, vivid) * alpha,
-		light_color
-	)
-	# Release target at the tail: a distinct ring that pulses when the cursor arrives.
-	draw_circle(end_pos, 19.0 * scale, Color(COLOR_NOTE_EDGE, lerpf(0.55, 0.90, vivid) * alpha))
-	draw_circle(end_pos, 14.0 * scale, Color(body_color, 0.94 * alpha))
-	draw_arc(
-		end_pos,
-		14.0 * scale,
-		0.0,
-		TAU,
-		30,
-		Color(1.0, 0.99, 1.0, lerpf(0.45, 0.92, vivid) * alpha),
-		maxf(1.6, 3.0 * scale),
-		true
+		body_width * 0.34,
+		Color(COLOR_NOTE_EDGE, (0.30 if holding else 0.38) * alpha),
+		HOLD_TRACK_TICKS
 	)
 	var release_pulse := 0.0
-	if note_state == "holding":
+	if holding:
 		var to_end := end_time - _song_time_sec
-		if to_end <= 0.40 and to_end >= -0.18:
+		if to_end <= 0.45 and to_end >= -0.18:
 			release_pulse = 0.5 + 0.5 * sin(_anim_time * 20.0)
-	draw_arc(
-		end_pos,
-		23.0 * scale,
-		0.0,
-		TAU,
-		40,
-		Color(1.0, 0.99, 1.0, (0.16 + 0.68 * release_pulse) * alpha),
-		(2.0 + 1.8 * release_pulse) * scale,
-		true
-	)
-	if note_state == "holding":
-		var progress := clampf((_song_time_sec - start_time) / maxf(float(note["duration_sec"]), 0.001), 0.0, 1.0)
-		var cursor_pos := start_pos.lerp(end_pos, progress)
-		draw_line(start_pos, cursor_pos, Color(light_color, 0.54), 2.8, true)
-		draw_circle(cursor_pos, 17.0, Color(body_color, 0.22))
-		draw_circle(cursor_pos, 11.0, Color(light_color, 0.94))
-		draw_arc(cursor_pos, 15.0, 0.0, TAU, 34, Color(1.0, 0.99, 1.0, 0.82), 2.6, true)
+	var progress := 0.0
+	var cursor_pos := start_pos
+	if holding:
+		progress = clampf(
+			(_song_time_sec - start_time) / maxf(float(note["duration_sec"]), 0.001),
+			0.0,
+			1.0
+		)
+		cursor_pos = start_pos.lerp(end_pos, progress)
+		if (cursor_pos - start_pos).length_squared() > 0.001:
+			_draw_hold_track_segment(
+				start_pos,
+				cursor_pos,
+				edge_width + 2.0,
+				body_width + 2.0,
+				core_width + 1.0,
+				Color(COLOR_NOTE_EDGE, 0.92),
+				Color(body_color, 0.96),
+				Color(1.0, 0.99, 1.0, 0.96)
+			)
+	_draw_hold_release_target(end_pos, scale, body_color, vivid, alpha, release_pulse)
+	if holding:
+		draw_circle(cursor_pos, HOLD_CURSOR_RADIUS + 9.0, Color(body_color, 0.18))
+		draw_circle(cursor_pos, HOLD_CURSOR_RADIUS + 2.0, Color(COLOR_NOTE_EDGE, 0.95))
+		draw_circle(cursor_pos, HOLD_CURSOR_RADIUS - 3.0, Color(light_color, 0.98))
+		draw_arc(
+			cursor_pos,
+			HOLD_CURSOR_RADIUS + 2.0,
+			0.0,
+			TAU,
+			36,
+			Color(1.0, 0.99, 1.0, 0.88),
+			2.8,
+			true
+		)
+		draw_circle(cursor_pos, 4.5, Color(1.0, 1.0, 1.0, 0.98))
 
 
-func _draw_hold_ribbon(
+func _draw_hold_track_segment(
 	start_pos: Vector2,
 	end_pos: Vector2,
-	head_width: float,
-	tail_width: float,
-	head_alpha: float,
-	tail_alpha: float,
-	color: Color,
-	taper_power: float = 1.55
+	edge_width: float,
+	body_width: float,
+	core_width: float,
+	edge_color: Color,
+	body_color: Color,
+	core_color: Color
 ) -> void:
 	var delta := end_pos - start_pos
 	if delta.length_squared() < 0.001:
 		return
+	draw_line(start_pos, end_pos, edge_color, edge_width, true)
+	draw_circle(start_pos, edge_width * 0.5, edge_color)
+	draw_circle(end_pos, edge_width * 0.5, edge_color)
+	draw_line(start_pos, end_pos, body_color, body_width, true)
+	draw_circle(start_pos, body_width * 0.5, body_color)
+	draw_circle(end_pos, body_width * 0.5, body_color)
+	draw_line(start_pos, end_pos, core_color, core_width, true)
+	draw_circle(start_pos, core_width * 0.5, core_color)
+	draw_circle(end_pos, core_width * 0.5, core_color)
+
+
+func _draw_hold_track_ticks(
+	start_pos: Vector2,
+	end_pos: Vector2,
+	half_length: float,
+	color: Color,
+	count: int
+) -> void:
+	var delta := end_pos - start_pos
+	if delta.length_squared() < 0.001 or count <= 0 or half_length <= 0.0:
+		return
 	var normal := Vector2(-delta.y, delta.x).normalized()
-	var previous_point := start_pos
-	var previous_width := head_width
-	var previous_alpha := head_alpha
-	for slice in range(1, HOLD_RAIL_SLICES + 1):
-		var t := float(slice) / float(HOLD_RAIL_SLICES)
-		var shaped := pow(t, taper_power)
-		var point := start_pos.lerp(end_pos, t)
-		var width := lerpf(head_width, tail_width, shaped)
-		var alpha := lerpf(head_alpha, tail_alpha, shaped)
-		draw_polygon(
-			PackedVector2Array([
-				previous_point - normal * previous_width * 0.5,
-				point - normal * width * 0.5,
-				point + normal * width * 0.5,
-				previous_point + normal * previous_width * 0.5,
-			]),
-			PackedColorArray([
-				Color(color, previous_alpha),
-				Color(color, alpha),
-				Color(color, alpha),
-				Color(color, previous_alpha),
-			])
+	for index in count:
+		var t := float(index + 1) / float(count + 1)
+		var center := start_pos.lerp(end_pos, t)
+		draw_line(
+			center - normal * half_length,
+			center + normal * half_length,
+			color,
+			2.4,
+			true
 		)
-		previous_point = point
-		previous_width = width
-		previous_alpha = alpha
+
+
+func _draw_hold_release_target(
+	position: Vector2,
+	scale: float,
+	body_color: Color,
+	vivid: float,
+	alpha: float,
+	release_pulse: float
+) -> void:
+	var radius := HOLD_RELEASE_RADIUS * scale
+	draw_circle(position, radius + 8.0 * scale, Color(COLOR_NOTE_EDGE, lerpf(0.64, 0.94, vivid) * alpha))
+	draw_circle(position, radius, Color(body_color, 0.96 * alpha))
+	draw_circle(position, radius * 0.44, Color(1.0, 0.99, 1.0, lerpf(0.28, 0.70, vivid) * alpha))
+	draw_arc(
+		position,
+		radius,
+		0.0,
+		TAU,
+		38,
+		Color(1.0, 0.99, 1.0, lerpf(0.52, 0.94, vivid) * alpha),
+		maxf(1.8, 3.2 * scale),
+		true
+	)
+	draw_arc(
+		position,
+		radius + 8.0 * scale,
+		0.0,
+		TAU,
+		44,
+		Color(1.0, 0.99, 1.0, (0.14 + 0.72 * release_pulse) * alpha),
+		(2.0 + 2.0 * release_pulse) * scale,
+		true
+	)
 
 
 func _draw_roll_chains(timeline: ScanTimeline) -> void:
