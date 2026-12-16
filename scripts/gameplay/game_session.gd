@@ -221,7 +221,7 @@ func press_lane(lane: int, audio_time_sec: float, lane_down: Array = []) -> Dict
 		best_note["head_grade"] = grade
 		best_note["hold_press_time_sec"] = audio_time_sec
 		best_note["resolved_at_sec"] = -1.0
-		recent_judgments.append({
+		_append_recent_judgment({
 			"judged": true,
 			"provisional": true,
 			"grade": grade,
@@ -230,14 +230,12 @@ func press_lane(lane: int, audio_time_sec: float, lane_down: Array = []) -> Dict
 			"delta_ms": best_delta_ms,
 			"time_sec": audio_time_sec,
 		})
-		if recent_judgments.size() > 32:
-			recent_judgments.pop_front()
 	else:
 		best_note["state"] = "hit"
 		best_note["grade"] = grade
 		best_note["resolved_at_sec"] = audio_time_sec
 		_record_hit(grade)
-		recent_judgments.append({
+		_append_recent_judgment({
 			"judged": true,
 			"grade": grade,
 			"note_id": String(best_note["id"]),
@@ -245,8 +243,6 @@ func press_lane(lane: int, audio_time_sec: float, lane_down: Array = []) -> Dict
 			"delta_ms": best_delta_ms,
 			"time_sec": audio_time_sec,
 		})
-		if recent_judgments.size() > 32:
-			recent_judgments.pop_front()
 	var judgment := {
 		"judged": true,
 		"grade": grade,
@@ -465,7 +461,7 @@ func _finish_hold(note: Dictionary, audio_time_sec: float, grade: String, is_hit
 		judged_notes += 1
 		miss_count += 1
 		combo = 0
-	recent_judgments.append({
+	_append_recent_judgment({
 		"judged": true,
 		"grade": grade,
 		"note_id": String(note["id"]),
@@ -473,8 +469,6 @@ func _finish_hold(note: Dictionary, audio_time_sec: float, grade: String, is_hit
 		"delta_ms": 0.0,
 		"time_sec": audio_time_sec,
 	})
-	if recent_judgments.size() > 32:
-		recent_judgments.pop_front()
 	finished = judged_notes >= total_notes
 
 
@@ -493,7 +487,7 @@ func _resolve_miss(note: Dictionary, audio_time_sec: float) -> void:
 	judged_notes += 1
 	miss_count += 1
 	combo = 0
-	recent_judgments.append({
+	_append_recent_judgment({
 		"judged": true,
 		"grade": "miss",
 		"note_id": String(note["id"]),
@@ -501,8 +495,6 @@ func _resolve_miss(note: Dictionary, audio_time_sec: float) -> void:
 		"delta_ms": 0.0,
 		"time_sec": audio_time_sec,
 	})
-	if recent_judgments.size() > 32:
-		recent_judgments.pop_front()
 
 
 func _record_hit(grade: String) -> void:

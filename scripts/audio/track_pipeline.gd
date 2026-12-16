@@ -15,7 +15,7 @@ static func process_file(path: String, overrides: Dictionary = {}) -> Dictionary
 	if not generation_overrides.has("title"):
 		generation_overrides["title"] = _title_from_path(path)
 	if not generation_overrides.has("artist"):
-		generation_overrides["artist"] = "Loaded WAV"
+		generation_overrides["artist"] = "Loaded Track"
 	var generated := BeatmapGenerator.generate(analysis, path, generation_overrides)
 	if not bool(generated["ok"]):
 		return {

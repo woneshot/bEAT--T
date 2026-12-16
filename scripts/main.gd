@@ -98,6 +98,14 @@ var _lane_down: Array[bool] = [false, false]
 var _lane_flash_until: Array[float] = [0.0, 0.0]
 var _anim_time := 0.0
 var _finish_timer := 0.0
+var _session_groups: Array[Dictionary] = []
+var _note_by_id: Dictionary = {}
+var _group_index_by_note_id: Dictionary = {}
+var _hold_notes: Array[Dictionary] = []
+var _chord_partner_by_id: Dictionary = {}
+var _transfer_target_by_id: Dictionary = {}
+var _hud_group_cursor := 0
+var _panel_style_cache: Dictionary = {}
 
 
 func _ready() -> void:
@@ -250,6 +258,7 @@ func _load_track_file(
 	_audio.stop()
 	_audio.stream = result["stream"] as AudioStream
 	_session = null
+	_clear_session_cache()
 	_screen = ScreenState.MENU
 	_error_message = ""
 	queue_redraw()
@@ -276,6 +285,7 @@ func _regenerate_chart() -> void:
 	_chart = result["chart"]
 	_error_message = ""
 	_session = null
+	_clear_session_cache()
 	_screen = ScreenState.MENU
 	queue_redraw()
 
@@ -318,10 +328,65 @@ func _option_button_rect(row: int, item_index: int) -> Rect2:
 	return Rect2(start_x + float(item_index) * (OPTION_BUTTON_SIZE.x + OPTION_BUTTON_GAP), y, OPTION_BUTTON_SIZE.x, OPTION_BUTTON_SIZE.y)
 
 
+func _clear_session_cache() -> void:
+	_session_groups.clear()
+	_note_by_id.clear()
+	_group_index_by_note_id.clear()
+	_hold_notes.clear()
+	_chord_partner_by_id.clear()
+	_transfer_target_by_id.clear()
+	_hud_group_cursor = 0
+
+
+func _build_session_cache() -> void:
+	_clear_session_cache()
+	if _session == null:
+		return
+	for note_v: Variant in _session.notes:
+		var note: Dictionary = note_v
+		var note_id := String(note["id"])
+		_note_by_id[note_id] = note
+		if String(note["type"]) == "hold":
+			_hold_notes.append(note)
+		var note_time := float(note["time_sec"])
+		if _session_groups.is_empty() or absf(note_time - float(_session_groups.back()["time_sec"])) >= 0.0015:
+			_session_groups.append({"time_sec": note_time, "notes": [note]})
+		else:
+			(_session_groups.back()["notes"] as Array).append(note)
+		_group_index_by_note_id[note_id] = _session_groups.size() - 1
+	for group_v: Variant in _session_groups:
+		var group: Dictionary = group_v
+		var group_notes: Array = group["notes"]
+		if group_notes.size() != 2:
+			continue
+		var first: Dictionary = group_notes[0]
+		var second: Dictionary = group_notes[1]
+		if (
+			String(first["type"]) == "tap"
+			and String(second["type"]) == "tap"
+			and int(first["lane"]) != int(second["lane"])
+		):
+			_chord_partner_by_id[String(first["id"])] = second
+			_chord_partner_by_id[String(second["id"])] = first
+	for note_v: Variant in _hold_notes:
+		var note: Dictionary = note_v
+		if String(note.get("pattern", "")) != "transfer":
+			continue
+		var end_time := float(note["time_sec"]) + float(note["duration_sec"])
+		for other_v: Variant in _hold_notes:
+			var other: Dictionary = other_v
+			if String(other["id"]) == String(note["id"]) or int(other["lane"]) == int(note["lane"]):
+				continue
+			if absf(float(other["time_sec"]) - end_time) < 0.0015:
+				_transfer_target_by_id[String(note["id"])] = other
+				break
+
+
 func _start_game() -> void:
 	if _is_analyzing or _chart.is_empty() or _audio.stream == null:
 		return
 	_session = SessionScript.new(_chart)
+	_build_session_cache()
 	_song_time_sec = 0.0
 	_paused_song_time_sec = 0.0
 	_countdown_remaining = Settings.START_COUNTDOWN_SECONDS
@@ -388,6 +453,7 @@ func _go_to_menu() -> void:
 	_audio.stop()
 	_audio.stream_paused = false
 	_session = null
+	_clear_session_cache()
 	_countdown_remaining = 0.0
 	_paused_screen = ScreenState.PLAYING
 	_screen = ScreenState.MENU
@@ -772,6 +838,12 @@ func _draw_field() -> void:
 	var next_pulse: float = 0.5 + 0.5 * sin(_anim_time * 7.0)
 	var transfer_hint := _active_transfer_hint()
 	var transfer_target_lane := int(transfer_hint.get("to", -1))
+	var active_roll: Dictionary = _session.active_roll_chain()
+	var roll_hold_active := not active_roll.is_empty()
+	if roll_hold_active:
+		next_lanes[0] = true
+		next_lanes[1] = true
+		transfer_target_lane = -1
 
 	_draw_panel(FIELD_RECT, Color(0.025, 0.012, 0.055, 0.84), Color(1.0, 0.42, 0.75, 0.28), 18)
 
@@ -809,22 +881,34 @@ func _draw_field() -> void:
 	# Far notes are drawn first and kept muted; scale, saturation and opacity all
 	# peak when the line crosses the centre so crowded fast charts stay readable.
 	var visible_notes: Array[Dictionary] = []
-	for note_v: Variant in _session.notes:
-		var note: Dictionary = note_v
+	var notes: Array = _session.notes
+	var appear_window := Settings.NOTE_APPEAR_SECONDS + 0.001
+	var window_start := maxf(0.0, _song_time_sec - Rules.HIT_WINDOW_MS / 1000.0 - 0.05)
+	var scan_index := _lower_bound_note_time(notes, window_start)
+	while scan_index < notes.size():
+		var note: Dictionary = notes[scan_index]
+		scan_index += 1
+		var note_time := float(note["time_sec"])
+		if note_time > _song_time_sec + appear_window:
+			break
+		if String(note["state"]) != "pending":
+			continue
 		if hold_both_rolls and String(note.get("pattern", "")) == "roll":
-			continue
-		var note_state := String(note["state"])
-		if note_state != "pending" and note_state != "holding":
-			continue
-		var remaining := maxf(0.0, float(note["time_sec"]) - _song_time_sec)
-		if note_state == "pending" and remaining > Settings.NOTE_APPEAR_SECONDS + 0.001:
 			continue
 		visible_notes.append({
 			"note": note,
-			"state": note_state,
-			"remaining": remaining,
+			"state": "pending",
+			"remaining": maxf(0.0, note_time - _song_time_sec),
 			"lane": int(note["lane"]),
 		})
+	for hold_note: Dictionary in _hold_notes:
+		if String(hold_note["state"]) == "holding":
+			visible_notes.append({
+				"note": hold_note,
+				"state": "holding",
+				"remaining": 0.0,
+				"lane": int(hold_note["lane"]),
+			})
 	visible_notes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var a_hold := String(a["state"]) == "holding"
 		var b_hold := String(b["state"]) == "holding"
@@ -915,15 +999,27 @@ func _draw_field() -> void:
 				true
 			)
 	# Short hit/miss rings are drawn under the scan line so the line stays unobscured.
-	for note: Dictionary in _session.notes:
+	var recent: Array = _session.recent_judgments
+	var drawn_effects := {}
+	for judgment_index in range(recent.size() - 1, -1, -1):
+		var judgment: Dictionary = recent[judgment_index]
+		var resolved_at := float(judgment.get("time_sec", -1.0))
+		if resolved_at < 0.0 or _song_time_sec < resolved_at:
+			continue
+		if _song_time_sec - resolved_at > 0.30:
+			break
+		var note_id := String(judgment.get("note_id", ""))
+		if drawn_effects.has(note_id):
+			continue
+		var note: Dictionary = _note_by_id.get(note_id, {})
+		if note.is_empty():
+			continue
 		var state := String(note["state"])
 		if state != "hit" and state != "miss":
 			continue
 		if hold_both_rolls and String(note.get("pattern", "")) == "roll":
 			continue
-		var resolved_at := float(note["resolved_at_sec"])
-		if resolved_at < 0.0 or _song_time_sec < resolved_at or _song_time_sec - resolved_at > 0.30:
-			continue
+		drawn_effects[note_id] = true
 		var age := clampf((_song_time_sec - resolved_at) / 0.30, 0.0, 1.0)
 		var note_pos := _note_screen_position(note, timeline)
 		if String(note["type"]) == "hold":
@@ -955,7 +1051,7 @@ func _draw_field() -> void:
 
 	# Big F / J pads under each half.
 	for lane in Rules.LANE_COUNT:
-		_draw_key_pad(lane, bool(next_lanes[lane]), next_pulse, lane == transfer_target_lane)
+		_draw_key_pad(lane, bool(next_lanes[lane]), next_pulse, lane == transfer_target_lane, roll_hold_active)
 
 
 func _draw_soft_half(rect: Rect2, color: Color, outer_alpha: float, outer_on_left: bool) -> void:
@@ -996,7 +1092,13 @@ func _draw_center_glow(top: Vector2, bottom: Vector2, half_width: float) -> void
 	)
 
 
-func _draw_key_pad(lane: int, next_lane: bool, next_pulse: float, switch_target: bool = false) -> void:
+func _draw_key_pad(
+	lane: int,
+	next_lane: bool,
+	next_pulse: float,
+	switch_target: bool = false,
+	hold_roll: bool = false
+) -> void:
 	var half_center_x: float = FIELD_RECT.position.x + (float(lane) + 0.5) * HALF_WIDTH
 	var rect := Rect2(
 		half_center_x - KEY_PAD_SIZE.x * 0.5,
@@ -1017,9 +1119,15 @@ func _draw_key_pad(lane: int, next_lane: bool, next_pulse: float, switch_target:
 	if switch_target:
 		background = background.lerp(COLOR_GOLD.darkened(0.42), 0.34 + 0.12 * next_pulse)
 		border = COLOR_GOLD.lightened(0.08 + 0.20 * next_pulse)
+	elif hold_roll:
+		border = COLOR_ROLL_CHARGE.lightened(0.08 + 0.16 * next_pulse)
 	_draw_panel(rect, Color(background, 0.98), border, 20, 4)
 	if next_lane:
-		var inner_border := Color(COLOR_GOLD, 0.66 + 0.28 * next_pulse) if switch_target else Color(1.0, 0.96, 0.99, 0.30 + 0.30 * next_pulse)
+		var inner_border := Color(1.0, 0.96, 0.99, 0.30 + 0.30 * next_pulse)
+		if switch_target:
+			inner_border = Color(COLOR_GOLD, 0.66 + 0.28 * next_pulse)
+		elif hold_roll:
+			inner_border = Color(COLOR_ROLL_CHARGE, 0.58 + 0.32 * next_pulse)
 		_draw_panel(rect.grow(-7.0), Color(0.0, 0.0, 0.0, 0.0), inner_border, 15, 2)
 	var key_text := String(Rules.LANE_KEYS[lane])
 	var center := Vector2(rect.position.x + rect.size.x * 0.5, rect.position.y + 63.0)
@@ -1027,10 +1135,26 @@ func _draw_key_pad(lane: int, next_lane: bool, next_pulse: float, switch_target:
 	_draw_centered_at(center, key_text, 58, Color(1.0, 0.97, 0.99, 0.98))
 	_draw_text(Vector2(rect.position.x + 20.0, rect.position.y + 27.0), String(SIDE_NAMES[lane]), 15, Color(1.0, 0.95, 0.98, 0.68))
 	if next_lane:
-		var tag := "SWITCH" if switch_target else "NEXT"
+		var tag := "HOLD" if hold_roll else ("SWITCH" if switch_target else "NEXT")
 		var tag_width: float = ThemeDB.fallback_font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 15).x
-		var tag_color := Color(1.0, 0.95, 0.72, 0.96) if switch_target else Color(1.0, 0.98, 0.99, 0.86)
+		var tag_color := Color(1.0, 0.98, 0.99, 0.86)
+		if switch_target:
+			tag_color = Color(1.0, 0.95, 0.72, 0.96)
+		elif hold_roll:
+			tag_color = Color(1.0, 0.93, 0.68, 0.96)
 		_draw_text(Vector2(rect.end.x - 20.0 - tag_width, rect.position.y + 27.0), tag, 15, tag_color)
+
+
+func _lower_bound_note_time(notes: Array, time_sec: float) -> int:
+	var low := 0
+	var high := notes.size()
+	while low < high:
+		var middle := (low + high) >> 1
+		if float((notes[middle] as Dictionary)["time_sec"]) < time_sec:
+			low = middle + 1
+		else:
+			high = middle
+	return low
 
 
 func _note_x_for(note: Dictionary) -> float:
@@ -1426,45 +1550,33 @@ func _roll_polyline_prefix(points: Array[Vector2], progress: float) -> PackedVec
 
 
 func _chord_partner(note: Dictionary) -> Dictionary:
-	if _session == null:
+	var partner: Dictionary = _chord_partner_by_id.get(String(note.get("id", "")), {})
+	if partner.is_empty():
 		return {}
-	var note_time := float(note["time_sec"])
-	var lane := int(note["lane"])
-	for other_v: Variant in _session.notes:
-		var other: Dictionary = other_v
-		if int(other["lane"]) == lane:
-			continue
-		if String(other["state"]) != "pending" and String(other["state"]) != "holding":
-			continue
-		if absf(float(other["time_sec"]) - note_time) < 0.0015:
-			return other
-	return {}
+	var partner_state := String(partner["state"])
+	if partner_state != "pending" and partner_state != "holding":
+		return {}
+	return partner
 
 
 func _transfer_target(note: Dictionary) -> Dictionary:
-	if _session == null or String(note["type"]) != "hold":
+	if String(note["type"]) != "hold":
 		return {}
-	var end_time := float(note["time_sec"]) + float(note["duration_sec"])
-	var lane := int(note["lane"])
-	for other_v: Variant in _session.notes:
-		var other: Dictionary = other_v
-		if String(other["type"]) != "hold" or int(other["lane"]) == lane:
-			continue
-		if String(other["state"]) != "pending" and String(other["state"]) != "holding":
-			continue
-		if absf(float(other["time_sec"]) - end_time) < 0.0015:
-			return other
-	return {}
+	var target: Dictionary = _transfer_target_by_id.get(String(note.get("id", "")), {})
+	if target.is_empty():
+		return {}
+	var target_state := String(target["state"])
+	if target_state != "pending" and target_state != "holding":
+		return {}
+	return target
 
 
 func _active_transfer_hint() -> Dictionary:
 	if _session == null:
 		return {}
-	for note_v: Variant in _session.notes:
-		var note: Dictionary = note_v
+	for note: Dictionary in _hold_notes:
 		if (
 			String(note["state"]) == "holding"
-			and String(note["type"]) == "hold"
 			and String(note.get("pattern", "")) == "transfer"
 		):
 			var target := _transfer_target(note)
@@ -1473,6 +1585,7 @@ func _active_transfer_hint() -> Dictionary:
 					"from": int(note["lane"]),
 					"to": int(target["lane"]),
 					"time_sec": float(target["time_sec"]),
+					"group_index": int(_group_index_by_note_id.get(String(target["id"]), -1)),
 				}
 	return {}
 
@@ -1542,22 +1655,24 @@ func _is_note_queued_roll(note: Dictionary) -> bool:
 
 
 func _next_pending_group() -> Dictionary:
-	var group: Array[Dictionary] = []
-	var group_time := -1.0
-	if _session != null:
-		for note: Dictionary in _session.notes:
-			if String(note["state"]) != "pending":
-				continue
-			if _is_note_queued_roll(note):
-				continue
-			var note_time := float(note["time_sec"])
-			if group_time < 0.0:
-				group_time = note_time
-			if absf(note_time - group_time) < 0.0015:
-				group.append(note)
-			elif note_time > group_time + 0.0015:
-				break
-	return {"time_sec": group_time, "notes": group}
+	var empty := {"time_sec": -1.0, "notes": [], "group_index": -1}
+	if _session == null:
+		return empty
+	while _hud_group_cursor < _session_groups.size():
+		var group: Dictionary = _session_groups[_hud_group_cursor]
+		var pending: Array[Dictionary] = []
+		for note_v: Variant in group["notes"]:
+			var note: Dictionary = note_v
+			if String(note["state"]) == "pending" and not _is_note_queued_roll(note):
+				pending.append(note)
+		if not pending.is_empty():
+			return {
+				"time_sec": float(group["time_sec"]),
+				"notes": pending,
+				"group_index": _hud_group_cursor,
+			}
+		_hud_group_cursor += 1
+	return empty
 
 
 func _group_lane_flags(group: Dictionary) -> Array[bool]:
@@ -1589,44 +1704,41 @@ func _format_group_keys(group: Dictionary) -> String:
 	return " + ".join(keys)
 
 
-func _upcoming_group_labels(after_time: float, limit: int) -> Array[String]:
+func _upcoming_group_labels(after_group_index: int, limit: int) -> Array[String]:
 	var labels: Array[String] = []
-	if _session == null or limit <= 0:
+	if _session == null or limit <= 0 or after_group_index < 0:
 		return labels
-	var previous_group_time := after_time + 0.0015
-	for note: Dictionary in _session.notes:
-		if String(note["state"]) != "pending":
+	var group_index := after_group_index + 1
+	while group_index < _session_groups.size() and labels.size() < limit:
+		var group: Dictionary = _session_groups[group_index]
+		var pending: Array[Dictionary] = []
+		var roll_note: Dictionary = {}
+		for note_v: Variant in group["notes"]:
+			var note: Dictionary = note_v
+			if String(note["state"]) != "pending" or _is_note_queued_roll(note):
+				continue
+			pending.append(note)
+			if roll_note.is_empty() and String(note.get("pattern", "")) == "roll":
+				roll_note = note
+		if pending.is_empty():
+			group_index += 1
 			continue
-		if _is_note_queued_roll(note):
-			continue
-		var note_time := float(note["time_sec"])
-		if note_time < previous_group_time:
-			continue
-		if String(note.get("pattern", "")) == "roll":
-			var chain_index := int(note.get("roll_chain_index", -1))
+		if not roll_note.is_empty():
+			var chain_index := int(roll_note.get("roll_chain_index", -1))
 			if chain_index >= 0 and chain_index < _session.roll_chains.size():
 				var chain: Dictionary = _session.roll_chains[chain_index]
 				if String(chain["state"]) == "pending":
-					if float(chain["start_sec"]) > after_time + 0.0015:
-						labels.append("F + J ROLL")
-						if labels.size() >= limit:
-							break
-					previous_group_time = float(chain["end_sec"]) + 0.0015
+					labels.append("F + J ROLL")
+					var chain_end := float(chain["end_sec"])
+					group_index += 1
+					while (
+						group_index < _session_groups.size()
+						and float(_session_groups[group_index]["time_sec"]) <= chain_end + 0.0015
+					):
+						group_index += 1
 					continue
-		var group: Array[Dictionary] = []
-		var group_time := note_time
-		for other: Dictionary in _session.notes:
-			if (
-				String(other["state"]) == "pending"
-				and not _is_note_queued_roll(other)
-				and absf(float(other["time_sec"]) - group_time) < 0.0015
-			):
-				group.append(other)
-		if not group.is_empty():
-			labels.append(_format_group_keys({"notes": group}))
-			if labels.size() >= limit:
-				break
-			previous_group_time = group_time + 0.0015
+		labels.append(_format_group_keys({"notes": pending}))
+		group_index += 1
 	return labels
 
 
@@ -1669,7 +1781,7 @@ func _draw_hud() -> void:
 				32,
 				Color(COLOR_GOLD, switch_pulse)
 			)
-			var after_transfer := _upcoming_group_labels(float(transfer_hint["time_sec"]), 5)
+			var after_transfer := _upcoming_group_labels(int(transfer_hint.get("group_index", -1)), 5)
 			if not after_transfer.is_empty():
 				_draw_centered_text("THEN   " + "   ·   ".join(after_transfer), 116.0, 18, Color(1.0, 0.88, 0.95, 0.68))
 		else:
@@ -1677,7 +1789,7 @@ func _draw_hud() -> void:
 			var next_notes: Array = next_group.get("notes", [])
 			if not next_notes.is_empty():
 				_draw_centered_text("NEXT   " + _format_group_keys(next_group), 82.0, 33, Color.WHITE)
-				var following := _upcoming_group_labels(float(next_group["time_sec"]), 5)
+				var following := _upcoming_group_labels(int(next_group.get("group_index", -1)), 5)
 				if not following.is_empty():
 					_draw_centered_text("THEN   " + "   ·   ".join(following), 116.0, 18, Color(1.0, 0.88, 0.95, 0.68))
 
@@ -1773,12 +1885,33 @@ func _grade_color(grade: String) -> Color:
 			return Color.WHITE
 
 
+func _panel_color_bucket(color: Color) -> int:
+	var red := int(round(clampf(color.r, 0.0, 1.0) * 63.0))
+	var green := int(round(clampf(color.g, 0.0, 1.0) * 63.0))
+	var blue := int(round(clampf(color.b, 0.0, 1.0) * 63.0))
+	var alpha := int(round(clampf(color.a, 0.0, 1.0) * 63.0))
+	return (red << 18) | (green << 12) | (blue << 6) | alpha
+
+
 func _draw_panel(rect: Rect2, background: Color, border: Color, radius: int, border_width: int = 2) -> void:
-	var style := StyleBoxFlat.new()
-	style.bg_color = background
-	style.border_color = border
-	style.set_border_width_all(border_width)
-	style.set_corner_radius_all(radius)
+	var background_bucket := _panel_color_bucket(background)
+	var border_bucket := _panel_color_bucket(border)
+	var cache_key := (
+		background_bucket
+		| (border_bucket << 24)
+		| ((radius & 0x7F) << 48)
+		| ((border_width & 0x07) << 55)
+	)
+	var style := _panel_style_cache.get(cache_key) as StyleBoxFlat
+	if style == null:
+		style = StyleBoxFlat.new()
+		style.bg_color = background
+		style.border_color = border
+		style.set_border_width_all(border_width)
+		style.set_corner_radius_all(radius)
+		if _panel_style_cache.size() >= 256:
+			_panel_style_cache.clear()
+		_panel_style_cache[cache_key] = style
 	draw_style_box(style, rect)
 
 

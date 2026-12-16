@@ -70,6 +70,18 @@ func _run() -> void:
 	var countdown_initial := float(main.get("_countdown_remaining"))
 	_check(countdown_initial > 2.5 and countdown_initial <= 3.001, "countdown starts at 3 seconds (%.2f)" % countdown_initial)
 	_check(main.get("_session") != null, "game session is created on PLAY")
+	var cached_groups: Array = main.get("_session_groups")
+	var cached_notes: Dictionary = main.get("_note_by_id")
+	var active_session: RefCounted = main.get("_session")
+	_check(
+		not cached_groups.is_empty() and cached_notes.size() == active_session.notes.size(),
+		"play start precomputes note and HUD group caches"
+	)
+	var cached_next: Dictionary = main.call("_next_pending_group")
+	_check(
+		int(cached_next.get("group_index", -1)) >= 0 and not (cached_next.get("notes", []) as Array).is_empty(),
+		"cached HUD queue finds the next pending group"
+	)
 	_check(audio != null and not audio.playing, "audio waits for the countdown to finish")
 	await create_timer(0.30, true, false, true).timeout
 	_check(
