@@ -141,6 +141,14 @@ func max_score() -> int:
 	return total_notes * GameRules.SCORE_PERFECT
 
 
+func million_score() -> int:
+	if total_notes == 0:
+		return 0
+	if perfect_count == total_notes:
+		return 1000000
+	return mini(999999, roundi(float(score) * 1000000.0 / max_score()))
+
+
 func rank() -> String:
 	return GameRules.rank_for_accuracy(accuracy())
 
@@ -223,6 +231,9 @@ func press_lane(lane: int, audio_time_sec: float, lane_down: Array = []) -> Dict
 		if absf(delta_ms) <= GameRules.HIT_WINDOW_MS + 0.001 and absf(delta_ms) < absf(best_delta_ms):
 			best_note = note
 			best_delta_ms = delta_ms
+			# Sorted by time. Never steal an older Perfect on a tight double.
+			if absf(delta_ms) <= GameRules.PERFECT_WINDOW_MS:
+				break
 		if note_time - window_sec > audio_time_sec:
 			break
 

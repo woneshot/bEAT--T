@@ -10,7 +10,7 @@ const LEVEL_GROOVE := 1
 const LEVEL_PEAK := 2
 const ENGINE_NAME := "musical_intelligence_chart_v2"
 const GENERATOR_VERSION := 2
-const GRAMMAR_VERSION := 1
+const GRAMMAR_VERSION := 2
 const USER_SEEDS := [101, 202, 303]
 const SEED_PROFILE_NAMES := ["melodic_arc", "groove_pulse", "ensemble_weave"]
 
@@ -47,6 +47,10 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		roll_input_mode = Settings.ROLL_INPUT_MODE
 	options["difficulty"] = difficulty
 	options["speed"] = speed
+	if difficulty in ["high", "extra"] and speed in ["fast", "extra"]:
+		# Allocate the original rhythm first. Relax spacing only for authored doubles.
+		options["double_interval_ms"] = overrides.get("min_same_lane_interval_ms", 145.0 if difficulty == "extra" else 170.0)
+		options["hand_phrases"] = int(overrides.get("max_consecutive_same_lane", 2)) >= 2
 	options["beats_per_pass"] = beats_per_pass
 	options["roll_input_mode"] = roll_input_mode
 
@@ -1798,7 +1802,73 @@ static func _assign_lanes_musical(
 		var pitch := float(group.get("pitch", -1.0))
 		if pitch >= 0.0:
 			last_pitch = pitch
+	if options.get("hand_phrases", false):
+		options.max_consecutive_same_lane = 2
+		options.min_same_lane_interval_ms = options.double_interval_ms
+		_shape_hand_phrases(notes, options, beat_period)
 	return notes
+
+
+# Relative to the opening hand. Every figure preserves both endpoints and
+# the number of attacks per hand, so adjoining alternating runs still fit.
+const HAND_FIGURES := ["0011", "001011", "011001", "01101001", "00110011"]
+
+
+static func _shape_hand_phrases(notes: Array, options: Dictionary, beat_period: float) -> void:
+	var minimum := float(options.double_interval_ms) / 1000.0
+	var intense: bool = options.difficulty == "extra"
+	var free_after := 3.0
+	var next_start := 0
+	for i in notes.size():
+		var head: Dictionary = notes[i]
+		var start := float(head.time_sec)
+		if head.type == "hold":
+			free_after = maxf(free_after, start + float(head.duration_sec) + minimum)
+		if i < next_start or start < free_after:
+			continue
+		if i > 0 and (start - float(notes[i - 1].time_sec) < 0.002 or head.lane == notes[i - 1].lane):
+			continue
+		var size := 0
+		while size < 8 and i + size < notes.size():
+			var k := i + size
+			var note: Dictionary = notes[k]
+			if note.type != "tap" or note.get("pattern", "") != "":
+				break
+			if k + 1 < notes.size() and float(notes[k + 1].time_sec) - float(note.time_sec) < 0.002:
+				break
+			if size > 0 and (note.lane == notes[k - 1].lane or float(note.time_sec) - float(notes[k - 1].time_sec) > beat_period * 0.85):
+				break
+			size += 1
+		if size < 4:
+			continue
+		var choice := int(head.phrase_id) + int(head.motif_id) + int(options.seed)
+		if head.accent:
+			choice += 1
+		var count := HAND_FIGURES.size() if intense else 3
+		for attempt in count:
+			var figure: String = HAND_FIGURES[posmod(choice + attempt, count)]
+			var length := figure.length()
+			if length > size:
+				continue
+			var end := i + length
+			if end < notes.size() and notes[end].lane == notes[end - 1].lane:
+				continue
+			var fits := true
+			for j in range(1, length):
+				if figure[j] == figure[j - 1] and float(notes[i + j].time_sec) - float(notes[i + j - 1].time_sec) < minimum:
+					fits = false
+					break
+			if not fits:
+				continue
+			var first := int(head.lane)
+			for j in length:
+				var tap: Dictionary = notes[i + j]
+				tap.lane = first ^ int(figure[j])
+				var spread := 0.22 if j > 0 and figure[j] == figure[j - 1] else 0.68
+				tap.x_offset = spread if tap.lane == 0 else 1.0 - spread
+			# Leave a pickup between answers to switch the leading hand.
+			next_start = end + (1 if intense else 3)
+			break
 
 
 static func _role_lane_bucket(role: String) -> String:

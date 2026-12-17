@@ -176,16 +176,21 @@ func draw_scan(field: Rect2, y: float, down: bool) -> void:
 			pos + Vector2(11, d*19), pos + Vector2(0, d*33)]), CREAM)
 
 
-func draw_gem(pos: Vector2, radius: float, base: Color, light: Color, alpha: float, vivid: float) -> void:
-	# Eight facets around a clear center keep the direction mark legible.
-	var rim := PackedVector2Array()
-	var colors := PackedColorArray()
-	for i in 8:
-		rim.append(pos + Vector2.from_angle(i * PI / 4.0) * radius * 0.75)
-		var reflection := 0.88 if i % 2 == 0 else 0.18
-		colors.append(Color(base.lerp(light, reflection), alpha * (0.48 + 0.52 * vivid)))
-	_canvas.draw_polygon(rim, colors)
-	_canvas.draw_circle(pos, radius * 0.48, Color(light, alpha * vivid * 0.93), true, -1, true)
+func draw_gem(pos: Vector2, radius: float, base: Color, light: Color, alpha: float, vivid: float, delta_ms: float) -> void:
+	# Normalized timing radius stays legible even on a one-beat scan.
+	var core := radius * GameRules.PERFECT_WINDOW_MS / GameRules.HIT_WINDOW_MS
+	var band := radius * GameRules.GOOD_WINDOW_MS / GameRules.HIT_WINDOW_MS
+	var grade := GameRules.judge_delta(delta_ms)
+	var pearl := light.lerp(Color.WHITE, 0.64 if grade == "perfect" else 0.20)
+	var enamel := base.darkened(0.04 if grade == "good" else 0.29)
+	var edge := Color.WHITE if grade == "hit" else light.lerp(Color.WHITE, 0.66)
+	var glow := 0.30 if grade == "perfect" else 0.08
+	_canvas.draw_circle(pos, radius * 1.33, Color(base, alpha * vivid * glow), true, -1, true)
+	_canvas.draw_circle(pos, radius * 1.12, Color(INK, alpha * 0.94), true, -1, true)
+	_canvas.draw_circle(pos, radius, Color(edge, alpha), true, -1, true)
+	_canvas.draw_circle(pos, band, Color(enamel, alpha), true, -1, true)
+	_canvas.draw_circle(pos, core, Color(pearl, alpha), true, -1, true)
+	_canvas.draw_arc(pos, core - 1.5, -2.8, -0.9, 20, Color(Color.WHITE, alpha * vivid * 0.85), 2.5, true)
 
 
 func draw_armed_hold(pos: Vector2, radius: float, alpha: float) -> void:

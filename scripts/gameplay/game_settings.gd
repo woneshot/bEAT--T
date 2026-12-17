@@ -2,8 +2,8 @@ class_name GameSettings
 extends RefCounted
 
 # Gameplay timing windows. All values are milliseconds around the exact note time.
-const PERFECT_WINDOW_MS := 45.0
-const GOOD_WINDOW_MS := 90.0
+const PERFECT_WINDOW_MS := 98.0
+const GOOD_WINDOW_MS := 126.0
 const HIT_WINDOW_MS := 140.0
 # Hold release is more forgiving than a fresh tap: the player must also
 # anticipate the tail of a sustained note. Keeping this separate preserves the

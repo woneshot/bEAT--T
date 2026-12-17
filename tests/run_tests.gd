@@ -40,6 +40,7 @@ func _initialize() -> void:
 	_test_generator_overrides()
 	_test_real_track_pipeline()
 	_test_generator_rhythm()
+	_test_hand_phrases()
 	_test_generator_difficulty_speed()
 	_test_generator_pattern_density()
 	_test_intro_guard()
@@ -60,16 +61,16 @@ func _check(condition: bool, label: String) -> void:
 
 
 func _test_rules() -> void:
-	_check(Rules.PERFECT_WINDOW_MS == 45.0, "perfect window is 45 ms")
-	_check(Rules.GOOD_WINDOW_MS == 90.0, "good window is 90 ms")
+	_check(Rules.PERFECT_WINDOW_MS == 98.0, "perfect window is 98 ms")
+	_check(Rules.GOOD_WINDOW_MS == 126.0, "good window is 126 ms")
 	_check(Rules.HIT_WINDOW_MS == 140.0, "hit window is 140 ms")
 	_check(Rules.judge_delta(0.0) == "perfect", "zero delta is perfect")
-	_check(Rules.judge_delta(-45.0) == "perfect", "perfect negative boundary")
-	_check(Rules.judge_delta(45.0) == "perfect", "perfect positive boundary")
-	_check(Rules.judge_delta(45.01) == "good", "just outside perfect is good")
-	_check(Rules.judge_delta(-90.0) == "good", "good negative boundary")
-	_check(Rules.judge_delta(90.0) == "good", "good positive boundary")
-	_check(Rules.judge_delta(90.01) == "hit", "just outside good is hit")
+	_check(Rules.judge_delta(-98.0) == "perfect", "perfect negative boundary")
+	_check(Rules.judge_delta(98.0) == "perfect", "perfect positive boundary")
+	_check(Rules.judge_delta(98.01) == "good", "just outside perfect is good")
+	_check(Rules.judge_delta(-126.0) == "good", "good negative boundary")
+	_check(Rules.judge_delta(126.0) == "good", "good positive boundary")
+	_check(Rules.judge_delta(126.01) == "hit", "just outside good is hit")
 	_check(Rules.judge_delta(-140.0) == "hit", "hit negative boundary")
 	_check(Rules.judge_delta(140.0) == "hit", "hit positive boundary")
 	_check(Rules.judge_delta(140.01) == "miss", "outside hit is miss")
@@ -208,8 +209,17 @@ func _test_single_tap_windows() -> void:
 	_check(bool(result["judged"]) and String(result["grade"]) == "perfect", "single tap perfect")
 	_check(perfect_session.score == 1000 and perfect_session.combo == 1 and perfect_session.finished, "single tap completes score/combo/chart")
 
+	var pair_session: RefCounted = SessionScript.new(_raw_chart([
+		note, {"id": "b", "time_sec": 1.145, "lane": 1, "type": "tap"},
+	]))
+	pair_session.press_lane(1, 1.080)
+	_check(pair_session.notes[0].state == "hit" and pair_session.notes[1].state == "pending", "overlapping Perfect windows prefer the first tap")
+	pair_session.press_lane(1, 1.145)
+	_check(pair_session.million_score() == 1000000, "tight double can score two Perfects")
+
 	var good_session: RefCounted = SessionScript.new(_raw_chart([note]))
-	good_session.press_lane(1, 1.046)
+	good_session.press_lane(1, 1.110)
+	_check(perfect_session.million_score() == 1000000 and good_session.million_score() == 700000, "million scale reserves full score for all perfect")
 	_check(good_session.good_count == 1 and good_session.score == 700, "late good judgment")
 
 	var hit_session: RefCounted = SessionScript.new(_raw_chart([note]))
@@ -363,8 +373,8 @@ func _test_preheld_notes() -> void:
 	canceled.press_lane(0, 0.93, down)
 	canceled.advance(0.99, up)
 	_check(canceled.notes[0].state == "pending", "letting go before crossing cancels preparation")
-	canceled.advance(1.08, down)
-	canceled.press_lane(0, 1.08, down)
+	canceled.advance(1.11, down)
+	canceled.press_lane(0, 1.11, down)
 	canceled.advance(1.8, up)
 	_check(canceled.good_count == 1, "new late press retains its actual head grade")
 
@@ -526,7 +536,7 @@ func _test_fps_independence() -> void:
 		{"id": "m", "time_sec": 2.0, "lane": 1, "type": "tap"},
 	]))
 	mixed.press_lane(0, 0.5)
-	mixed.press_lane(1, 1.05)
+	mixed.press_lane(1, 1.11)
 	mixed.press_lane(0, 1.63)
 	mixed.advance(2.142)
 	_check(mixed.perfect_count == 1 and mixed.good_count == 1 and mixed.hit_count == 1 and mixed.miss_count == 1, "mixed judgments counted")
@@ -845,6 +855,31 @@ func _test_generator_rhythm() -> void:
 		_check(max_run <= max_burst, key + ": 16th-note runs respect max_burst_notes (%d)" % max_run)
 
 
+func _test_hand_phrases() -> void:
+	var taps: Array = []
+	for i in 32:
+		taps.append({
+			"time_sec": 4.0 + i * 0.16, "type": "tap", "lane": i % 2,
+			"phrase_id": i >> 3, "motif_id": 0, "accent": i % 4 == 0,
+		})
+	var options := {"difficulty": "extra", "seed": 101, "double_interval_ms": 145.0}
+	var first := taps.duplicate(true)
+	var second := taps.duplicate(true)
+	Generator._shape_hand_phrases(first, options, 0.5)
+	Generator._shape_hand_phrases(second, options, 0.5)
+	_check(first == second and first != taps, "fast phrases are deterministic and break alternation")
+	var doubles := [0, 0]
+	for i in range(1, first.size()):
+		if first[i].lane == first[i - 1].lane:
+			doubles[first[i].lane] += 1
+			_check(i < 2 or first[i - 2].lane != first[i].lane, "phrases avoid triples")
+	_check(doubles[0] == doubles[1] and doubles[0] > 0, "both hands get doubles")
+	options.double_interval_ms = 170.0
+	var sparse := taps.duplicate(true)
+	Generator._shape_hand_phrases(sparse, options, 0.5)
+	_check(sparse == taps, "double spacing protects tight alternating runs")
+
+
 func _test_generator_difficulty_speed() -> void:
 	_check(Settings.allowed_speeds("low") == ["slow", "mid"], "low difficulty allows slow and mid speed")
 	_check(Settings.allowed_speeds("mid") == ["slow", "mid", "fast"], "mid difficulty allows slow, mid and fast speed")
@@ -1137,7 +1172,8 @@ func _test_intro_guard() -> void:
 func _check_pattern_constraints(chart: Dictionary, label: String, options: Dictionary) -> void:
 	var notes: Array = chart["notes"]
 	var bpm := float(chart["scan"]["bpm"])
-	var min_same_lane_sec := float(options["min_same_lane_interval_ms"]) / 1000.0
+	var limits: Dictionary = chart.generation.options
+	var min_same_lane_sec := float(limits.min_same_lane_interval_ms) / 1000.0
 	var min_global_gap_sec := float(options["min_global_gap_ms"]) / 1000.0
 	var max_chord_size := int(options["max_chord_size"])
 	var chord_cooldown_sec := float(options["chord_cooldown_beats"]) * 60.0 / bpm
@@ -1161,6 +1197,7 @@ func _check_pattern_constraints(chart: Dictionary, label: String, options: Dicti
 	var actual_hold_count := 0
 	var previous_time := -100.0
 	var previous_single_lane := -1
+	var streak := 0
 	var last_chord_time := -100.0
 	var chord_count := 0
 	var group_count := 0
@@ -1242,7 +1279,8 @@ func _check_pattern_constraints(chart: Dictionary, label: String, options: Dicti
 		if group_is_roll:
 			previous_single_lane = -1
 		elif group_lanes.size() == 1:
-			if previous_single_lane == group_lanes[0]:
+			streak = streak + 1 if previous_single_lane == group_lanes[0] else 1
+			if streak > int(limits.max_consecutive_same_lane):
 				var other_lane := 1 - group_lanes[0]
 				var other_busy := (
 					other_lane >= 0
@@ -1266,7 +1304,7 @@ func _check_pattern_constraints(chart: Dictionary, label: String, options: Dicti
 	_check(same_lane_spacing_ok, label + ": same-lane interval respects configured minimum")
 	_check(chord_size_ok, label + ": chord size respects maximum")
 	_check(chord_cooldown_ok, label + ": chords respect cooldown")
-	_check(single_repeat_ok, label + ": immediate single-lane repeats are blocked")
+	_check(single_repeat_ok, label + ": single-lane runs respect configured limit")
 	_check(global_gap_ok, label + ": global event gap respects minimum")
 	_check(hold_busy_ok, label + ": other notes stay clear of an active hold rail")
 	_check(hold_data_ok, label + ": hold durations are positive")

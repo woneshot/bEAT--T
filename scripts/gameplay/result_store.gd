@@ -35,7 +35,7 @@ static func record_result(
 	if chart_id.is_empty():
 		chart_id = _fallback_chart_id(chart, used_seed)
 	var accuracy := float(session.call("accuracy"))
-	var score := int(session.get("score"))
+	var score := int(session.call("million_score"))
 	var max_combo := int(session.get("max_combo"))
 	var miss_count := int(session.get("miss_count"))
 	var full_combo := miss_count == 0

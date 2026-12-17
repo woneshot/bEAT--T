@@ -762,7 +762,7 @@ func _raw_audio_position_sec() -> float:
 	return clampf(position, 0.0, float(_chart.get("duration_sec", 0.0)))
 
 
-func _timeline_time_now() -> float:
+func _sync_song_clock() -> float:
 	if _screen == ScreenState.PAUSED:
 		return _paused_song_time_sec
 	var raw_time := _raw_audio_position_sec()
@@ -771,7 +771,11 @@ func _timeline_time_now() -> float:
 	var scan: Dictionary = _chart.get("scan", {})
 	chart_offset_ms = float(scan.get("offset_ms", 0.0))
 	var total_offset_ms := chart_offset_ms + _offset_ms
-	return clampf(raw_time - total_offset_ms / 1000.0, 0.0, float(_chart.get("duration_sec", 0.0)))
+	# A new audio mix can report a slightly older sample. Input and drawing
+	# must never disagree about the last time already judged.
+	var now := clampf(raw_time - total_offset_ms / 1000.0, 0.0, float(_chart.get("duration_sec", 0.0)))
+	_song_time_sec = maxf(_song_time_sec, now)
+	return _song_time_sec
 
 
 func _input(event: InputEvent) -> void:
@@ -820,11 +824,11 @@ func _input(event: InputEvent) -> void:
 				return
 			if key.pressed:
 				_lane_flash_until[lane] = _anim_time + 0.16
-				var press_time := _timeline_time_now()
+				var press_time := _sync_song_clock()
 				_session.advance(press_time, _lane_down)
 				_session.press_lane(lane, press_time, _lane_down)
 			else:
-				_session.advance(_timeline_time_now(), _lane_down)
+				_session.advance(_sync_song_clock(), _lane_down)
 		return
 
 	if not key.pressed:
@@ -908,7 +912,7 @@ func _process(delta: float) -> void:
 			_begin_playback()
 	elif _screen == ScreenState.PLAYING and _session != null:
 		if _audio.playing:
-			_song_time_sec = maxf(_song_time_sec, _timeline_time_now())
+			_sync_song_clock()
 			_session.advance(_song_time_sec, _lane_down)
 			if _session.finished:
 				_finish_timer += delta
@@ -1060,7 +1064,7 @@ func _draw_field() -> void:
 		var tone_now := _note_tone(tone, vivid, false)
 		var tone_light_now := _note_tone(tone_light, vivid, true)
 		var radius := NOTE_RADIUS * scale
-		var time_distance := absf(note_time - _song_time_sec)
+		var delta_sec := _song_time_sec - note_time
 		if is_hold:
 			_draw_hold_rail(note, timeline, tone, tone_light, note_state, appear_alpha, scale, vivid)
 			if pattern == "transfer":
@@ -1084,7 +1088,7 @@ func _draw_field() -> void:
 			appear_alpha,
 			vivid,
 			scale,
-			time_distance,
+			delta_sec,
 			is_hold,
 			int(note["lane"]) if pattern == "roll" else -1,
 			line_up
@@ -1294,60 +1298,23 @@ func _draw_note_ball(
 	alpha: float,
 	vivid: float,
 	scale: float,
-	time_distance: float,
+	delta_sec: float,
 	is_hold: bool,
 	roll_mark_lane: int = -1,
 	line_up: bool = false
 ) -> void:
-	# Lacquered cap with a crescent reflection and a directional tick.
-	draw_circle(position, radius + 17.0 * scale, Color(tone_now, lerpf(0.025, 0.10, vivid) * alpha))
-	draw_circle(position, radius + 6.0 * scale, Color(COLOR_NOTE_EDGE, lerpf(0.48, 0.94, vivid) * alpha))
-	draw_circle(position, radius, Color(tone_now, 0.96 * alpha))
-	draw_circle(position, radius * 0.80, Color(tone_now.darkened(0.36), 0.9 * alpha), true, -1, true)
-	_skin.draw_gem(position, radius, tone_now, tone_light_now, alpha, vivid)
-	draw_arc(position, radius * 0.85, -2.8, -1.6, 22, Color(Color.WHITE, alpha * 0.85), 3.5 * scale, true)
+	var delta_ms := absf(delta_sec) * 1000.0
+	_skin.draw_gem(position, radius, tone_now, tone_light_now, alpha, vivid, delta_ms)
 	if not is_hold and roll_mark_lane < 0:
 		var direction := -1.0 if line_up else 1.0
 		var tick := PackedVector2Array()
 		for point: Vector2 in [Vector2(-12, -5), Vector2(0, 6), Vector2(12, -5)]:
 			tick.append(position + point * Vector2(1, direction) * scale)
 		draw_polyline(tick, Color(COLOR_NOTE_EDGE, alpha * vivid * 0.86), 5 * scale, true)
-	draw_arc(
-		position,
-		radius,
-		0.0,
-		TAU,
-		56,
-		Color(1.0, 0.99, 1.0, lerpf(0.25, 0.96, vivid) * alpha),
-		maxf(1.4, 5.5 * scale),
-		true
-	)
 	if is_hold:
-		draw_arc(
-			position,
-			radius * 0.76,
-			0.0,
-			TAU,
-			44,
-			Color(1.0, 1.0, 1.0, lerpf(0.22, 0.55, vivid) * alpha),
-			maxf(1.2, 2.6 * scale),
-			true
-		)
+		draw_circle(position, radius * 0.29, Color(COLOR_NOTE_EDGE, alpha * vivid), false, 4.0 * scale, true)
 	if roll_mark_lane >= 0:
 		_draw_roll_mark(position, roll_mark_lane, radius, alpha, vivid)
-	# The outer ring brightens as the scan line closes in, peaking at impact.
-	if time_distance <= Rules.HIT_WINDOW_MS / 1000.0 + 0.015:
-		var closeness := 1.0 - time_distance / (Rules.HIT_WINDOW_MS / 1000.0 + 0.015)
-		draw_arc(
-			position,
-			radius + 12.0,
-			0.0,
-			TAU,
-			56,
-			Color(1.0, 1.0, 1.0, (0.30 + 0.60 * closeness) * alpha),
-			4.0,
-			true
-		)
 
 
 func _hold_position_at_time(note: Dictionary, timeline: ScanTimeline, time_sec: float) -> Vector2:
@@ -1744,12 +1711,12 @@ func _draw_roll_chains(timeline: ScanTimeline) -> void:
 		if state == "pending":
 			_draw_chord_link(left_start, right_start, alpha, vivid)
 			var radius := NOTE_RADIUS * scale
-			var time_distance := absf(start_sec - _song_time_sec)
+			var delta_sec := _song_time_sec - start_sec
 			_draw_note_ball(
-				left_start, radius, tone_now, tone_light_now, alpha, vivid, scale, time_distance, true
+				left_start, radius, tone_now, tone_light_now, alpha, vivid, scale, delta_sec, true, -1, line_up
 			)
 			_draw_note_ball(
-				right_start, radius, tone_now, tone_light_now, alpha, vivid, scale, time_distance, true
+				right_start, radius, tone_now, tone_light_now, alpha, vivid, scale, delta_sec, true, -1, line_up
 			)
 		elif active:
 			_draw_chord_link(left_cursor, right_cursor, alpha, 1.0)
@@ -2047,7 +2014,7 @@ func _draw_hud(pulse: float) -> void:
 		float(_chart["scan"]["bpm"]), String(gen.get("difficulty", "mid")).to_upper(),
 		String(gen.get("speed", "mid")).to_upper()]
 	_skin.draw_header(String(_chart.get("title", "Untitled Track")), details,
-		_session.score, _session.accuracy(), _session.combo, pulse)
+		_session.million_score(), _session.accuracy(), _session.combo, pulse)
 	var action := ""
 	var following: Array[String] = []
 	var transfer := _active_transfer_hint()
@@ -2095,7 +2062,7 @@ func _draw_pause_overlay() -> void:
 		_draw_centered_text("ROLL: ALTERNATE F-J-F-J", 608.0, 20, Color(1.0, 0.9, 0.95, 0.78))
 	_draw_centered_text("TRANSFER: GOLD FLOW — RELEASE SOURCE KEY ON TAIL + PRESS TARGET KEY", 636.0, 20, Color(1.0, 0.9, 0.95, 0.78))
 	_draw_centered_text("Audio clock and note states are frozen until you resume.", 672.0, 18, Color(1.0, 0.86, 0.93, 0.6))
-	_draw_centered_text("Score %07d    Combo %d    %.2f%%" % [int(_session.score), int(_session.combo), float(_session.accuracy())], 720.0, 26, COLOR_CYAN)
+	_draw_centered_text("Score %07d    Combo %d    %.2f%%" % [int(_session.million_score()), int(_session.combo), float(_session.accuracy())], 720.0, 26, COLOR_CYAN)
 
 
 func _draw_result_overlay() -> void:
@@ -2118,7 +2085,7 @@ func _draw_result_overlay() -> void:
 	_draw_centered_text(String(_session.rank()), 448.0, 188, COLOR_GOLD, Vector2(0.0, 9.0))
 	_draw_centered_text(String(_session.rank()), 439.0, 188, Color("#fff2bb"))
 	_draw_centered_text("RANK", 502.0, 22, Color(1.0, 0.84, 0.92, 0.65))
-	_draw_centered_text("%07d" % int(_session.score), 608.0, 64, Color.WHITE)
+	_draw_centered_text("%07d" % int(_session.million_score()), 608.0, 64, Color.WHITE)
 	_draw_centered_text("SCORE", 642.0, 19, Color(1.0, 0.84, 0.92, 0.62))
 	_draw_centered_text("%.2f%% ACCURACY     MAX COMBO %d" % [float(_session.accuracy()), int(_session.max_combo)], 700.0, 27, COLOR_CYAN)
 	_draw_centered_text(
@@ -2132,6 +2099,10 @@ func _draw_result_overlay() -> void:
 		24,
 		Color(1.0, 0.88, 0.94, 0.84)
 	)
+	if _session.million_score() == 1000000:
+		_draw_centered_text("ALL PERFECT", 807.0, 31, COLOR_GOLD)
+	elif _session.good_count == 1 and _session.hit_count + _session.miss_count == 0:
+		_draw_centered_text("1 GOOD FROM ALL PERFECT", 807.0, 26, COLOR_GOLD)
 	_draw_panel(RETRY_BUTTON, COLOR_PINK.darkened(0.08), COLOR_PINK_LIGHT, 22)
 	_draw_text_in_rect(RETRY_BUTTON, "RETRY", 29, Color.WHITE)
 	_draw_panel(MENU_BUTTON, Color("#321841"), COLOR_GOLD.darkened(0.15), 22)
