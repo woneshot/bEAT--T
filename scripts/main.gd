@@ -33,16 +33,15 @@ const COLOR_GOOD := Color("#fff0b8")
 const StageSkin = preload("res://scripts/ui/stage_skin.gd")
 const SIDE_COLORS := StageSkin.CHANNELS
 
-# One Cytus-style ball for every note: all blue, with two tones separating the
-# scan direction (light blue = line going up, deep blue = line going down).
+# Direction colors are independent of hand, with arrows for redundant contrast.
 const NOTE_RADIUS := 38.0
 # One shared projection for scan, heads, holds, rolls and spacing at turnarounds.
 const SCAN_TOP := FIELD_RECT.position.y + NOTE_RADIUS + 14.0
 const SCAN_BOTTOM := FIELD_RECT.end.y - NOTE_RADIUS - 14.0
-const COLOR_NOTE_UP := Color("#7fe3ff")
-const COLOR_NOTE_UP_LIGHT := Color("#d6f8ff")
-const COLOR_NOTE_DOWN := Color("#4e7dff")
-const COLOR_NOTE_DOWN_LIGHT := Color("#a9c2ff")
+const COLOR_NOTE_UP := Color("#39f6bd")
+const COLOR_NOTE_UP_LIGHT := Color("#ccffe0")
+const COLOR_NOTE_DOWN := Color("#ff1767")
+const COLOR_NOTE_DOWN_LIGHT := Color("#ff82b3")
 const COLOR_NOTE_EDGE := Color("#0c0a1a")
 # Distant small balls recede toward a muted neutral tone so dense high-speed
 # charts stay readable; full saturation returns as the note approaches the line.
@@ -805,12 +804,7 @@ func _input(event: InputEvent) -> void:
 	if _is_analyzing:
 		return
 
-	if _screen == ScreenState.COUNTDOWN:
-		if key.pressed and (_key_matches(key, KEY_ESCAPE) or _key_matches(key, KEY_P)):
-			_pause_game()
-		return
-
-	if _screen == ScreenState.PLAYING and _session != null:
+	if _screen in [ScreenState.COUNTDOWN, ScreenState.PLAYING] and _session != null:
 		if key.pressed and (_key_matches(key, KEY_ESCAPE) or _key_matches(key, KEY_P)):
 			_pause_game()
 			return
@@ -818,14 +812,15 @@ func _input(event: InputEvent) -> void:
 		# work under any keyboard layout (English, Russian, etc.).
 		var lane := _event_lane(key)
 		if lane >= 0:
+			_lane_down[lane] = key.pressed
+			if _screen == ScreenState.COUNTDOWN:
+				return
 			if key.pressed:
-				_lane_down[lane] = true
 				_lane_flash_until[lane] = _anim_time + 0.16
 				var press_time := _timeline_time_now()
 				_session.advance(press_time, _lane_down)
 				_session.press_lane(lane, press_time, _lane_down)
 			else:
-				_lane_down[lane] = false
 				_session.advance(_timeline_time_now(), _lane_down)
 		return
 
@@ -998,8 +993,6 @@ func _draw_field() -> void:
 	if hold_both_rolls:
 		_draw_roll_chains(timeline)
 
-	# Cytus-style notes: every ball is blue. Light blue marks a note to hit while
-	# the scan line travels up; deep blue marks a note for the downward pass.
 	# Far notes are drawn first and kept muted; scale, saturation and opacity all
 	# peak when the line crosses the centre so crowded fast charts stay readable.
 	var visible_notes: Array[Dictionary] = []
@@ -1091,6 +1084,8 @@ func _draw_field() -> void:
 			int(note["lane"]) if pattern == "roll" else -1,
 			line_up
 		)
+		if is_hold and remaining > 0.0 and _lane_down[int(note["lane"])]:
+			_skin.draw_armed_hold(note_pos, radius, appear_alpha)
 	# Short hit/miss rings are drawn under the scan line so the line stays unobscured.
 	var recent: Array = _session.recent_judgments
 	var drawn_effects := {}
@@ -1304,7 +1299,7 @@ func _draw_note_ball(
 	draw_circle(position, radius + 6.0 * scale, Color(COLOR_NOTE_EDGE, lerpf(0.48, 0.94, vivid) * alpha))
 	draw_circle(position, radius, Color(tone_now, 0.96 * alpha))
 	draw_circle(position, radius * 0.80, Color(tone_now.darkened(0.36), 0.9 * alpha), true, -1, true)
-	draw_circle(position, radius * 0.69, Color(tone_light_now, lerpf(0.28, 0.72, vivid) * alpha), true, -1, true)
+	_skin.draw_gem(position, radius, tone_now, tone_light_now, alpha, vivid)
 	draw_arc(position, radius * 0.85, -2.8, -1.6, 22, Color(Color.WHITE, alpha * 0.85), 3.5 * scale, true)
 	if not is_hold and roll_mark_lane < 0:
 		var direction := -1.0 if line_up else 1.0
@@ -1864,7 +1859,7 @@ func _active_transfer_hint() -> Dictionary:
 
 func _draw_chord_link(a: Vector2, b: Vector2, alpha: float, vivid: float) -> void:
 	draw_line(a, b, Color(COLOR_NOTE_EDGE, lerpf(0.34, 0.88, vivid) * alpha), lerpf(7.0, 16.0, vivid), true)
-	draw_line(a, b, Color(NOTE_FAR_LIGHT.lerp(Color(0.70, 0.92, 1.0), vivid), lerpf(0.18, 0.40, vivid) * alpha), lerpf(4.0, 10.0, vivid), true)
+	draw_line(a, b, Color(NOTE_FAR_LIGHT.lerp(COLOR_PINK_LIGHT, vivid), lerpf(0.18, 0.40, vivid) * alpha), lerpf(4.0, 10.0, vivid), true)
 	draw_line(a, b, Color(1.0, 0.98, 1.0, lerpf(0.28, 0.95, vivid) * alpha), lerpf(2.0, 4.8, vivid), true)
 
 

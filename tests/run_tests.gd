@@ -26,6 +26,7 @@ func _initialize() -> void:
 	_test_single_tap_windows()
 	_test_chords()
 	_test_holds()
+	_test_preheld_notes()
 	_test_rolls()
 	_test_transfer()
 	_test_boundary_and_restart()
@@ -316,7 +317,7 @@ func _test_holds() -> void:
 	_check(held_through.finished and held_through.good_count == 1 and held_through.score == 700, "holding past the release window caps at good")
 
 	var weak_head: RefCounted = SessionScript.new(_raw_chart([hold_note]))
-	weak_head.press_lane(0, 0.87, down0)
+	weak_head.press_lane(0, 1.13, down0)
 	weak_head.advance(1.8, down0)
 	weak_head.advance(1.8, [false, false])
 	_check(weak_head.finished and weak_head.hit_count == 1 and weak_head.score == 400, "hold grade is the worse of head and release")
@@ -338,6 +339,60 @@ func _test_holds() -> void:
 	mixed.advance(1.8, hold_down)
 	mixed.advance(1.8, [false, false])
 	_check(mixed.finished and mixed.perfect_count == 2 and mixed.score == 2000, "hold completes alongside independent tap")
+
+
+func _test_preheld_notes() -> void:
+	var hold := {"id": "h", "type": "hold", "lane": 0, "time_sec": 1.0, "duration_sec": 0.8}
+	var tap := {"id": "t", "type": "tap", "lane": 1, "time_sec": 1.0}
+	var down := [true, false]
+	var up := [false, false]
+	for early in [0.1, 0.87, 0.99]:
+		var session: RefCounted = SessionScript.new(_raw_chart([hold]))
+		var press: Dictionary = session.press_lane(0, early, down)
+		_check(not press.judged and session.last_judgment().is_empty(), "early press waits for crossing")
+		session.advance(1.18, down)
+		_check(session.notes[0].state == "holding" and session.notes[0].head_grade == "perfect",
+			"held head survives a frame spanning the late window")
+		_check(session.last_judgment().time_sec == 1.0 and session.judged_notes == 0,
+			"preheld head is provisional at chart time")
+		session.advance(1.8, up)
+		_check(session.perfect_count == 1 and session.score == 1000 and session.combo == 1,
+			"one release scores exactly once")
+
+	var canceled: RefCounted = SessionScript.new(_raw_chart([hold]))
+	canceled.press_lane(0, 0.93, down)
+	canceled.advance(0.99, up)
+	_check(canceled.notes[0].state == "pending", "letting go before crossing cancels preparation")
+	canceled.advance(1.08, down)
+	canceled.press_lane(0, 1.08, down)
+	canceled.advance(1.8, up)
+	_check(canceled.good_count == 1, "new late press retains its actual head grade")
+
+	var unrelated: RefCounted = SessionScript.new(_raw_chart([hold, tap]))
+	unrelated.advance(0.5, [false, true])
+	unrelated.advance(1.16, [false, true])
+	_check(unrelated.miss_count == 2, "preholding the wrong key cannot play a tap or the other hold")
+
+	var mixed: RefCounted = SessionScript.new(_raw_chart([hold, tap]))
+	mixed.advance(0.5, down)
+	mixed.press_lane(1, 1.0, [true, true])
+	mixed.advance(1.8, up)
+	_check(mixed.perfect_count == 2, "a preheld head can coincide with a fresh opposite tap")
+
+	var broken: RefCounted = SessionScript.new(_raw_chart([hold]))
+	broken.advance(0.45, down)
+	broken.advance(1.20, up)
+	_check(broken.miss_count == 1, "release after crossing but before the tail still breaks the hold")
+
+	var target := {"id": "j", "type": "hold", "lane": 1, "time_sec": 1.8, "duration_sec": 0.7}
+	var transfer: RefCounted = SessionScript.new(_raw_chart([hold, target]))
+	transfer.advance(0.3, down)
+	transfer.advance(1.5, [true, true])
+	transfer.advance(1.8, [false, true])
+	_check(transfer.perfect_count == 1 and transfer.notes[1].state == "holding",
+		"preheld transfer target starts when the first key releases")
+	transfer.advance(2.5, up)
+	_check(transfer.perfect_count == 2, "both tails must be released separately")
 
 
 func _test_rolls() -> void:

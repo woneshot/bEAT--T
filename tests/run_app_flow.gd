@@ -263,6 +263,12 @@ func _run() -> void:
 		"cached HUD queue finds the next pending group"
 	)
 	_check(audio != null and not audio.playing, "audio waits for the countdown to finish")
+	var prepared_key := InputEventKey.new()
+	prepared_key.physical_keycode = KEY_J
+	prepared_key.pressed = true
+	main.call("_input", prepared_key)
+	_check(main.get("_lane_down")[1] and active_session.last_judgment().is_empty(),
+		"countdown remembers a held J without scoring")
 	await create_timer(0.30, true, false, true).timeout
 	_check(
 		int(main.get("_screen")) == 4 and float(main.get("_countdown_remaining")) < countdown_initial - 0.1,
@@ -273,6 +279,9 @@ func _run() -> void:
 		await create_timer(0.05, true, false, true).timeout
 		countdown_guard += 1
 	_check(int(main.get("_screen")) == 1, "gameplay starts after the countdown")
+	_check(main.get("_lane_down")[1], "key held through countdown is still down at playback")
+	prepared_key.pressed = false
+	main.call("_input", prepared_key)
 	_check(audio != null and audio.playing, "Snake Eyes/default MP3 starts after the countdown")
 
 	await create_timer(0.35, true, false, true).timeout

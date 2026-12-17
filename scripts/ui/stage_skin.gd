@@ -137,6 +137,27 @@ func draw_scan(field: Rect2, y: float, down: bool) -> void:
 			pos + Vector2(11, d*19), pos + Vector2(0, d*33)]), CREAM)
 
 
+func draw_gem(pos: Vector2, radius: float, base: Color, light: Color, alpha: float, vivid: float) -> void:
+	# Eight facets around a clear center keep the direction mark legible.
+	var rim := PackedVector2Array()
+	var colors := PackedColorArray()
+	for i in 8:
+		rim.append(pos + Vector2.from_angle(i * PI / 4.0) * radius * 0.75)
+		var reflection := 0.88 if i % 2 == 0 else 0.18
+		colors.append(Color(base.lerp(light, reflection), alpha * (0.48 + 0.52 * vivid)))
+	_canvas.draw_polygon(rim, colors)
+	_canvas.draw_circle(pos, radius * 0.48, Color(light, alpha * vivid * 0.93), true, -1, true)
+
+
+func draw_armed_hold(pos: Vector2, radius: float, alpha: float) -> void:
+	var ink := Color(INK, alpha)
+	for side in [-1, 1]:
+		_canvas.draw_circle(pos + Vector2(0.17 * side, -0.1) * radius, 0.21 * radius, ink, true, -1, true)
+	_canvas.draw_colored_polygon(PackedVector2Array([
+		pos + Vector2(-0.32, 0.045) * radius, pos + Vector2(0, -0.14) * radius,
+		pos + Vector2(0.32, 0.045) * radius, pos + Vector2(0, 0.37) * radius]), ink)
+
+
 func draw_hit(pos: Vector2, color: Color, age: float) -> void:
 	if age >= 0.95:
 		return

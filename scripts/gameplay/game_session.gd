@@ -21,6 +21,8 @@ var chart_end_sec := 0.0
 var roll_input_mode := Settings.ROLL_INPUT_MODE
 var roll_chains: Array[Dictionary] = []
 var _roll_chain_by_note_id: Dictionary = {}
+# Time of the first down sample on each uninterrupted F/J press.
+var _held_since: Array[float] = [-1.0, -1.0]
 
 
 func _init(chart_data: Dictionary) -> void:
@@ -163,10 +165,23 @@ func advance(audio_time_sec: float, lane_down: Array = []) -> void:
 		if state != "pending":
 			continue
 		var note_time := float(note["time_sec"])
+		if note_time - late_limit_sec > audio_time_sec:
+			break
+		# Process the interval before sampling this frame's input. A fresh late
+		# press cannot backdate a head, even when a frame spans the hit window.
+		if note["type"] == "hold" and note_time <= audio_time_sec:
+			var since := _held_since[int(note["lane"])]
+			if since >= 0.0 and since < note_time:
+				_start_hold(note, note_time, "perfect", 0.0)
+				_advance_hold(note, audio_time_sec, lane_down)
+				continue
 		if audio_time_sec > note_time + late_limit_sec:
 			_resolve_miss(note, audio_time_sec)
-		elif note_time - late_limit_sec > audio_time_sec:
-			break
+	for lane in GameRules.LANE_COUNT:
+		if lane >= lane_down.size() or not lane_down[lane]:
+			_held_since[lane] = -1.0
+		elif _held_since[lane] < 0.0:
+			_held_since[lane] = audio_time_sec
 	finished = judged_notes >= total_notes
 
 
@@ -188,6 +203,7 @@ func press_lane(lane: int, audio_time_sec: float, lane_down: Array = []) -> Dict
 
 	# Mark overdue notes first so a late key press can never redeem them.
 	advance(audio_time_sec, lane_down)
+	_held_since[lane] = audio_time_sec
 	if finished:
 		return ignored_result
 
@@ -201,6 +217,9 @@ func press_lane(lane: int, audio_time_sec: float, lane_down: Array = []) -> Dict
 			continue
 		var note_time := float(note["time_sec"])
 		var delta_ms := (audio_time_sec - note_time) * 1000.0
+		# An early hold is armed by the key state. Never judge it before the beat.
+		if note["type"] == "hold" and delta_ms < 0.0:
+			continue
 		if absf(delta_ms) <= GameRules.HIT_WINDOW_MS + 0.001 and absf(delta_ms) < absf(best_delta_ms):
 			best_note = note
 			best_delta_ms = delta_ms
@@ -214,23 +233,10 @@ func press_lane(lane: int, audio_time_sec: float, lane_down: Array = []) -> Dict
 		return ignored_result
 
 	var is_hold := String(best_note["type"]) == "hold"
-	best_note["delta_ms"] = best_delta_ms
 	if is_hold:
-		best_note["state"] = "holding"
-		best_note["grade"] = grade
-		best_note["head_grade"] = grade
-		best_note["hold_press_time_sec"] = audio_time_sec
-		best_note["resolved_at_sec"] = -1.0
-		_append_recent_judgment({
-			"judged": true,
-			"provisional": true,
-			"grade": grade,
-			"note_id": String(best_note["id"]),
-			"lane": lane,
-			"delta_ms": best_delta_ms,
-			"time_sec": audio_time_sec,
-		})
+		_start_hold(best_note, audio_time_sec, grade, best_delta_ms)
 	else:
+		best_note["delta_ms"] = best_delta_ms
 		best_note["state"] = "hit"
 		best_note["grade"] = grade
 		best_note["resolved_at_sec"] = audio_time_sec
@@ -407,6 +413,23 @@ func _append_recent_judgment(judgment: Dictionary) -> void:
 	recent_judgments.append(judgment)
 	if recent_judgments.size() > 32:
 		recent_judgments.pop_front()
+
+
+func _start_hold(note: Dictionary, time_sec: float, grade: String, delta_ms: float) -> void:
+	note["state"] = "holding"
+	note["grade"] = grade
+	note["head_grade"] = grade
+	note["hold_press_time_sec"] = time_sec
+	note["delta_ms"] = delta_ms
+	_append_recent_judgment({
+		"judged": true,
+		"provisional": true,
+		"grade": grade,
+		"note_id": String(note["id"]),
+		"lane": int(note["lane"]),
+		"delta_ms": delta_ms,
+		"time_sec": time_sec,
+	})
 
 
 func _advance_hold(note: Dictionary, audio_time_sec: float, lane_down: Array) -> void:
