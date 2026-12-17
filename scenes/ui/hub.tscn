@@ -2,6 +2,7 @@
 
 [ext_resource type="Theme" path="res://scenes/ui/hub_theme.tres" id="1_hu3mh"]
 [ext_resource type="Script" path="res://scripts/ui/hub.gd" id="2_was6o"]
+[ext_resource type="Texture2D" path="res://assets/stage/beat_it.png" id="3_logo"]
 
 [sub_resource type="ButtonGroup" id="ButtonGroup_anrew"]
 
@@ -47,16 +48,17 @@ custom_minimum_size = Vector2(0, 74)
 layout_mode = 2
 theme_override_constants/separation = 16
 
-[node name="TitleBlock" type="VBoxContainer" parent="PageMargin/MainLayout/TopBar" unique_id=1926773419]
+[node name="TitleBlock" type="HBoxContainer" parent="PageMargin/MainLayout/TopBar" unique_id=1926773419]
 layout_mode = 2
 size_flags_horizontal = 3
-theme_override_constants/separation = 2
+theme_override_constants/separation = 16
 
-[node name="TitleLabel" type="Label" parent="PageMargin/MainLayout/TopBar/TitleBlock" unique_id=297342476]
+[node name="Logo" type="TextureRect" parent="PageMargin/MainLayout/TopBar/TitleBlock" unique_id=297342476]
+custom_minimum_size = Vector2(246, 82)
 layout_mode = 2
-theme_override_font_sizes/font_size = 46
-theme_override_colors/font_color = Color(1, 0.8156863, 0.9098039, 1)
-text = "bEAT-!T"
+texture = ExtResource("3_logo")
+expand_mode = 1
+stretch_mode = 5
 
 [node name="SubtitleLabel" type="Label" parent="PageMargin/MainLayout/TopBar/TitleBlock" unique_id=775951524]
 layout_mode = 2

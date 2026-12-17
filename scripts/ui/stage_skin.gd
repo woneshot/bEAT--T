@@ -1,7 +1,8 @@
 extends RefCounted
 
 ## Drawn by Main in the 1920 x 1080 play space. No input or scoring state.
-const STAGE := preload("res://assets/stage/stage.png")
+const LOGO := preload("res://assets/stage/beat_it.png")
+const LOCKET := preload("res://assets/stage/locket.png")
 const DISC := preload("res://assets/stage/disc.png")
 const INK := Color("#100716")
 const PINK := Color("#ff438f")
@@ -9,11 +10,12 @@ const CREAM := Color("#fff3e1")
 const BLUSH := Color("#ffb8d9")
 const GOLD := Color("#ffdc88")
 const CHANNELS := [Color("#ff4196"), Color("#b58aff")]
-const CENTER := Vector2(128, 449)
 
 var _canvas: CanvasItem
 var _heavy := FontVariation.new()
 var _italic := FontVariation.new()
+var _jewel_center := Vector2.ZERO
+var _jewel_angle := 0.0
 
 
 func _init(canvas: CanvasItem) -> void:
@@ -50,46 +52,65 @@ func _flare(pos: Vector2, radius: float, color: Color) -> void:
 
 
 func draw_stage(seconds: float, motion: bool, pulse: float) -> void:
-	_canvas.draw_texture(STAGE, Vector2.ZERO)
-	_canvas.draw_set_transform(CENTER, seconds * 1.15 if motion else 0.0)
-	_canvas.draw_texture_rect(DISC, Rect2(-160, -160, 320, 320), false)
+	var t := seconds if motion else 0.0
+	_canvas.draw_texture_rect(LOGO, Rect2(6, 14, 366, 122), false, Color(0, 0, 0, 0.82))
+	_canvas.draw_texture_rect(LOGO, Rect2(2, 6, 366, 122), false)
+	# Foreground turntable. The platter and its highlight stay fixed as the label spins.
+	var center := Vector2(80 - 14 * sin(t * 0.57), 967 - 8 * sin(t * 0.88))
+	_canvas.draw_set_transform(center, -0.18, Vector2(1, 0.85))
+	_canvas.draw_circle(Vector2(0, 14), 219, INK)
+	for pair: Array in [[216, "#aa7887"], [212, "#fff0d7"], [209, "#4a263e"], [203, "#13091a"]]:
+		_canvas.draw_circle(Vector2.ZERO, pair[0], Color(pair[1]))
+	_canvas.draw_arc(Vector2.ZERO, 206, -1.21, -0.42, 60, Color(PINK, 0.76), 6, true)
+	_canvas.draw_set_transform_matrix(Transform2D(-0.18, Vector2(1, 0.85), 0, center) * Transform2D(t * 1.6, Vector2.ZERO))
+	_canvas.draw_texture_rect(DISC, Rect2(-205, -205, 410, 410), false)
+	_canvas.draw_set_transform(Vector2.ZERO)
+	_jewel_center = Vector2(1753 + 4 * sin(0.9 * t), 449 + 7 * sin(0.77 * t))
+	_jewel_angle = -0.052 + 0.04 * sin(t * 0.8)
+	_canvas.draw_set_transform(_jewel_center, _jewel_angle)
+	var rect := Rect2(-161, -157, 322, 314)
+	_canvas.draw_texture_rect(LOCKET, Rect2(rect.position + Vector2(4, 12), rect.size), false, Color(0, 0, 0, 0.62))
+	_canvas.draw_texture_rect(LOCKET, rect, false)
+	_flare(Vector2(-77, -97), 12 + 15 * pulse, CREAM)
+	_flare(Vector2(98, 32), 7 + 10 * pulse, CREAM)
 	_canvas.draw_set_transform(Vector2.ZERO)
 	if motion:
-		_flare(Vector2(244, 350), 12 + 19 * pulse, CREAM)
-		_flare(Vector2(161, 922), 7 + 14 * pulse, CREAM)
-		_flare(Vector2(1700, 828), 10 + 19 * pulse, CREAM)
+		_flare(center + Vector2(142, -150), 9 + 15 * pulse, CREAM)
+		_flare(Vector2(284, 82), 8 + 8 * pulse, CREAM)
 
 
 func draw_header(title: String, details: String, score: int, accuracy: float, combo: int, bounce: float) -> void:
 	_label(Vector2(532, 44), "N O W   P L A Y I N G", 16, PINK, 355, true)
-	_label(Vector2(532, 89), title, 34, CREAM, 356, true)
+	_label(Vector2(532, 86), title, 34, CREAM, 334, true)
 	_label(Vector2(532, 126), details, 17, BLUSH, 360)
 	_label(Vector2(1384, 52), "S C O R E", 19, PINK, 250, true)
-	_label(Vector2(1384, 115), "%07d" % score, 61, CREAM, 265, true)
+	_label(Vector2(1384, 115), "%07d" % score, 61, Color("#842a4a"), 265, true, 5)
+	_label(Vector2(1384, 111), "%07d" % score, 61, CREAM, 265, true)
 	_label(Vector2(1737, 52), "A C C U R A C Y", 19, PINK, 230, true)
-	_label(Vector2(1737, 115), "%.2f%%" % accuracy, 55, GOLD, 240, true)
+	_label(Vector2(1737, 114), "%.2f%%" % accuracy, 55, Color("#963d2b"), 240, true, 5)
+	_label(Vector2(1737, 110), "%.2f%%" % accuracy, 55, GOLD, 240, true)
 	_canvas.draw_line(Vector2(1561, 40), Vector2(1542, 119), Color("#83415e"), 2, true)
-	_canvas.draw_set_transform(Vector2(1754, 465), -0.16, Vector2.ONE * (1.0 + 0.065 * bounce))
+	_canvas.draw_set_transform(_jewel_center, _jewel_angle, Vector2.ONE * (1.0 + 0.055 * bounce))
 	var digits := str(combo)
-	_label(Vector2(0, 25), digits, 113, PINK, 210, true, 10)
-	_label(Vector2(0, 19), digits, 113, CREAM, 210, true)
-	_label(Vector2(0, 71), "COMBO", 39, PINK, 198, true, 6)
+	_label(Vector2(-4, 0), digits, 71, PINK, 160, true, 5)
+	_label(Vector2(-4, -5), digits, 71, CREAM, 160, true)
+	_label(Vector2(0, 23), "COMBO", 23, BLUSH, 113, true)
 	_canvas.draw_set_transform(Vector2.ZERO)
 
 
 func draw_queue(action: String, following: Array[String], special: bool) -> void:
-	_label(Vector2(960, 51), action, 35, GOLD if special else Color.WHITE, 455, true)
-	_label(Vector2(960, 84), "    /    ".join(following), 21, BLUSH, 451)
+	_label(Vector2(960, 46), action, 35, GOLD if special else Color.WHITE, 398, true)
+	_label(Vector2(960, 77), "    /    ".join(following), 21, BLUSH, 430)
 
 
 func draw_judgment(grade: String, hint: String, color: Color, age: float) -> void:
 	var fade := clampf((0.38 - age) / 0.14, 0, 1)
 	var size := 37 + roundi(6 * clampf(1.0 - age / 0.12, 0, 1))
 	var ink := Color(color, fade)
-	_label(Vector2(960, 134), grade + hint, size, ink, 450, true)
+	_label(Vector2(960, 124), grade + hint, size, ink, 440, true)
 	if hint.is_empty():
 		for side in [-1, 1]:
-			_flare(Vector2(960 + side * 139, 120), 12 * fade + 0.1, ink)
+			_flare(Vector2(960 + side * 139, 110), 12 * fade + 0.1, ink)
 
 
 func _clock(t: float) -> String:
@@ -106,19 +127,37 @@ func draw_transport(seconds: float, length: float, offset: int, seed: String) ->
 	_label(Vector2(960, 1054), "%s      /      OFFSET  %+d ms      /      ESC   PAUSE" % [seed, offset], 16, Color("#d5aabe"), 930)
 
 
+func _bevel(y1: float, y2: float, w1: float, w2: float, top: Color, bottom: Color) -> void:
+	_canvas.draw_polygon(PackedVector2Array([Vector2(-w1, y1), Vector2(w1, y1),
+		Vector2(w2, y2), Vector2(-w2, y2)]), PackedColorArray([top, top, bottom, bottom]))
+
+
 func draw_pad(lane: int, key: String, tag: String, glow: float, pressed: bool) -> void:
 	var color: Color = GOLD if tag in ["HOLD", "SWITCH"] else CHANNELS[lane]
-	var center := Vector2(660 + 600 * lane, 932 + (4 if pressed else 0))
+	var center := Vector2(660 + 600 * lane, 935)
 	_canvas.draw_set_transform(center)
-	var outline := PackedVector2Array([Vector2(-179, -38), Vector2(179, -38),
-		Vector2(143, 38), Vector2(-143, 38), Vector2(-179, -38)])
-	_canvas.draw_colored_polygon(outline, INK.lerp(color, 0.13 + glow * 0.53))
-	_canvas.draw_polyline(outline, color.lightened(glow * 0.65), 4, true)
-	_canvas.draw_line(Vector2(-166,-30), Vector2(166,-30), Color(color, 0.62), 2, true)
-	_canvas.draw_line(Vector2(-140,31), Vector2(140,31), Color(color, 0.56), 2, true)
-	_label(Vector2(0, 18), key, 53, Color.WHITE, 80, true, 4)
-	_label(Vector2(-98, 7), "LEFT" if lane == 0 else "RIGHT", 17, CREAM, 84, true)
-	_label(Vector2(98, 7), tag, 17, CREAM, 84, true)
+	_bevel(-43, 58, 198, 148, Color.BLACK, Color(Color.BLACK, 0.7))
+	_bevel(31, 51, 152, 144, INK, color.darkened(0.45))
+	_bevel(45, 47, 146, 145, color, color.darkened(0.28))
+	_canvas.draw_set_transform(center + Vector2(0, 7 if pressed else 0))
+	var lit := color.lightened(0.54 + glow * 0.38)
+	_bevel(-40, -33, 189, 185, CREAM, Color("#75616c"))
+	_bevel(-33, 37, 185, 150, Color("#463544"), Color("#ffede8"))
+	_bevel(37, 41, 150, 148, Color("#644351"), Color("#16121a"))
+	_bevel(-35, 33, 179, 146, color, lit)
+	_bevel(-32, 30, 171, 141, INK, color.darkened(0.49))
+	var enamel := INK.lerp(color, 0.13 + glow * 0.53)
+	_bevel(-28, -2, 165, 152, enamel.lerp(lit, 0.36), enamel)
+	_bevel(-2, 27, 152, 138, enamel.darkened(0.62), enamel)
+	_bevel(-28, -26, 165, 164, lit, color.darkened(0.22))
+	for side in [-1, 1]:
+		for i in 4:
+			var x: float = (179 + i * 13) * side
+			_canvas.draw_line(Vector2(x + 8 * side, -13), Vector2(x - 8 * side, 18),
+				Color(lit, (0.35 + 0.65 * glow) * (1.0 - i * 0.18)), 6, true)
+	_label(Vector2(0, 16), key, 50, Color.WHITE, 80, true, 4)
+	_label(Vector2(-96, 6), "LEFT" if lane == 0 else "RIGHT", 17, CREAM, 84, true)
+	_label(Vector2(96, 6), tag, 17, CREAM, 84, true)
 	_canvas.draw_set_transform(Vector2.ZERO)
 
 

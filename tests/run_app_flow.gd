@@ -26,6 +26,29 @@ func _wait_for_calculation(main: Node, timeout_sec: float = 15.0) -> bool:
 	return not bool(main.get("_is_analyzing"))
 
 
+func _test_performance_layers(stage: Node2D) -> void:
+	var portrait := stage.get_node("Performer") as Sprite2D
+	var studio := stage.get_node("Studio") as Sprite2D
+	var shader := portrait.material as ShaderMaterial
+	var scan := {"bpm": 120.0, "beat_zero_sec": 0.5}
+	stage.present(0.0, scan, false, 0.0)
+	var origin := portrait.position
+	var room := studio.position
+	stage.present(4.31, scan, true, 0.0)
+	var blend := float(shader.get_shader_parameter("transition"))
+	_check(blend > 0.0 and blend < 1.0, "portrait blends before the eighth beat boundary")
+	_check((studio.position.x - room.x) * (portrait.position.x - origin.x) < 0.0,
+		"the booth and portrait move in opposite directions")
+	for i in 4:
+		stage.present(0.5 + i * 4.0, scan, true, 0.0)
+		_check(int(shader.get_shader_parameter("pose")) == (i % 3), "pose cycle follows chart time")
+	stage.present(10.0, scan, false, 0.0)
+	_check(studio.position == room and portrait.position == origin
+		and int(shader.get_shader_parameter("pose")) == 0
+		and is_zero_approx(float(shader.get_shader_parameter("transition"))),
+		"F2 motion-off mode fixes the camera and pose")
+
+
 func _run() -> void:
 	var main_scene := load("res://scenes/main/main.tscn") as PackedScene
 	var main := main_scene.instantiate()
@@ -85,6 +108,8 @@ func _run() -> void:
 			"Hub exposes a real CALCULATE button"
 		)
 	var backdrop := main.get_node("ParallaxBackdrop") as CanvasLayer
+	var stage := main.get_node("LiveStage") as Node2D
+	_check(not stage.visible, "performance layers stay hidden in the Hub")
 	_check(backdrop != null, "main scene instances the editable parallax backdrop scene")
 	var sky: CanvasItem = null
 	var frame: Control = null
@@ -244,6 +269,8 @@ func _run() -> void:
 	var cached_notes: Dictionary = main.get("_note_by_id")
 	var active_session: RefCounted = main.get("_session")
 	_check(not backdrop.visible and not backdrop.is_processing(), "menu artwork sleeps during gameplay")
+	_check(stage.visible, "live stage appears at countdown")
+	_test_performance_layers(stage)
 	var heads_inside := true
 	var scan_aligned := true
 	for note: Dictionary in active_session.notes:
@@ -383,6 +410,7 @@ func _run() -> void:
 	_check(audio != null and not audio.playing, "menu transition stops playback")
 	_check(hub == null or hub.visible, "Hub returns when gameplay exits to menu")
 	_check(backdrop.visible and backdrop.is_processing() == parallax_before, "menu background restored after gameplay")
+	_check(not stage.visible, "live stage is hidden on return to Hub")
 
 	var cache_size_before_low: int = (main.get("_chart_cache") as Dictionary).size()
 	main.call("_apply_play_options", "low", "extra", false)

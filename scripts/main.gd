@@ -62,6 +62,7 @@ enum ScreenState { MENU, PLAYING, PAUSED, RESULT, COUNTDOWN }
 var _skin := StageSkin.new(self)
 
 @onready var _backdrop: ParallaxBackdrop = $ParallaxBackdrop
+@onready var _stage: Node2D = $LiveStage
 @onready var _hub: HubScript = $Hub
 
 var _screen := ScreenState.MENU
@@ -116,6 +117,7 @@ var _debug_overlay_enabled := false
 
 func _ready() -> void:
 	_configure_startup_window()
+	_stage.align_field(FIELD_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_backdrop.parallax_strength = Settings.PARALLAX_STRENGTH
 	_backdrop.menu_animation_fps = Settings.PARALLAX_MENU_FPS
@@ -157,6 +159,7 @@ func _refresh_hub() -> void:
 	if _hub.visible:
 		queue_redraw()
 	_backdrop.visible = _hub.visible
+	_stage.visible = not _hub.visible
 	_backdrop.set_process(_hub.visible and _backdrop.enabled)
 	if not _hub.visible:
 		return
@@ -939,9 +942,11 @@ func _draw_gameplay() -> void:
 	var last: Dictionary = _session.last_judgment()
 	var age := _song_time_sec - float(last.get("time_sec", -1.0))
 	var pulse := clampf(1.0 - age / 0.2, 0, 1) if last.get("grade") != "miss" else 0.0
-	_skin.draw_stage(_song_time_sec, _backdrop.enabled, pulse)
+	var hit := pulse if _backdrop.enabled else 0.0
+	_stage.present(_song_time_sec, _chart["scan"], _backdrop.enabled, hit)
+	_skin.draw_stage(_song_time_sec, _backdrop.enabled, hit)
 	_draw_field()
-	_draw_hud(pulse if _backdrop.enabled else 0.0)
+	_draw_hud(hit)
 
 
 func _draw_field() -> void:
