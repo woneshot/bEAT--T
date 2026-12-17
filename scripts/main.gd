@@ -95,6 +95,7 @@ var _finish_timer := 0.0
 var _session_groups: Array[Dictionary] = []
 var _note_by_id: Dictionary = {}
 var _group_index_by_note_id: Dictionary = {}
+var _display_x: Dictionary = {}
 var _hold_notes: Array[Dictionary] = []
 var _chord_partner_by_id: Dictionary = {}
 var _transfer_target_by_id: Dictionary = {}
@@ -591,6 +592,7 @@ func _clear_session_cache() -> void:
 	_session_groups.clear()
 	_note_by_id.clear()
 	_group_index_by_note_id.clear()
+	_display_x.clear()
 	_hold_notes.clear()
 	_chord_partner_by_id.clear()
 	_transfer_target_by_id.clear()
@@ -601,10 +603,13 @@ func _build_session_cache() -> void:
 	_clear_session_cache()
 	if _session == null:
 		return
+	var nearby: Array[Dictionary] = []
 	for note_v: Variant in _session.notes:
 		var note: Dictionary = note_v
 		var note_id := String(note["id"])
 		_note_by_id[note_id] = note
+		if not (_session.roll_input_mode == "hold_both" and note.get("pattern", "") == "roll"):
+			_place_note(note, nearby)
 		if String(note["type"]) == "hold":
 			_hold_notes.append(note)
 		var note_time := float(note["time_sec"])
@@ -1260,7 +1265,51 @@ func _lower_bound_note_time(notes: Array, time_sec: float) -> int:
 	return low
 
 
+# Place once per session so heads, rails, links and judgment rings stay aligned.
+func _place_note(note: Dictionary, nearby: Array[Dictionary]) -> void:
+	var t := float(note["time_sec"])
+	var lane := int(note["lane"])
+	var y: float = _session.timeline.note_y(note, FIELD_RECT.position.y, FIELD_RECT.end.y)
+	var obstacles: Array[Vector2] = []
+	for i in range(nearby.size() - 1, -1, -1):
+		var old := nearby[i]
+		if t > float(old["end"]) + Settings.NOTE_APPEAR_SECONDS + Rules.HIT_WINDOW_MS / 1000.0:
+			nearby.remove_at(i)
+		elif int(old["lane"]) == lane:
+			var dy := 0.0 if bool(old["hold"]) else absf(y - float(old["y"]))
+			obstacles.append(Vector2(float(old["x"]), dy))
+	var left := FIELD_RECT.position.x + lane * HALF_WIDTH
+	var x := _clear_note_x(_note_x_for(note), left, obstacles)
+	_display_x[String(note["id"])] = x
+	nearby.append({"lane": lane, "x": x, "y": y, "hold": note["type"] == "hold",
+		"end": t + float(note.get("duration_sec", 0.0))})
+
+
+func _clear_note_x(preferred: float, left: float, obstacles: Array[Vector2]) -> float:
+	const GAP := 2.0 * (NOTE_RADIUS + 8.0)
+	var best := preferred
+	var best_clearance := -1.0
+	# Try the nearest free position first. Saturated rows use the widest gap.
+	for step in range(0, int(HALF_WIDTH / 4.0) + 1):
+		for sign_x: float in [-1.0, 1.0]:
+			var x := preferred + sign_x * step * 4.0
+			if x < left + GAP * 0.5 or x > left + HALF_WIDTH - GAP * 0.5:
+				continue
+			var clearance := GAP * GAP
+			for obstacle in obstacles:
+				clearance = minf(clearance, obstacle.distance_squared_to(Vector2(x, 0.0)))
+			if clearance >= GAP * GAP:
+				return x
+			if clearance > best_clearance:
+				best = x
+				best_clearance = clearance
+	return best
+
+
 func _note_x_for(note: Dictionary) -> float:
+	var id := String(note.get("id", ""))
+	if _display_x.has(id):
+		return float(_display_x[id])
 	var lane := clampi(int(note.get("lane", 0)), 0, Rules.LANE_COUNT - 1)
 	var half_left := FIELD_RECT.position.x + float(lane) * HALF_WIDTH
 	var offset := clampf(float(note.get("x_offset", 0.5)), 0.0, 1.0)
@@ -1272,6 +1321,13 @@ func _note_screen_position(note: Dictionary, timeline: ScanTimeline) -> Vector2:
 	var x := _note_x_for(note)
 	var y := timeline.note_y(note, FIELD_RECT.position.y, FIELD_RECT.end.y)
 	return Vector2(x, y)
+
+
+func _timing_hint(judgment: Dictionary) -> String:
+	var delta := float(judgment.get("delta_ms", 0.0))
+	if judgment.get("grade", "") not in ["good", "hit"] or is_zero_approx(delta):
+		return ""
+	return "   %s %d ms" % ["EARLY" if delta < 0 else "LATE", roundi(absf(delta))]
 
 
 func _note_vividness(grow: float) -> float:
@@ -2112,6 +2168,7 @@ func _draw_hud() -> void:
 			var grade := String(last["grade"]).to_upper()
 			var grade_color := _grade_color(String(last["grade"]))
 			var alpha := clampf(1.0 - (_song_time_sec - judged_at - 0.24) / 0.14, 0.0, 1.0)
+			grade += _timing_hint(last)
 			_draw_centered_text(grade, 151.0, 27, Color(grade_color, alpha))
 
 	var duration := maxf(float(_chart["duration_sec"]), 0.1)

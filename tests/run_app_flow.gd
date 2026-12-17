@@ -233,6 +233,13 @@ func _run() -> void:
 	var countdown_initial := float(main.get("_countdown_remaining"))
 	_check(countdown_initial > 2.5 and countdown_initial <= 3.001, "countdown starts at 3 seconds (%.2f)" % countdown_initial)
 	_check(main.get("_session") != null, "game session is created on PLAY")
+	var obstacles: Array[Vector2] = [Vector2(300, 0), Vector2(208, 0)]
+	var shifted := float(main.call("_clear_note_x", 300.0, 0.0, obstacles))
+	_check(shifted == 392.0, "overlapping heads move to nearest free slot in same half")
+	_check(main.call("_clear_note_x", 450.0, 0.0, obstacles) == 450.0, "clear heads keep authored position")
+	_check(main.call("_timing_hint", {"grade": "good", "delta_ms": -61.0}) == "   EARLY 61 ms", "early feedback")
+	_check(main.call("_timing_hint", {"grade": "hit", "delta_ms": 100.0}) == "   LATE 100 ms", "late feedback")
+	_check(main.call("_timing_hint", {"grade": "good", "delta_ms": 0.0}) == "", "no false timing for automatic judgments")
 	var cached_groups: Array = main.get("_session_groups")
 	var cached_notes: Dictionary = main.get("_note_by_id")
 	var active_session: RefCounted = main.get("_session")
