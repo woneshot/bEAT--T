@@ -13,6 +13,18 @@
 >
 > Поиск по этапам: `rg '^## ' docs/dev-log.md`.
 
+## 2026-12-18 — Аудит перед демо Steam
+
+На main V2 уже в 644c1f7. Код игры не менялся. Godot 4.7.2 Mono,
+--headless --path . --script res://tests/<runner>.gd — run_tests 598,
+run_v2_tests 119, run_app_flow 95 с локальным Snake Eyes. Чистый git clone
+644c1f7 с отдельным APPDATA после --headless --path . --import прошёл
+run_app_flow (92). Первый трек каталога — Voxel Revolution.
+Профиля экспорта нет. Рекомендация для обсуждения — проверить Windows-сборку
+с catalog.json и исходными MP3 (FileAccess), без assets/audio/local/,
+затем первый запуск и синхронность на слух с новыми игроками.
+Экспорт и ручной плейтест не проводились. Направление пока не согласовано.
+
 ## 2026-12-16 — Musical Intelligence V2: финальная интеграция
 
 **Цель/запрос:** фундаментально переработать генерацию битмапов в Musical
