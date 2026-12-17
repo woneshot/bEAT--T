@@ -243,6 +243,16 @@ func _run() -> void:
 	var cached_groups: Array = main.get("_session_groups")
 	var cached_notes: Dictionary = main.get("_note_by_id")
 	var active_session: RefCounted = main.get("_session")
+	_check(not backdrop.visible and not backdrop.is_processing(), "menu artwork sleeps during gameplay")
+	var heads_inside := true
+	var scan_aligned := true
+	for note: Dictionary in active_session.notes:
+		var pos: Vector2 = main.call("_note_screen_position", note, active_session.timeline)
+		var y: float = active_session.timeline.line_y(note.time_sec, main.SCAN_TOP, main.SCAN_BOTTOM)
+		heads_inside = heads_inside and main.FIELD_RECT.grow(-main.NOTE_RADIUS).has_point(pos)
+		scan_aligned = scan_aligned and is_equal_approx(pos.y, y)
+	_check(heads_inside, "full-size note heads fit inside the stage even near turns")
+	_check(scan_aligned, "scan passes through each note center at its scheduled time")
 	_check(
 		not cached_groups.is_empty() and cached_notes.size() == active_session.notes.size(),
 		"play start precomputes note and HUD group caches"
@@ -363,6 +373,7 @@ func _run() -> void:
 	_check(main.get("_session") == null, "menu transition clears active session")
 	_check(audio != null and not audio.playing, "menu transition stops playback")
 	_check(hub == null or hub.visible, "Hub returns when gameplay exits to menu")
+	_check(backdrop.visible and backdrop.is_processing() == parallax_before, "menu background restored after gameplay")
 
 	var cache_size_before_low: int = (main.get("_chart_cache") as Dictionary).size()
 	main.call("_apply_play_options", "low", "extra", false)

@@ -15,8 +15,6 @@ const HubScript = preload("res://scripts/ui/hub.gd")
 
 const FIELD_RECT := Rect2(360.0, 166.0, 1200.0, 700.0)
 const HALF_WIDTH := 600.0
-const KEY_PAD_SIZE := Vector2(320.0, 84.0)
-const KEY_PAD_GAP := 18.0
 const NOTE_X_MARGIN_RATIO := 0.20
 
 const RETRY_BUTTON := Rect2(650.0, 850.0, 280.0, 72.0)
@@ -32,14 +30,15 @@ const COLOR_GOLD := Color("#ffd166")
 const COLOR_CYAN := Color("#75e6ff")
 const COLOR_MISS := Color("#ff667d")
 const COLOR_GOOD := Color("#fff0b8")
-const COLOR_LEFT := Color("#ff4fa3")
-const COLOR_RIGHT := Color("#b88a67")
-const SIDE_COLORS := [COLOR_LEFT, COLOR_RIGHT]
-const SIDE_NAMES := ["LEFT", "RIGHT"]
+const StageSkin = preload("res://scripts/ui/stage_skin.gd")
+const SIDE_COLORS := StageSkin.CHANNELS
 
 # One Cytus-style ball for every note: all blue, with two tones separating the
 # scan direction (light blue = line going up, deep blue = line going down).
 const NOTE_RADIUS := 38.0
+# One shared projection for scan, heads, holds, rolls and spacing at turnarounds.
+const SCAN_TOP := FIELD_RECT.position.y + NOTE_RADIUS + 14.0
+const SCAN_BOTTOM := FIELD_RECT.end.y - NOTE_RADIUS - 14.0
 const COLOR_NOTE_UP := Color("#7fe3ff")
 const COLOR_NOTE_UP_LIGHT := Color("#d6f8ff")
 const COLOR_NOTE_DOWN := Color("#4e7dff")
@@ -60,6 +59,8 @@ const HOLD_CURSOR_RADIUS := 16.0
 const COLOR_ROLL_CHARGE := Color("#ffd166")
 
 enum ScreenState { MENU, PLAYING, PAUSED, RESULT, COUNTDOWN }
+
+var _skin := StageSkin.new(self)
 
 @onready var _backdrop: ParallaxBackdrop = $ParallaxBackdrop
 @onready var _hub: HubScript = $Hub
@@ -154,6 +155,10 @@ func _refresh_hub() -> void:
 	if _hub == null:
 		return
 	_hub.visible = _screen == ScreenState.MENU
+	if _hub.visible:
+		queue_redraw()
+	_backdrop.visible = _hub.visible
+	_backdrop.set_process(_hub.visible and _backdrop.enabled)
 	if not _hub.visible:
 		return
 	var play_ready := (
@@ -665,7 +670,6 @@ func _start_game() -> void:
 	_screen = ScreenState.COUNTDOWN
 	_audio.stop()
 	_audio.stream_paused = false
-	_sync_backdrop_driver()
 	_refresh_hub()
 
 
@@ -896,11 +900,9 @@ func _process(delta: float) -> void:
 			var result: Dictionary = _calc_thread.wait_to_finish()
 			_calc_thread = null
 			_finish_background_calculation(result)
-		_sync_backdrop_driver()
 		_hub.set_calculation_elapsed(_calc_elapsed_sec)
 		return
 	if _screen == ScreenState.MENU:
-		_sync_backdrop_driver()
 		return
 	if _screen == ScreenState.COUNTDOWN and _session != null:
 		_countdown_remaining -= delta
@@ -918,7 +920,6 @@ func _process(delta: float) -> void:
 			_song_time_sec = maxf(_song_time_sec, float(_chart["duration_sec"]))
 			_session.advance(_song_time_sec + Rules.HIT_WINDOW_MS / 1000.0 + 0.05, _lane_down)
 			_finish_game()
-	_sync_backdrop_driver()
 	queue_redraw()
 
 
@@ -937,24 +938,15 @@ func _draw() -> void:
 		_draw_debug_overlay()
 
 
-func _sync_backdrop_driver() -> void:
-	if _screen == ScreenState.MENU or _session == null or _session.timeline == null:
-		_backdrop.clear_external_driver()
-		return
-	var field_top := FIELD_RECT.position.y
-	var field_bottom := FIELD_RECT.end.y
-	var line_y: float = _session.timeline.line_y(_song_time_sec, field_top, field_bottom)
-	var y_norm := clampf((line_y - field_top) / maxf(field_bottom - field_top, 1.0), 0.0, 1.0) * 2.0 - 1.0
-	var duration := maxf(float(_chart.get("duration_sec", 1.0)), 1.0)
-	var progress := clampf(_song_time_sec / duration, 0.0, 1.0)
-	_backdrop.set_external_driver(Vector2(sin(progress * TAU), y_norm))
-
-
 func _draw_gameplay() -> void:
 	if _session == null:
 		return
+	var last: Dictionary = _session.last_judgment()
+	var age := _song_time_sec - float(last.get("time_sec", -1.0))
+	var pulse := clampf(1.0 - age / 0.2, 0, 1) if last.get("grade") != "miss" else 0.0
+	_skin.draw_stage(_song_time_sec, _backdrop.enabled, pulse)
 	_draw_field()
-	_draw_hud()
+	_draw_hud(pulse if _backdrop.enabled else 0.0)
 
 
 func _draw_field() -> void:
@@ -983,10 +975,6 @@ func _draw_field() -> void:
 		next_lanes[1] = true
 		transfer_target_lane = -1
 
-	_draw_panel(FIELD_RECT, Color(0.025, 0.012, 0.055, 0.84), Color(1.0, 0.42, 0.75, 0.28), 18)
-
-	# Soft two-half tint: pink on the left (F), amber-bronze on the right (J).
-	# Both tints dissolve towards the middle so the split reads clearly without a wall.
 	var inset := 4.0
 	var half_height := FIELD_RECT.size.y - inset * 2.0
 	var left_press := clampf((_lane_flash_until[0] - _anim_time) / 0.16, 0.0, 1.0)
@@ -999,10 +987,6 @@ func _draw_field() -> void:
 	# Gentle central seam: soft glow fading to each side plus a thin translucent line.
 	_draw_center_glow(Vector2(mid_x, field_top + inset), Vector2(mid_x, field_bottom - inset), 34.0)
 	draw_line(Vector2(mid_x, field_top + 15.0), Vector2(mid_x, field_bottom - 15.0), Color(1.0, 0.88, 0.95, 0.16), 2.0, true)
-
-	# Small half labels in the top corners keep the mapping obvious.
-	_draw_text(Vector2(field_left + 20.0, field_top + 30.0), "F · LEFT", 17, Color(SIDE_COLORS[0].lightened(0.3), 0.42))
-	_draw_right_text(Vector2(field_right - 20.0, field_top + 30.0), "RIGHT · J", 17, Color(SIDE_COLORS[1].lightened(0.3), 0.42))
 
 	# Pressed half response while a key is physically held.
 	for lane in Rules.LANE_COUNT:
@@ -1104,7 +1088,8 @@ func _draw_field() -> void:
 			scale,
 			time_distance,
 			is_hold,
-			int(note["lane"]) if pattern == "roll" else -1
+			int(note["lane"]) if pattern == "roll" else -1,
+			line_up
 		)
 	# Short hit/miss rings are drawn under the scan line so the line stays unobscured.
 	var recent: Array = _session.recent_judgments
@@ -1138,24 +1123,14 @@ func _draw_field() -> void:
 			)
 			note_pos = _hold_position_at_time(note, timeline, effect_time)
 		var color := COLOR_MISS if state == "miss" else _grade_color(String(note["grade"]))
-		var ring_radius := lerpf(NOTE_RADIUS + 4.0, NOTE_RADIUS + 36.0, age)
+		if _backdrop.enabled and state != "miss":
+			_skin.draw_hit(note_pos, color, age)
+		var ring_radius := lerpf(NOTE_RADIUS + 4.0, NOTE_RADIUS + 24.0, age)
 		draw_arc(note_pos, ring_radius, 0.0, TAU, 48, Color(color, (1.0 - age) * 0.9), 5.0 * (1.0 - age) + 2.0, true)
 
 	# High-contrast scan line across both halves.
-	var line_y: float = timeline.line_y(_song_time_sec, field_top, field_bottom)
-	var line_color := Color(1.0, 0.92, 0.97, 0.98)
-	draw_rect(Rect2(field_left - 24.0, line_y - 9.0, (field_right - field_left) + 48.0, 18.0), Color(COLOR_PINK, 0.15), true)
-	draw_rect(Rect2(field_left - 22.0, line_y - 1.8, (field_right - field_left) + 44.0, 3.6), line_color, true)
-	draw_circle(Vector2(field_left - 24.0, line_y), 8.0, line_color)
-	draw_circle(Vector2(field_right + 24.0, line_y), 8.0, line_color)
-	var down: bool = timeline.is_downward(current_pass)
-	var arrow_direction := 1.0 if down else -1.0
-	var arrow_points := PackedVector2Array([
-		Vector2(field_right + 17.0, line_y + arrow_direction * 18.0),
-		Vector2(field_right + 31.0, line_y + arrow_direction * 18.0),
-		Vector2(field_right + 24.0, line_y + arrow_direction * 33.0),
-	])
-	draw_colored_polygon(arrow_points, COLOR_PINK_LIGHT)
+	var line_y: float = timeline.line_y(_song_time_sec, SCAN_TOP, SCAN_BOTTOM)
+	_skin.draw_scan(FIELD_RECT, line_y, timeline.is_downward(current_pass))
 
 	# Big F / J pads under each half.
 	for lane in Rules.LANE_COUNT:
@@ -1207,13 +1182,6 @@ func _draw_key_pad(
 	switch_target: bool = false,
 	hold_roll: bool = false
 ) -> void:
-	var half_center_x: float = FIELD_RECT.position.x + (float(lane) + 0.5) * HALF_WIDTH
-	var rect := Rect2(
-		half_center_x - KEY_PAD_SIZE.x * 0.5,
-		FIELD_RECT.end.y + KEY_PAD_GAP,
-		KEY_PAD_SIZE.x,
-		KEY_PAD_SIZE.y
-	)
 	var press_glow := clampf((_lane_flash_until[lane] - _anim_time) / 0.16, 0.0, 1.0)
 	var held := _lane_down[lane]
 	var glow := maxf(press_glow, 0.72 if held else 0.0)
@@ -1221,36 +1189,8 @@ func _draw_key_pad(
 		next_lane = true
 	if next_lane:
 		glow = maxf(glow, 0.34 + 0.24 * next_pulse)
-	var base: Color = SIDE_COLORS[lane]
-	var background := base.darkened(0.8).lerp(base.darkened(0.24), clampf(glow, 0.0, 1.0))
-	var border := base.lightened(0.10 + 0.30 * glow)
-	if switch_target:
-		background = background.lerp(COLOR_GOLD.darkened(0.42), 0.34 + 0.12 * next_pulse)
-		border = COLOR_GOLD.lightened(0.08 + 0.20 * next_pulse)
-	elif hold_roll:
-		border = COLOR_ROLL_CHARGE.lightened(0.08 + 0.16 * next_pulse)
-	_draw_panel(rect, Color(background, 0.98), border, 20, 4)
-	if next_lane:
-		var inner_border := Color(1.0, 0.96, 0.99, 0.30 + 0.30 * next_pulse)
-		if switch_target:
-			inner_border = Color(COLOR_GOLD, 0.66 + 0.28 * next_pulse)
-		elif hold_roll:
-			inner_border = Color(COLOR_ROLL_CHARGE, 0.58 + 0.32 * next_pulse)
-		_draw_panel(rect.grow(-7.0), Color(0.0, 0.0, 0.0, 0.0), inner_border, 15, 2)
-	var key_text := String(Rules.LANE_KEYS[lane])
-	var center := Vector2(rect.position.x + rect.size.x * 0.5, rect.position.y + 63.0)
-	_draw_centered_at(center + Vector2(0.0, 3.0), key_text, 58, Color(0.03, 0.01, 0.06, 0.55))
-	_draw_centered_at(center, key_text, 58, Color(1.0, 0.97, 0.99, 0.98))
-	_draw_text(Vector2(rect.position.x + 20.0, rect.position.y + 27.0), String(SIDE_NAMES[lane]), 15, Color(1.0, 0.95, 0.98, 0.68))
-	if next_lane:
-		var tag := "HOLD" if hold_roll else ("SWITCH" if switch_target else "NEXT")
-		var tag_width: float = ThemeDB.fallback_font.get_string_size(tag, HORIZONTAL_ALIGNMENT_LEFT, -1.0, 15).x
-		var tag_color := Color(1.0, 0.98, 0.99, 0.86)
-		if switch_target:
-			tag_color = Color(1.0, 0.95, 0.72, 0.96)
-		elif hold_roll:
-			tag_color = Color(1.0, 0.93, 0.68, 0.96)
-		_draw_text(Vector2(rect.end.x - 20.0 - tag_width, rect.position.y + 27.0), tag, 15, tag_color)
+	var tag := "HOLD" if hold_roll else ("SWITCH" if switch_target else "NEXT")
+	_skin.draw_pad(lane, String(Rules.LANE_KEYS[lane]), tag if next_lane else "", glow, held)
 
 
 func _lower_bound_note_time(notes: Array, time_sec: float) -> int:
@@ -1269,7 +1209,7 @@ func _lower_bound_note_time(notes: Array, time_sec: float) -> int:
 func _place_note(note: Dictionary, nearby: Array[Dictionary]) -> void:
 	var t := float(note["time_sec"])
 	var lane := int(note["lane"])
-	var y: float = _session.timeline.note_y(note, FIELD_RECT.position.y, FIELD_RECT.end.y)
+	var y: float = _session.timeline.note_y(note, SCAN_TOP, SCAN_BOTTOM)
 	var obstacles: Array[Vector2] = []
 	for i in range(nearby.size() - 1, -1, -1):
 		var old := nearby[i]
@@ -1319,7 +1259,7 @@ func _note_x_for(note: Dictionary) -> float:
 
 func _note_screen_position(note: Dictionary, timeline: ScanTimeline) -> Vector2:
 	var x := _note_x_for(note)
-	var y := timeline.note_y(note, FIELD_RECT.position.y, FIELD_RECT.end.y)
+	var y := timeline.note_y(note, SCAN_TOP, SCAN_BOTTOM)
 	return Vector2(x, y)
 
 
@@ -1356,13 +1296,22 @@ func _draw_note_ball(
 	scale: float,
 	time_distance: float,
 	is_hold: bool,
-	roll_mark_lane: int = -1
+	roll_mark_lane: int = -1,
+	line_up: bool = false
 ) -> void:
-	# Soft outer halo, dark rim and the growing blue body.
+	# Lacquered cap with a crescent reflection and a directional tick.
 	draw_circle(position, radius + 17.0 * scale, Color(tone_now, lerpf(0.025, 0.10, vivid) * alpha))
 	draw_circle(position, radius + 6.0 * scale, Color(COLOR_NOTE_EDGE, lerpf(0.48, 0.94, vivid) * alpha))
 	draw_circle(position, radius, Color(tone_now, 0.96 * alpha))
-	draw_circle(position, radius * 0.50, Color(tone_light_now, lerpf(0.28, 0.70, vivid) * alpha))
+	draw_circle(position, radius * 0.80, Color(tone_now.darkened(0.36), 0.9 * alpha), true, -1, true)
+	draw_circle(position, radius * 0.69, Color(tone_light_now, lerpf(0.28, 0.72, vivid) * alpha), true, -1, true)
+	draw_arc(position, radius * 0.85, -2.8, -1.6, 22, Color(Color.WHITE, alpha * 0.85), 3.5 * scale, true)
+	if not is_hold and roll_mark_lane < 0:
+		var direction := -1.0 if line_up else 1.0
+		var tick := PackedVector2Array()
+		for point: Vector2 in [Vector2(-12, -5), Vector2(0, 6), Vector2(12, -5)]:
+			tick.append(position + point * Vector2(1, direction) * scale)
+		draw_polyline(tick, Color(COLOR_NOTE_EDGE, alpha * vivid * 0.86), 5 * scale, true)
 	draw_arc(
 		position,
 		radius,
@@ -1408,7 +1357,7 @@ func _hold_position_at_time(note: Dictionary, timeline: ScanTimeline, time_sec: 
 	var probe_time := maxf(start_time, clamped_time - 0.001)
 	var pass_index := timeline.pass_index_for_time(probe_time)
 	var y := timeline.y_for_time_in_pass(
-		clamped_time, pass_index, FIELD_RECT.position.y, FIELD_RECT.end.y
+		clamped_time, pass_index, SCAN_TOP, SCAN_BOTTOM
 	)
 	return Vector2(_note_x_for(note), y)
 
@@ -1456,8 +1405,8 @@ func _draw_hold_rail(
 	var body_alpha := (0.42 if holding else lerpf(0.34, 0.64, vivid)) * alpha
 	var core_alpha := (0.32 if holding else lerpf(0.40, 0.76, vivid)) * alpha
 	var x_pos := _note_x_for(note)
-	var field_top := FIELD_RECT.position.y
-	var field_bottom := FIELD_RECT.end.y
+	var field_top := SCAN_TOP
+	var field_bottom := SCAN_BOTTOM
 	var start_pos := Vector2(
 		x_pos,
 		timeline.y_for_time_in_pass(segment_start_time, current_pass, field_top, field_bottom)
@@ -1706,8 +1655,8 @@ func _draw_roll_chains(timeline: ScanTimeline) -> void:
 	var appear_sec := maxf(Settings.NOTE_APPEAR_SECONDS, 0.001)
 	var left_x := _note_x_for({"lane": 0, "x_offset": 0.72})
 	var right_x := _note_x_for({"lane": 1, "x_offset": 0.28})
-	var field_top := FIELD_RECT.position.y
-	var field_bottom := FIELD_RECT.end.y
+	var field_top := SCAN_TOP
+	var field_bottom := SCAN_BOTTOM
 	for chain_v: Variant in _session.roll_chains:
 		var chain: Dictionary = chain_v
 		var state := String(chain["state"])
@@ -2092,105 +2041,44 @@ func _upcoming_group_labels(
 	return labels
 
 
-func _draw_hud() -> void:
-	if _session == null:
-		return
-	var title := String(_chart.get("title", "Untitled Track")).to_upper()
-	_draw_text(Vector2(54.0, 58.0), title, 29, COLOR_PINK_LIGHT)
-	var hud_gen: Dictionary = _chart.get("generation", {})
-	_draw_text(
-		Vector2(55.0, 91.0),
-		"2-KEY ACTIVE SCAN  /  %.1f BPM  /  %s  /  SPEED %s  /  %s" % [
-			float(_chart["scan"]["bpm"]),
-			String(hud_gen.get("difficulty", "mid")).to_upper(),
-			String(hud_gen.get("speed", "mid")).to_upper(),
-			Settings.chart_seed_label(int(hud_gen.get("seed", _seed))),
-		],
-		18,
-		Color(1.0, 0.82, 0.91, 0.62)
-	)
-	_draw_text(
-		Vector2(55.0, 116.0),
-		"CHART FOCUS  %s   /   TIMING  %s" % [
-			String(hud_gen.get("chart_focus", "AUTO")),
-			String(hud_gen.get("timing_mode", "grid")).to_upper(),
-		],
-		14,
-		Color(1.0, 0.82, 0.91, 0.48)
-	)
-	_draw_text(Vector2(1236.0, 55.0), "SCORE", 16, Color(1.0, 0.82, 0.92, 0.64))
-	_draw_text(Vector2(1236.0, 96.0), "%07d" % int(_session.score), 39, Color.WHITE)
-	_draw_text(Vector2(1502.0, 55.0), "COMBO", 16, Color(1.0, 0.82, 0.92, 0.64))
-	_draw_text(Vector2(1502.0, 96.0), "%03d" % int(_session.combo), 39, COLOR_GOLD)
-	_draw_text(Vector2(1702.0, 55.0), "ACC", 16, Color(1.0, 0.82, 0.92, 0.64))
-	_draw_text(Vector2(1702.0, 96.0), "%.2f%%" % float(_session.accuracy()), 31, COLOR_CYAN)
-
-	var active_roll: Dictionary = _session.active_roll_chain()
-	if not active_roll.is_empty():
-		var roll_color := 0.72 + 0.28 * (0.5 + 0.5 * sin(_anim_time * 16.0))
-		_draw_centered_text("ROLL   KEEP F + J HELD", 82.0, 33, Color(COLOR_ROLL_CHARGE, 0.72 + 0.28 * roll_color))
+func _draw_hud(pulse: float) -> void:
+	var gen: Dictionary = _chart.get("generation", {})
+	var details := "%.1f BPM   /   %s   /   %s" % [
+		float(_chart["scan"]["bpm"]), String(gen.get("difficulty", "mid")).to_upper(),
+		String(gen.get("speed", "mid")).to_upper()]
+	_skin.draw_header(String(_chart.get("title", "Untitled Track")), details,
+		_session.score, _session.accuracy(), _session.combo, pulse)
+	var action := ""
+	var following: Array[String] = []
+	var transfer := _active_transfer_hint()
+	if not _session.active_roll_chain().is_empty():
+		action = "ROLL   KEEP F + J HELD"
+	elif not transfer.is_empty():
+		action = "RELEASE %s   /   HOLD %s" % [
+			Rules.LANE_KEYS[int(transfer["from"])], Rules.LANE_KEYS[int(transfer["to"])]]
+		following = _upcoming_group_labels(int(transfer.get("group_index", -1)), 5)
 	else:
-		var transfer_hint := _active_transfer_hint()
-		if not transfer_hint.is_empty():
-			var from_key := String(Rules.LANE_KEYS[int(transfer_hint["from"])])
-			var to_key := String(Rules.LANE_KEYS[int(transfer_hint["to"])])
-			var switch_pulse := 0.72 + 0.28 * (0.5 + 0.5 * sin(_anim_time * 14.0))
-			_draw_centered_text(
-				"TRANSFER   RELEASE %s  ·  HOLD %s" % [from_key, to_key],
-				82.0,
-				32,
-				Color(COLOR_GOLD, switch_pulse)
-			)
-			var after_transfer := _upcoming_group_labels(int(transfer_hint.get("group_index", -1)), 5)
-			if not after_transfer.is_empty():
-				_draw_centered_text("THEN   " + "   ·   ".join(after_transfer), 116.0, 18, Color(1.0, 0.88, 0.95, 0.68))
-		else:
-			var next_group := _next_pending_group()
-			var next_notes: Array = next_group.get("notes", [])
-			if not next_notes.is_empty():
-				_draw_centered_text("NEXT   " + _format_group_keys(next_group), 82.0, 33, Color.WHITE)
-				var skip_roll_chain := -1
-				for note_v: Variant in next_notes:
-					var note: Dictionary = note_v
-					if String(note.get("pattern", "")) == "roll":
-						skip_roll_chain = int(note.get("roll_chain_index", -1))
-						break
-				var following := _upcoming_group_labels(
-					int(next_group.get("group_index", -1)), 5, skip_roll_chain
-				)
-				if not following.is_empty():
-					_draw_centered_text("THEN   " + "   ·   ".join(following), 116.0, 18, Color(1.0, 0.88, 0.95, 0.68))
-
+		var group := _next_pending_group()
+		if not group.get("notes", []).is_empty():
+			action = "NEXT   " + _format_group_keys(group)
+			var skip_chain := -1
+			for note: Dictionary in group["notes"]:
+				if note.get("pattern", "") == "roll":
+					skip_chain = int(note.get("roll_chain_index", -1))
+					break
+			following = _upcoming_group_labels(int(group.get("group_index", -1)), 5, skip_chain)
+	_skin.draw_queue(action, following, not action.begins_with("NEXT"))
 	var last: Dictionary = _session.last_judgment()
-	if not last.is_empty():
-		var judged_at := float(last.get("time_sec", -10.0))
-		if _song_time_sec - judged_at <= 0.38:
-			var grade := String(last["grade"]).to_upper()
-			var grade_color := _grade_color(String(last["grade"]))
-			var alpha := clampf(1.0 - (_song_time_sec - judged_at - 0.24) / 0.14, 0.0, 1.0)
-			grade += _timing_hint(last)
-			_draw_centered_text(grade, 151.0, 27, Color(grade_color, alpha))
-
-	var duration := maxf(float(_chart["duration_sec"]), 0.1)
-	var progress := clampf(_song_time_sec / duration, 0.0, 1.0)
-	draw_rect(Rect2(520.0, 1012.0, 880.0, 7.0), Color(1.0, 0.84, 0.92, 0.14), true)
-	draw_rect(Rect2(520.0, 1012.0, 880.0 * progress, 7.0), COLOR_PINK, true)
-	draw_circle(Vector2(520.0 + 880.0 * progress, 1015.5), 9.0, COLOR_PINK_LIGHT)
-	_draw_centered_text(
-		"OFFSET %+d ms    ESC / P  PAUSE" % int(round(_offset_ms)), 1054.0, 17, Color(1.0, 0.85, 0.93, 0.58)
-	)
+	var age := _song_time_sec - float(last.get("time_sec", -10.0))
+	if not last.is_empty() and age <= 0.38:
+		var grade := String(last["grade"])
+		_skin.draw_judgment(grade.to_upper(), _timing_hint(last), _grade_color(grade), age)
+	_skin.draw_transport(_song_time_sec, float(_chart["duration_sec"]), roundi(_offset_ms),
+		Settings.chart_seed_label(int(gen.get("seed", _seed))))
 
 
 func _draw_countdown_overlay() -> void:
-	draw_rect(Rect2(0.0, 0.0, 1920.0, 1080.0), Color(0.02, 0.008, 0.04, 0.42), true)
-	_draw_panel(Rect2(710.0, 356.0, 500.0, 350.0), Color(0.07, 0.025, 0.12, 0.94), Color(1.0, 0.34, 0.69, 0.72), 36)
-	var seconds := int(ceil(maxf(_countdown_remaining, 0.0)))
-	var pulse := 0.5 + 0.5 * sin(_anim_time * 8.0)
-	_draw_centered_text("GET READY", 430.0, 34, COLOR_PINK_LIGHT)
-	_draw_centered_text(str(seconds), 610.0, 168, Color(COLOR_PINK_LIGHT, 0.86 + 0.14 * pulse), Vector2(0.0, 6.0))
-	_draw_centered_text(str(seconds), 604.0, 168, Color(COLOR_PINK_LIGHT, 0.86 + 0.14 * pulse))
-	_draw_centered_text("F = LEFT HALF     J = RIGHT HALF", 654.0, 19, Color(1.0, 0.88, 0.94, 0.7))
-	_draw_centered_text("ESC / P  PAUSE", 682.0, 16, Color(1.0, 0.88, 0.94, 0.52))
+	_skin.draw_countdown(_countdown_remaining, _backdrop.enabled)
 
 
 func _draw_pause_overlay() -> void:
@@ -2424,22 +2312,10 @@ func _draw_text(position: Vector2, text: String, size: int, color: Color) -> voi
 	draw_string(ThemeDB.fallback_font, position, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size, color)
 
 
-func _draw_right_text(position: Vector2, text: String, size: int, color: Color) -> void:
-	var font := ThemeDB.fallback_font
-	var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size).x
-	draw_string(font, Vector2(position.x - width, position.y), text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size, color)
-
-
 func _draw_centered_text(text: String, baseline_y: float, size: int, color: Color, offset: Vector2 = Vector2.ZERO) -> void:
 	var font := ThemeDB.fallback_font
 	var width: float = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size).x
 	draw_string(font, Vector2((1920.0 - width) * 0.5, baseline_y) + offset, text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size, color)
-
-
-func _draw_centered_at(center: Vector2, text: String, size: int, color: Color) -> void:
-	var font := ThemeDB.fallback_font
-	var measured: Vector2 = font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size)
-	draw_string(font, Vector2(center.x - measured.x * 0.5, center.y), text, HORIZONTAL_ALIGNMENT_LEFT, -1.0, size, color)
 
 
 func _draw_text_in_rect(rect: Rect2, text: String, size: int, color: Color) -> void:
