@@ -19,6 +19,9 @@ signal offset_changed(delta_ms: float)
 signal parallax_toggle_requested
 signal fullscreen_toggle_requested
 
+@onready var autoplay: CheckBox = %AutoplayCheck
+@onready var record_video: CheckBox = %RecordCheck
+@onready var recordings_button: Button = %OpenRecordings
 @onready var _nav_play_button: Button = %NavPlayButton
 @onready var _nav_library_button: Button = %NavLibraryButton
 @onready var _nav_settings_button: Button = %NavSettingsButton

@@ -431,6 +431,16 @@ func _run() -> void:
 	main._practice.loop = false
 	main._complete_section()
 	_check(main._screen == 2 and main._practice.editing, "one-shot training opens report")
+	var auto_check := hub.get_node("%AutoplayCheck") as CheckBox
+	var record_check := hub.get_node("%RecordCheck") as CheckBox
+	_check(not auto_check.button_pressed and not record_check.button_pressed, "manual and private by default")
+	auto_check.button_pressed = true
+	main._start_game()
+	main._advance_play(float(fixture_chart.duration_sec))
+	main._finish_game()
+	_check(main._session.million_score() == 1000000 and main._screen == 3, "autoplay reaches results across skipped frames")
+	_check(not main._result_recorded and not record_check.button_pressed, "autoplay is unranked and recording is independent")
+	auto_check.button_pressed = false
 	main.call("_go_to_menu")
 	_check(audio.pitch_scale == 1.0 and not main._practice.active, "leaving practice restores normal speed")
 	_check(main.get("_session") == null, "menu transition clears active session")

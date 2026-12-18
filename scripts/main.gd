@@ -47,6 +47,11 @@ const COLOR_NOTE_EDGE := Color("#0c0a1a")
 # charts stay readable; full saturation returns as the note approaches the line.
 const NOTE_FAR_TONE := Color("#5d5a72")
 const NOTE_FAR_LIGHT := Color("#8b879f")
+const Recorder = preload("res://scripts/ui/video_recorder.gd")
+var _video: Recorder
+var _record_requested := false
+const Autoplay = preload("res://scripts/gameplay/autoplay.gd")
+var _autoplay: Autoplay
 const Practice = preload("res://scripts/gameplay/practice.gd")
 var _practice := Practice.new()
 var _library_poll := 0.0
@@ -143,6 +148,8 @@ func _ready() -> void:
 
 
 func _connect_hub_signals() -> void:
+	_hub.recordings_button.pressed.connect(Recorder.open_folder)
+	RenderingServer.frame_post_draw.connect(_capture_video)
 	_hub.calculate_requested.connect(_start_calculation)
 	_hub.play_requested.connect(_start_game)
 	_hub.load_track_requested.connect(_open_track_dialog)
@@ -229,7 +236,20 @@ func _on_hub_parallax_toggle() -> void:
 	_refresh_hub()
 
 
+func _capture_video() -> void:
+	if _video != null and _video.capturing and _screen in [ScreenState.PLAYING, ScreenState.RESULT]:
+		_video.capture(get_viewport(), _raw_audio_position_sec(), _screen == ScreenState.RESULT)
+
+
+func _close_video() -> void:
+	if _video != null:
+		_video.stop()
+		_video.poll(true)
+		_video = null
+
+
 func _exit_tree() -> void:
+	_close_video()
 	if _calc_thread != null:
 		_calc_thread.wait_to_finish()
 		_calc_thread = null
@@ -693,7 +713,10 @@ func _prepare_play(source: Dictionary, start_time: float) -> void:
 		return
 	if _audio.stream == null and not _ensure_audio_stream():
 		return
+	_close_video()
+	_record_requested = _hub.record_video.button_pressed
 	_session = SessionScript.new(source)
+	_autoplay = Autoplay.new(_session) if _hub.autoplay.button_pressed else null
 	_build_session_cache()
 	_song_time_sec = start_time
 	_paused_song_time_sec = 0.0
@@ -718,6 +741,10 @@ func _begin_playback() -> void:
 	_screen = ScreenState.PLAYING
 	_audio.stop()
 	_audio.stream_paused = false
+	if _record_requested:
+		_video = Recorder.new()
+		var mode := "AUTO" if _autoplay != null else "PLAY"
+		_video.start(_loaded_track_path, mode + " " + _track_title, _song_time_sec, _audio.pitch_scale)
 	_audio.play(_song_time_sec)
 
 
@@ -730,6 +757,8 @@ func _pause_game() -> void:
 	if _audio.playing:
 		_audio.stream_paused = true
 	_screen = ScreenState.PAUSED
+	if _autoplay != null:
+		return
 	for lane in Rules.LANE_COUNT:
 		_lane_down[lane] = false
 
@@ -738,6 +767,8 @@ func _resume_game() -> void:
 	if _screen != ScreenState.PAUSED:
 		return
 	for lane in Rules.LANE_COUNT:
+		if _autoplay != null:
+			break
 		var lane_key: Key = KEY_F if lane == 0 else KEY_J
 		_lane_down[lane] = Input.is_action_pressed(String(Rules.LANE_ACTIONS[lane])) or Input.is_physical_key_pressed(lane_key)
 	if _practice.active and _paused_song_time_sec >= _practice.end:
@@ -756,7 +787,7 @@ func _finish_game() -> void:
 	_audio.stream_paused = false
 	_countdown_remaining = 0.0
 	_screen = ScreenState.RESULT
-	if not _practice.active and not _result_recorded and _session != null and bool(_session.finished):
+	if _autoplay == null and not _practice.active and not _result_recorded and _session != null and bool(_session.finished):
 		_result_recorded = true
 		ResultStore.record_result(_chart, _session, _seed)
 	for lane in Rules.LANE_COUNT:
@@ -766,6 +797,8 @@ func _finish_game() -> void:
 
 
 func _go_to_menu() -> void:
+	_close_video()
+	_autoplay = null
 	_practice = Practice.new()
 	_audio.pitch_scale = 1.0
 	_audio.stop()
@@ -857,6 +890,8 @@ func _input(event: InputEvent) -> void:
 		# work under any keyboard layout (English, Russian, etc.).
 		var lane := _event_lane(key)
 		if lane >= 0:
+			if _autoplay != null:
+				return
 			_lane_down[lane] = key.pressed
 			if _screen == ScreenState.COUNTDOWN:
 				return
@@ -906,7 +941,9 @@ func _input(event: InputEvent) -> void:
 		elif _key_matches(key, KEY_Q):
 			_go_to_menu()
 	elif _screen == ScreenState.RESULT:
-		if _key_matches(key, KEY_ENTER) or _key_matches(key, KEY_KP_ENTER) or _key_matches(key, KEY_R):
+		if _key_matches(key, KEY_V) and _video != null and _video.status == "VIDEO SAVED":
+			OS.shell_open(_video.path)
+		elif _key_matches(key, KEY_ENTER) or _key_matches(key, KEY_KP_ENTER) or _key_matches(key, KEY_R):
 			_start_game()
 		elif _key_matches(key, KEY_ESCAPE) or _key_matches(key, KEY_Q):
 			_go_to_menu()
@@ -947,6 +984,8 @@ func _practice_input(key: InputEventKey) -> bool:
 
 
 func _complete_section() -> void:
+	if _video != null:
+		_video.stop()
 	_practice.previous = _practice.report(_session.notes).label
 	if _practice.loop:
 		_start_section()
@@ -978,7 +1017,19 @@ func _event_lane(key: InputEventKey) -> int:
 		return 1
 	return -1
 
+func _advance_play(now: float) -> void:
+	if _autoplay == null:
+		_session.advance(now, _lane_down)
+		return
+	var pressed := _autoplay.advance(_session, now, _lane_down)
+	for lane in Rules.LANE_COUNT:
+		if pressed & (1 << lane):
+			_lane_flash_until[lane] = _anim_time + 0.16
+
+
 func _process(delta: float) -> void:
+	if _video != null:
+		_video.poll()
 	_anim_time += delta
 	if _is_analyzing:
 		_calc_elapsed_sec += delta
@@ -1010,7 +1061,7 @@ func _process(delta: float) -> void:
 	elif _screen == ScreenState.PLAYING and _session != null:
 		if _audio.playing:
 			_sync_song_clock()
-			_session.advance(_song_time_sec, _lane_down)
+			_advance_play(_song_time_sec)
 			if _practice.active:
 				if _song_time_sec >= _practice.end + 0.30:
 					_complete_section()
@@ -1020,7 +1071,7 @@ func _process(delta: float) -> void:
 					_finish_game()
 		else:
 			_song_time_sec = maxf(_song_time_sec, float(_chart["duration_sec"]))
-			_session.advance(_song_time_sec + Rules.HIT_WINDOW_MS / 1000.0 + 0.05, _lane_down)
+			_advance_play(_song_time_sec + Rules.HIT_WINDOW_MS / 1000.0 + 0.05)
 			if _practice.active:
 				_complete_section()
 			else:
@@ -2184,8 +2235,10 @@ func _draw_hud(pulse: float) -> void:
 	if not last.is_empty() and age <= 0.38:
 		var grade := String(last["grade"])
 		_skin.draw_judgment(grade.to_upper(), _timing_hint(last), _grade_color(grade), age)
+	if _video != null and _screen == ScreenState.PLAYING:
+		_draw_text(Vector2(380, 1054), _video.status, 16, COLOR_MISS)
 	_skin.draw_transport(_song_time_sec, float(_chart["duration_sec"]), roundi(_offset_ms),
-		Settings.chart_seed_label(int(gen.get("seed", _seed))))
+		"AUTOPLAY" if _autoplay != null else Settings.chart_seed_label(int(gen.get("seed", _seed))))
 
 
 	if _practice.active:
@@ -2242,7 +2295,7 @@ func _draw_result_overlay() -> void:
 		return
 	draw_rect(Rect2(0.0, 0.0, 1920.0, 1080.0), Color(0.02, 0.008, 0.04, 0.80), true)
 	_draw_panel(Rect2(360.0, 126.0, 1200.0, 824.0), Color(0.08, 0.028, 0.13, 0.96), Color(1.0, 0.34, 0.7, 0.72), 40)
-	_draw_centered_text("TRACK COMPLETE", 218.0, 35, COLOR_PINK_LIGHT)
+	_draw_centered_text("AUTOPLAY   /   UNRANKED" if _autoplay != null else "TRACK COMPLETE", 218.0, 35, COLOR_PINK_LIGHT)
 	var result_generation: Dictionary = _chart.get("generation", {})
 	_draw_centered_text(
 		"%s   /   %s   /   CHART FOCUS %s" % [
@@ -2279,6 +2332,9 @@ func _draw_result_overlay() -> void:
 	_draw_text_in_rect(RETRY_BUTTON, "RETRY", 29, Color.WHITE)
 	_draw_panel(MENU_BUTTON, Color("#321841"), COLOR_GOLD.darkened(0.15), 22)
 	_draw_text_in_rect(MENU_BUTTON, "MENU", 29, COLOR_GOLD)
+	if _video != null and not _video.capturing:
+		var info := "V   WATCH RECORDING" if _video.status == "VIDEO SAVED" else _video.status
+		_draw_centered_text(info, 994, 22, COLOR_GOLD)
 	_draw_centered_text("ENTER / R  RETRY       ESC / Q  MENU", 950.0, 18, Color(1.0, 0.85, 0.93, 0.56))
 
 
