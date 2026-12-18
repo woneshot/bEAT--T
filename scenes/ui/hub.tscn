@@ -4,6 +4,8 @@
 [ext_resource type="Script" path="res://scripts/ui/hub.gd" id="2_was6o"]
 [ext_resource type="Texture2D" path="res://assets/stage/beat_it.png" id="3_logo"]
 
+[ext_resource type="Texture2D" path="res://assets/stage/disc.png" id="4_disc"]
+
 [sub_resource type="ButtonGroup" id="ButtonGroup_anrew"]
 
 [sub_resource type="ButtonGroup" id="ButtonGroup_03a6o"]
@@ -64,7 +66,7 @@ stretch_mode = 5
 layout_mode = 2
 theme_override_font_sizes/font_size = 16
 theme_override_colors/font_color = Color(1, 0.82, 0.91, 0.68)
-text = "2-KEY ACTIVE SCAN   /   CONTROL HUB"
+text = "F   +   J     /     ACTIVE SCAN"
 
 [node name="StatusPanel" type="PanelContainer" parent="PageMargin/MainLayout/TopBar" unique_id=1571240622]
 custom_minimum_size = Vector2(260, 62)
@@ -107,7 +109,7 @@ theme_override_constants/separation = 10
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
 theme_override_colors/font_color = Color(1, 0.82, 0.91, 0.58)
-text = "HUB NAVIGATION"
+text = "MENU"
 
 [node name="NavPlayButton" type="Button" parent="PageMargin/MainLayout/Body/Sidebar/NavPanel/NavBox" unique_id=32719938]
 unique_name_in_owner = true
@@ -148,7 +150,7 @@ size_flags_vertical = 3
 layout_mode = 2
 theme_override_font_sizes/font_size = 14
 theme_override_colors/font_color = Color(1, 0.84, 0.93, 0.5)
-text = "Template hub: all controls are real Godot nodes."
+text = "P   Pause\nT   Practice from pause"
 autowrap_mode = 3
 
 [node name="ControlsPanel" type="PanelContainer" parent="PageMargin/MainLayout/Body/Sidebar" unique_id=929402460]
@@ -201,7 +203,7 @@ theme_override_constants/separation = 12
 layout_mode = 2
 theme_override_font_sizes/font_size = 24
 theme_override_colors/font_color = Color(1, 0.8156863, 0.9098039, 1)
-text = "PLAY / TRACK SETUP"
+text = "TRACK SELECT"
 
 [node name="PlayHeaderSpacer" type="Control" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/PlayHeader" unique_id=917794396]
 layout_mode = 2
@@ -470,6 +472,16 @@ horizontal_alignment = 2
 layout_mode = 2
 size_flags_vertical = 3
 theme_type_variation = &"SectionPanel"
+
+[node name="Vinyl" type="TextureRect" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/ChartCard"]
+layout_mode = 2
+size_flags_horizontal = 8
+custom_minimum_size = Vector2(300, 0)
+mouse_filter = 2
+texture = ExtResource("4_disc")
+expand_mode = 1
+stretch_mode = 5
+modulate = Color(1, 0.92, 0.96, 0.78)
 
 [node name="ChartBox" type="VBoxContainer" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/ChartCard" unique_id=777109708]
 layout_mode = 2

@@ -223,19 +223,19 @@ func render_state(state: Dictionary) -> void:
 	_offset_plus_button.disabled = _is_analyzing
 	_settings_offset_minus_button.disabled = _is_analyzing
 	_settings_offset_plus_button.disabled = _is_analyzing
-	_focus_hint_label.text = "KEYBOARD FOCUS: %s   |   TAB changes row, LEFT/RIGHT changes value" % OPTION_ROW_LABELS[_option_row]
+	_focus_hint_label.text = "TAB   /   %s      ←   →" % OPTION_ROW_LABELS[_option_row]
 
-	var status_text := "NOT CALCULATED"
-	var status_color := Color("#ffd166")
+	var status_text := "SETUP"
+	var status_color := Color("#ffcedd")
 	if _is_analyzing:
 		status_text = "CALCULATING"
-		status_color = Color("#75e6ff")
+		status_color = Color("#9be9cf")
 	elif _loaded_track_path.is_empty():
 		status_text = "NO TRACK"
 		status_color = Color("#ff667d")
 	elif has_chart:
 		status_text = "LEVEL READY"
-		status_color = Color("#75e6ff")
+		status_color = Color("#9be9cf")
 	_status_label.text = status_text
 	_status_label.add_theme_color_override("font_color", status_color)
 
@@ -244,7 +244,7 @@ func render_state(state: Dictionary) -> void:
 		var generation: Dictionary = chart.get("generation", {})
 		var scan: Dictionary = chart.get("scan", {})
 		_chart_status_label.text = "LEVEL READY"
-		_chart_status_label.add_theme_color_override("font_color", Color("#75e6ff"))
+		_chart_status_label.add_theme_color_override("font_color", Color("#9be9cf"))
 		_chart_hint_label.text = "Chart is prepared and cached for this track, difficulty and speed."
 		_chart_stats_label.text = "%.1f BPM   /   %d NOTES   /   %d HOLDS   /   %d CHORDS   /   %d PASSES   /   %.0f SEC" % [
 			float(scan.get("bpm", 0.0)),
@@ -275,8 +275,8 @@ func render_state(state: Dictionary) -> void:
 		_chart_stats_label.visible = true
 		_chart_meta_label.visible = true
 	else:
-		_chart_status_label.text = "LEVEL NOT CALCULATED"
-		_chart_status_label.add_theme_color_override("font_color", Color("#ffd166"))
+		_chart_status_label.text = "BUILD YOUR CHART"
+		_chart_status_label.add_theme_color_override("font_color", Color("#ffcedd"))
 		_chart_hint_label.text = "Choose a track, difficulty and speed, then press CALCULATE (C)."
 		_chart_stats_label.text = ""
 		_chart_meta_label.text = ""

@@ -132,8 +132,8 @@ func _bevel(y1: float, y2: float, w1: float, w2: float, top: Color, bottom: Colo
 		Vector2(w2, y2), Vector2(-w2, y2)]), PackedColorArray([top, top, bottom, bottom]))
 
 
-func draw_pad(lane: int, key: String, tag: String, glow: float, pressed: bool) -> void:
-	var color: Color = GOLD if tag in ["HOLD", "SWITCH"] else CHANNELS[lane]
+func draw_pad(lane: int, key: String, tag: String, glow: float, pressed: bool, lock_left: float = -1.0) -> void:
+	var color: Color = GOLD if tag in ["HOLD", "SWITCH", "LOCK"] else CHANNELS[lane]
 	var center := Vector2(660 + 600 * lane, 935)
 	_canvas.draw_set_transform(center)
 	_bevel(-43, 58, 198, 148, Color.BLACK, Color(Color.BLACK, 0.7))
@@ -155,6 +155,11 @@ func draw_pad(lane: int, key: String, tag: String, glow: float, pressed: bool) -
 			var x: float = (179 + i * 13) * side
 			_canvas.draw_line(Vector2(x + 8 * side, -13), Vector2(x - 8 * side, 18),
 				Color(lit, (0.35 + 0.65 * glow) * (1.0 - i * 0.18)), 6, true)
+	if lock_left >= 0.0:
+		var width := 272.0 * lock_left
+		_canvas.draw_rect(Rect2(-136, 21, 272, 5), INK)
+		_canvas.draw_rect(Rect2(-136, 21, width, 5), GOLD)
+		_canvas.draw_circle(Vector2(width - 136, 23), 4, CREAM, true, -1, true)
 	_label(Vector2(0, 16), key, 50, Color.WHITE, 80, true, 4)
 	_label(Vector2(-96, 6), "LEFT" if lane == 0 else "RIGHT", 17, CREAM, 84, true)
 	_label(Vector2(96, 6), tag, 17, CREAM, 84, true)

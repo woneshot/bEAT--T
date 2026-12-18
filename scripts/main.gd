@@ -100,7 +100,6 @@ var _session_groups: Array[Dictionary] = []
 var _note_by_id: Dictionary = {}
 var _group_index_by_note_id: Dictionary = {}
 const Chains = preload("res://scripts/ui/chain_layout.gd")
-var _chains: Dictionary = {}
 var _display_x: Dictionary = {}
 var _hold_notes: Array[Dictionary] = []
 var _chord_partner_by_id: Dictionary = {}
@@ -616,7 +615,6 @@ func _clear_session_cache() -> void:
 	_note_by_id.clear()
 	_group_index_by_note_id.clear()
 	_display_x.clear()
-	_chains.clear()
 	_hold_notes.clear()
 	_chord_partner_by_id.clear()
 	_transfer_target_by_id.clear()
@@ -627,7 +625,7 @@ func _build_session_cache() -> void:
 	_clear_session_cache()
 	if _session == null:
 		return
-	_chains = Chains.plan(_session.notes, _session.timeline)
+	Chains.plan(_session.notes, _session.timeline)
 	var nearby: Array[Dictionary] = []
 	for note_v: Variant in _session.notes:
 		var note: Dictionary = note_v
@@ -1103,12 +1101,6 @@ func _draw_field() -> void:
 			var half_x := field_left + float(lane) * HALF_WIDTH
 			draw_rect(Rect2(half_x + 7.0, field_top + 7.0, HALF_WIDTH - 14.0, FIELD_RECT.size.y - 14.0), Color(SIDE_COLORS[lane], 0.05), true)
 
-	for index in [current_pass, current_pass + 1]:
-		if _chains.has(index):
-			var bounds := timeline.pass_bounds(index)
-			var fade := smoothstep(-0.18, 0.04, _song_time_sec - bounds.x) * smoothstep(0.0, 0.12, bounds.y - _song_time_sec)
-			if fade > 0.0:
-				Chains.draw(self, _chains[index], Rect2(field_left, SCAN_TOP, FIELD_RECT.size.x, SCAN_BOTTOM - SCAN_TOP), fade)
 	var hold_both_rolls := _session != null and String(_session.roll_input_mode) == "hold_both"
 	if hold_both_rolls:
 		_draw_roll_chains(timeline)
@@ -1238,7 +1230,9 @@ func _draw_field() -> void:
 		drawn_effects[note_id] = true
 		var age := clampf((_song_time_sec - resolved_at) / 0.30, 0.0, 1.0)
 		var note_pos := _note_screen_position(note, timeline)
-		if String(note["type"]) == "hold":
+		if note.get("pattern", "") == "lock":
+			note_pos = Vector2(660 + 600 * int(note.lane), 935)
+		elif String(note["type"]) == "hold":
 			var effect_time := clampf(
 				resolved_at,
 				float(note["time_sec"]),
@@ -1253,13 +1247,6 @@ func _draw_field() -> void:
 
 	# High-contrast scan line across both halves.
 	var line_y: float = timeline.line_y(_song_time_sec, SCAN_TOP, SCAN_BOTTOM)
-	var until_turn := timeline.pass_bounds(current_pass).y - _song_time_sec
-	if until_turn < 0.18 and current_pass + 1 < timeline.passes.size():
-		var down := timeline.is_downward(current_pass)
-		var edge_y := SCAN_BOTTOM if down else SCAN_TOP
-		var tint := COLOR_NOTE_UP if down else COLOR_NOTE_DOWN
-		draw_line(Vector2(field_left, edge_y), Vector2(field_right, edge_y),
-			Color(tint, 0.36 * (1.0 - until_turn / 0.18)), 3.0)
 	_skin.draw_scan(FIELD_RECT, line_y, timeline.is_downward(current_pass))
 
 	# Big F / J pads under each half.
@@ -1320,6 +1307,11 @@ func _draw_key_pad(
 	if next_lane:
 		glow = maxf(glow, 0.34 + 0.24 * next_pulse)
 	var tag := "HOLD" if hold_roll else ("SWITCH" if switch_target else "NEXT")
+	for note: Dictionary in _hold_notes:
+		if note.lane == lane and note.state == "holding" and note.pattern == "lock":
+			var left := 1.0 - (_song_time_sec - float(note.time_sec)) / float(note.duration_sec)
+			_skin.draw_pad(lane, Rules.LANE_KEYS[lane], "LOCK", glow, held, clampf(left, 0, 1))
+			return
 	_skin.draw_pad(lane, String(Rules.LANE_KEYS[lane]), tag if next_lane else "", glow, held)
 
 
@@ -1458,29 +1450,14 @@ func _hold_position_at_time(note: Dictionary, timeline: ScanTimeline, time_sec: 
 
 
 func _draw_lock(note: Dictionary, pos: Vector2, radius: float, alpha: float) -> void:
-	var lane := int(note.lane)
-	var ink := Color(COLOR_NOTE_EDGE, alpha)
-	var gold := Color(COLOR_GOLD, alpha)
 	if note.state == "holding":
-		var left := clampf(1.0 - (_song_time_sec - float(note.time_sec)) / float(note.duration_sec), 0.0, 1.0)
-		var x := FIELD_RECT.position.x + 18.0 if lane == 0 else FIELD_RECT.end.x - 18.0
-		var bottom := Vector2(x, SCAN_BOTTOM)
-		var top := Vector2(x, SCAN_TOP)
-		var tip := bottom.lerp(top, left)
-		draw_line(bottom, top, ink, 21.0)
-		draw_line(bottom, tip, Color("#9038da"), 14.0)
-		draw_line(bottom, tip, gold, 6.0)
-		draw_circle(tip, 10, gold)
-		var label_x := x + 24.0 if lane == 0 else x - 156.0
-		_draw_text(Vector2(label_x, SCAN_BOTTOM + 34.0), "LOCK %s  %.1f" % [Rules.LANE_KEYS[lane], left * float(note.duration_sec)], 18, gold)
 		return
-	var diamond := PackedVector2Array([pos + Vector2.UP * radius, pos + Vector2.RIGHT * radius,
-		pos + Vector2.DOWN * radius, pos + Vector2.LEFT * radius, pos + Vector2.UP * radius])
-	draw_colored_polygon(diamond.slice(0, 4), Color("#512286", alpha))
-	draw_polyline(diamond, ink, 11.0, true)
-	draw_polyline(diamond, gold, 5.0, true)
-	draw_arc(pos - Vector2(0, radius * 0.1), radius * 0.22, PI, TAU, 20, gold, 3.5, true)
-	draw_rect(Rect2(pos - Vector2(0.31, 0.12) * radius, Vector2(0.62, 0.42) * radius), gold)
+	var delta := absf(_song_time_sec - float(note.time_sec))
+	_skin.draw_gem(pos, radius, Color("#f79428"), Color("#ffe8aa"), alpha, 1.0, delta * 1000)
+	_skin.draw_armed_hold(pos, radius, alpha)
+	for side: float in [-1.0, 1.0]:
+		var angle := side * PI * 0.5
+		draw_arc(pos, radius * 1.16, angle - 0.66, angle + 0.66, 14, Color(COLOR_GOLD, alpha), 4.0, true)
 
 
 func _draw_hold_rail(
