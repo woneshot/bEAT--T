@@ -193,8 +193,14 @@ func _test_chain_layout() -> void:
 			notes.append({"type": "tap", "time_sec": i + j * 0.125, "lane": j % 2, "pass_index": i})
 	var shapes := layout.plan(notes, ScanTimeline.new(passes))
 	_check(shapes.values() == layout.SHAPES, "dense two-hand passes cycle all four shapes")
-	_check(notes[0].chain_width != notes[1].chain_width and not notes[8].has("chain_width"), "curves move notes and leave a clear pass")
+	_check(notes[0].chain_width != notes[2].chain_width and not notes[8].has("chain_width"), "curves move notes and leave a clear pass")
 	_check(notes[2].time_sec == 0.25 and notes[2].lane == 0, "layout preserves timing and hands")
+	var split := []
+	for i in 6:
+		split.append({"type": "tap", "time_sec": 0.52 + i * 0.16, "lane": i % 2, "pass_index": 0 if i < 3 else 1})
+	var joined := layout.plan(split, ScanTimeline.new(passes))
+	_check(joined.get(0) == "heart" and split[5].has("chain_width"), "two short passes share one playable figure")
+
 
 
 func _test_scan_timeline() -> void:

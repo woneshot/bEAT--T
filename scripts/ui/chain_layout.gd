@@ -14,25 +14,24 @@ static func plan(notes: Array, timeline: ScanTimeline) -> Dictionary:
 	var result := {}
 	var sequence := 0
 	var last := -2
+	var last_heart := -8
 	for index: int in groups:
 		var group: Array = groups[index]
-		if index <= last + 1 or group.size() < 3:
+		if index <= last + 1 or group.size() < 2 or not _all_taps(group):
 			continue
-		var hands := 0
-		var clean := true
-		for n: Dictionary in group:
-			hands |= 1 << int(n.lane)
-			if n.type != "tap" or n.get("pattern", "") == "roll":
-				clean = false
-		if not clean or hands != 3:
+		var shape: String = SHAPES[1 + sequence % 3]
+		if index >= last_heart + 7:
+			var pair := group
+			if not _balanced(pair) and groups.has(index + 1):
+				pair = group + groups[index + 1]
+			if _balanced(pair) and _all_taps(pair) and float(pair.back().time_sec) - float(pair.front().time_sec) <= 1.35:
+				_place_heart(pair, timeline)
+				result[index] = "heart"
+				last = int(pair.back().pass_index)
+				last_heart = index
+				continue
+		if group.size() < 3 or not group.any(func(n: Dictionary) -> bool: return n.lane != group[0].lane):
 			continue
-		var shape: String = SHAPES[sequence % SHAPES.size()]
-		if shape == "heart":
-			var counts := [0, 0]
-			for n: Dictionary in group:
-				counts[n.lane] += 1
-			if mini(counts[0], counts[1]) < 3:
-				shape = "steps"
 		var ranks := [0, 0]
 		for n: Dictionary in group:
 			var y := timeline.note_y(n, 0, 1)
@@ -47,11 +46,34 @@ static func plan(notes: Array, timeline: ScanTimeline) -> Dictionary:
 	return result
 
 
+static func _all_taps(notes: Array) -> bool:
+	return notes.all(func(n: Dictionary) -> bool: return n.type == "tap" and n.get("pattern", "") != "roll")
+
+
+static func _balanced(notes: Array) -> bool:
+	var counts := [0, 0]
+	for n: Dictionary in notes:
+		counts[n.lane] += 1
+	return mini(counts[0], counts[1]) >= 3
+
+
+static func _place_heart(notes: Array, timeline: ScanTimeline) -> void:
+	# Rank each hand by actual screen height, including the return sweep.
+	# The second-highest tap creates the notch when there are enough attacks.
+	for hand in 2:
+		var side := notes.filter(func(n: Dictionary) -> bool: return n.lane == hand)
+		side.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+			return timeline.note_y(a, 0, 1) < timeline.note_y(b, 0, 1))
+		var shoulder := 2 if side.size() >= 4 else 1
+		side[0].chain_width = 0.43
+		if shoulder == 2:
+			side[1].chain_width = 0.12
+		for i in range(shoulder, side.size()):
+			var t := float(i - shoulder) / float(side.size() - shoulder - 1)
+			side[i].chain_width = lerpf(0.72, 0.10, t)
+
+
 static func width(shape: String, y: float) -> float:
-	match shape:
-		"heart":
-			if y < 0.28:
-				return 0.41 + 0.32 * sqrt(maxf(0, 1.0 - pow((y - 0.28) / 0.28, 2)))
-			return 0.73 * cos(PI * 0.5 * pow((y - 0.28) / 0.72, 0.82))
-		"wave": return 0.51 + 0.31 * sin(y * TAU)
-		_: return 0.14 + 0.68 * sin(y * PI)
+	if shape == "wave":
+		return 0.51 + 0.31 * sin(y * TAU)
+	return 0.14 + 0.68 * sin(y * PI)
