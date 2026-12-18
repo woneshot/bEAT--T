@@ -1148,6 +1148,10 @@ func _draw_field() -> void:
 	# Connections always sit behind heads, including earlier and later passes.
 	for entry in visible_notes:
 		var head: Dictionary = entry.note
+		if head.get("pattern", "") == "lock":
+			var grow := clampf(1.0 - float(entry.remaining) / appear_window, 0.0, 1.0)
+			_draw_lock_rail(head, timeline, _note_appear_alpha(grow))
+			continue
 		if head.lane != 0 or head.type != "tap" or entry.state != "pending":
 			continue
 		var partner := _chord_partner(head)
@@ -1230,9 +1234,7 @@ func _draw_field() -> void:
 		drawn_effects[note_id] = true
 		var age := clampf((_song_time_sec - resolved_at) / 0.30, 0.0, 1.0)
 		var note_pos := _note_screen_position(note, timeline)
-		if note.get("pattern", "") == "lock":
-			note_pos = Vector2(660 + 600 * int(note.lane), 935)
-		elif String(note["type"]) == "hold":
+		if String(note["type"]) == "hold":
 			var effect_time := clampf(
 				resolved_at,
 				float(note["time_sec"]),
@@ -1447,6 +1449,31 @@ func _hold_position_at_time(note: Dictionary, timeline: ScanTimeline, time_sec: 
 		clamped_time, pass_index, SCAN_TOP, SCAN_BOTTOM
 	)
 	return Vector2(_note_x_for(note), y)
+
+
+func _draw_lock_rail(note: Dictionary, timeline: ScanTimeline, alpha: float) -> void:
+	# Project the remaining path onto the field, including the return sweep.
+	# The same column is reserved for the whole note by _place_note.
+	var finish := float(note.time_sec) + float(note.duration_sec)
+	var active: bool = note.state == "holding"
+	var now := clampf(_song_time_sec, float(note.time_sec), finish) if active else float(note.time_sec)
+	var current := timeline.pass_index_for_time(now)
+	var last := timeline.pass_index_for_time(finish - 0.001)
+	var cursor := Vector2(_note_x_for(note), timeline.line_y(now, SCAN_TOP, SCAN_BOTTOM))
+	var tail := _hold_position_at_time(note, timeline, finish)
+	var low := minf(cursor.y, tail.y)
+	var high := maxf(cursor.y, tail.y)
+	if current < last:
+		if timeline.is_downward(current) or last - current >= 2:
+			high = SCAN_BOTTOM
+		if not timeline.is_downward(current) or last - current >= 2:
+			low = SCAN_TOP
+	_skin.draw_lock_rail(cursor.x, low, high, alpha, _song_time_sec, active)
+	if current == last:
+		draw_circle(tail, 12.0, Color(COLOR_NOTE_EDGE, alpha), true, -1, true)
+		draw_circle(tail, 8.0, Color(COLOR_GOLD, alpha), true, -1, true)
+	if active:
+		_draw_hold_cursor(cursor, COLOR_GOLD, Color("#ffb13b"), 1.0)
 
 
 func _draw_lock(note: Dictionary, pos: Vector2, radius: float, alpha: float) -> void:

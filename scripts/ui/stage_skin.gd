@@ -198,6 +198,32 @@ func draw_gem(pos: Vector2, radius: float, base: Color, light: Color, alpha: flo
 	_canvas.draw_arc(pos, core - 1.5, -2.8, -0.9, 20, Color(Color.WHITE, alpha * vivid * 0.85), 2.5, true)
 
 
+func draw_lock_rail(x: float, top: float, bottom: float, alpha: float, time: float, active: bool) -> void:
+	var a := Vector2(x, top)
+	var b := Vector2(x, bottom)
+	var glow := Color("#ff932c", alpha * (0.19 if active else 0.07))
+	var gold := Color(GOLD, alpha)
+	var bronze := Color("#a65323", alpha)
+	_canvas.draw_line(a, b, glow, 52, true)
+	_canvas.draw_line(a, b, Color(INK, alpha), 34, true)
+	_canvas.draw_line(a, b, Color("#65244c", alpha), 23, true)
+	for side in [-1.0, 1.0]:
+		var edge := Vector2(13.0 * side, 0)
+		_canvas.draw_line(a + edge, b + edge, bronze, 5, true)
+		_canvas.draw_line(a + edge - Vector2(1, 0), b + edge - Vector2(1, 0), gold, 2, true)
+	# Anchored chain links with a moving reflection, independent of scan direction.
+	var y := ceilf((top + 13) / 34.0) * 34.0
+	while y < bottom - 13:
+		var jewel := Vector2(x, y)
+		var shine := pow(maxf(0, cos(y * 0.029 - time * 7.0)), 4)
+		var tint := Color(GOLD.lerp(Color.WHITE, shine), alpha * (1.0 if active else 0.72))
+		var link := PackedVector2Array([jewel + Vector2(0,-13), jewel + Vector2(8,0),
+			jewel + Vector2(0,13), jewel - Vector2(8,0), jewel - Vector2(0,13)])
+		_canvas.draw_polyline(link, tint, 3.0, true)
+		_canvas.draw_circle(jewel, 2.0 + shine * 2.5, tint, true, -1, true)
+		y += 34
+
+
 func draw_armed_hold(pos: Vector2, radius: float, alpha: float) -> void:
 	var ink := Color(INK, alpha)
 	for side in [-1, 1]:
