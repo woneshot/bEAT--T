@@ -97,6 +97,8 @@ var _finish_timer := 0.0
 var _session_groups: Array[Dictionary] = []
 var _note_by_id: Dictionary = {}
 var _group_index_by_note_id: Dictionary = {}
+const Chains = preload("res://scripts/ui/chain_layout.gd")
+var _chains: Dictionary = {}
 var _display_x: Dictionary = {}
 var _hold_notes: Array[Dictionary] = []
 var _chord_partner_by_id: Dictionary = {}
@@ -612,6 +614,7 @@ func _clear_session_cache() -> void:
 	_note_by_id.clear()
 	_group_index_by_note_id.clear()
 	_display_x.clear()
+	_chains.clear()
 	_hold_notes.clear()
 	_chord_partner_by_id.clear()
 	_transfer_target_by_id.clear()
@@ -622,6 +625,7 @@ func _build_session_cache() -> void:
 	_clear_session_cache()
 	if _session == null:
 		return
+	_chains = Chains.plan(_session.notes, _session.timeline)
 	var nearby: Array[Dictionary] = []
 	for note_v: Variant in _session.notes:
 		var note: Dictionary = note_v
@@ -1023,6 +1027,12 @@ func _draw_field() -> void:
 			var half_x := field_left + float(lane) * HALF_WIDTH
 			draw_rect(Rect2(half_x + 7.0, field_top + 7.0, HALF_WIDTH - 14.0, FIELD_RECT.size.y - 14.0), Color(SIDE_COLORS[lane], 0.05), true)
 
+	for index in [current_pass, current_pass + 1]:
+		if _chains.has(index):
+			var bounds := timeline.pass_bounds(index)
+			var fade := smoothstep(-0.18, 0.04, _song_time_sec - bounds.x) * smoothstep(0.0, 0.12, bounds.y - _song_time_sec)
+			if fade > 0.0:
+				Chains.draw(self, _chains[index], Rect2(field_left, SCAN_TOP, FIELD_RECT.size.x, SCAN_BOTTOM - SCAN_TOP), fade)
 	var hold_both_rolls := _session != null and String(_session.roll_input_mode) == "hold_both"
 	if hold_both_rolls:
 		_draw_roll_chains(timeline)
@@ -1295,6 +1305,8 @@ func _note_x_for(note: Dictionary) -> float:
 	if _display_x.has(id):
 		return float(_display_x[id])
 	var lane := clampi(int(note.get("lane", 0)), 0, Rules.LANE_COUNT - 1)
+	if note.has("chain_width"):
+		return FIELD_RECT.get_center().x + (-1 if lane == 0 else 1) * HALF_WIDTH * maxf(0.09, float(note.chain_width))
 	var half_left := FIELD_RECT.position.x + float(lane) * HALF_WIDTH
 	var offset := clampf(float(note.get("x_offset", 0.5)), 0.0, 1.0)
 	var span := 1.0 - 2.0 * NOTE_X_MARGIN_RATIO

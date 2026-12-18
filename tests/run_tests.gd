@@ -23,6 +23,7 @@ func _initialize() -> void:
 	_test_input_map()
 	_test_chart_loader()
 	_test_scan_timeline()
+	_test_chain_layout()
 	_test_single_tap_windows()
 	_test_chords()
 	_test_holds()
@@ -180,6 +181,20 @@ func _test_chart_loader() -> void:
 	if bool(sorted_result["ok"]):
 		var sorted_notes: Array = sorted_result["chart"]["notes"]
 		_check(float(sorted_notes[0]["time_sec"]) == 0.5, "loader sorts notes by time")
+
+
+func _test_chain_layout() -> void:
+	var layout := preload("res://scripts/ui/chain_layout.gd")
+	var passes := []
+	var notes := []
+	for i in 8:
+		passes.append({"start_sec": float(i), "end_sec": float(i + 1)})
+		for j in 4:
+			notes.append({"type": "tap", "time_sec": i + j * 0.25, "lane": j % 2, "pass_index": i})
+	var shapes := layout.plan(notes, ScanTimeline.new(passes))
+	_check(shapes.values() == layout.SHAPES, "dense two-hand passes cycle all four shapes")
+	_check(notes[0].chain_width != notes[1].chain_width and not notes[4].has("chain_width"), "curves move notes and leave a clear pass")
+	_check(notes[2].time_sec == 0.5 and notes[2].lane == 0, "layout preserves timing and hands")
 
 
 func _test_scan_timeline() -> void:
