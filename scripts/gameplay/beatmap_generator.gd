@@ -10,7 +10,7 @@ const LEVEL_GROOVE := 1
 const LEVEL_PEAK := 2
 const ENGINE_NAME := "musical_intelligence_chart_v2"
 const GENERATOR_VERSION := 2
-const GRAMMAR_VERSION := 3
+const GRAMMAR_VERSION := 4
 const USER_SEEDS := [101, 202, 303]
 const SEED_PROFILE_NAMES := ["melodic_arc", "groove_pulse", "ensemble_weave"]
 
@@ -885,6 +885,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		group["anchored"] = false
 		group["floor"] = 0
 		group["phrase_id"] = int(bar.get("semantic_phrase_id", 0))
+	_shape_holds(groups, passes, options)
 	var notes: Array = _assign_lanes_musical(
 		groups,
 		options,
@@ -917,6 +918,8 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	var current_roll_length := 0
 	var max_roll_run_length := 0
 	var previous_roll_time := -100.0
+	hold_count = notes.filter(func(n: Dictionary) -> bool: return n.type == "hold").size()
+	chord_count = _count_chords_in_notes(notes)
 	var transfer_hold_count := 0
 	var independent_hold_count := 0
 	for note_v: Variant in notes:
@@ -1469,6 +1472,7 @@ static func _generate_onset_chart(
 	groups.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		return float(a["time"]) < float(b["time"])
 	)
+	_shape_holds(groups, passes, options)
 	var notes := _assign_lanes_musical(groups, options, seed_profile, int(options["seed"]), beat_period, true)
 	if notes.is_empty():
 		return _failure("Onset-anchored note assignment produced no playable notes.")
@@ -1607,6 +1611,37 @@ static func _generate_onset_chart(
 	chart["chart_id"] = chart_id
 	chart["chart_hash"] = chart_hash
 	return {"ok": true, "error": "", "chart": chart, "stats": chart["stats"]}
+
+
+# Only shorten the reserved interval. Never extend into the next attack.
+static func _shape_holds(notes: Array, passes: Array, options: Dictionary) -> void:
+	for note: Dictionary in notes:
+		if note.type != "hold" or note.get("pattern", "") == "transfer":
+			continue
+		var t := float(note.time)
+		var pass_id := _pass_index_for_time(passes, t)
+		var segment: Dictionary = passes[pass_id]
+		var span := float(segment.end_sec) - float(segment.start_sec)
+		var available := float(segment.end_sec) - t
+		var duration := float(note.duration)
+		if duration > available + 0.001:
+			note.pattern = "lock"
+			continue
+		if int(options.hold_full_screen_percent) == 100:
+			continue
+		var limit := minf(duration, minf(available - 0.035, span * 0.95))
+		var minimum := maxf(0.16, span * float(options.hold_min_screen_ratio))
+		if limit < minimum:
+			if duration > available - 0.035:
+				note.pattern = "lock"
+			else:
+				note.type = "tap"
+				note.pattern = ""
+				note.duration = 0.0
+			continue
+		# Shorter tails on weak sustains, longer arcs on sustained accents.
+		var weight := clampf(float(note.get("sustain_score", 0.6)) * 0.65 + float(note.get("strength", 0.6)) * 0.35, 0.0, 1.0)
+		note.duration = lerpf(minimum, limit, weight)
 
 
 static func _assign_lanes_musical(

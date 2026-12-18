@@ -203,6 +203,15 @@ func _test_scan_timeline() -> void:
 
 
 func _test_single_tap_windows() -> void:
+	var lock_chart := _raw_chart([{"id": "lock", "time_sec": 1.0, "type": "hold", "pattern": "lock", "lane": 0, "duration_sec": 1.2}])
+	var locked := GameSession.new(lock_chart)
+	locked.press_lane(0, 1.0, [true, false])
+	locked.advance(2.21, [true, false])
+	_check(locked.finished and locked.perfect_count == 1, "lock finishes automatically")
+	var broken := GameSession.new(lock_chart)
+	broken.press_lane(0, 1.0, [true, false])
+	broken.advance(2.19, [false, false])
+	_check(broken.miss_count == 1, "early unlock fails")
 	var note := {"id": "a", "time_sec": 1.0, "lane": 1, "type": "tap"}
 	var perfect_session: RefCounted = SessionScript.new(_raw_chart([note]))
 	var result: Dictionary = perfect_session.press_lane(1, 1.0)
@@ -816,7 +825,7 @@ func _test_generator_rhythm() -> void:
 				if posmod(slot, 4) != 0:
 					hold_beats_ok = false
 				var beats := float(note["duration_sec"]) / beat
-				if absf(beats - round(beats)) > 0.05 or beats < 0.9:
+				if beats < 0.79:
 					hold_beats_ok = false
 			var snapped_time := snappedf(t, 0.0001)
 			time_counts[snapped_time] = int(time_counts.get(snapped_time, 0)) + 1
@@ -830,7 +839,7 @@ func _test_generator_rhythm() -> void:
 					chord_beats_ok = false
 		_check(on_grid, key + ": all notes sit on the 16th-note grid")
 		_check(chord_beats_ok, key + ": chords land on beats")
-		_check(hold_beats_ok, key + ": holds start on beats and last whole beats")
+		_check(hold_beats_ok, key + ": holds start on beats and cover at least 20% of a four-beat scan")
 		intervals.sort_custom(func(a: Array, b: Array) -> bool:
 			return float(a[0]) < float(b[0])
 		)
@@ -989,8 +998,8 @@ func _test_generator_difficulty_speed() -> void:
 			if absf(fraction - 0.25) <= 0.03:
 				has_quarter_hold = true
 		_check(
-			min_fraction >= 0.24 and max_fraction <= float(Settings.PATTERN_OPTIONS["long_hold_max_screens"]) + 0.05,
-			"speed %s keeps holds within quarter/full/long bounds (%.2f..%.2f screens)" % [
+			min_fraction >= 0.19 and max_fraction <= float(Settings.PATTERN_OPTIONS["long_hold_max_screens"]) + 0.05,
+			"speed %s keeps holds within short/full/long bounds (%.2f..%.2f screens)" % [
 				speed, min_fraction, max_fraction
 			]
 		)

@@ -156,7 +156,7 @@ const PATTERN_OPTIONS := {
 	# Hold/transfer spans are fractions of one scan pass (= field height).
 	# 0.25 is a quarter-screen segment, 1.0 is one full screen, and rare
 	# multi-pass holds can span 2-3 screens.
-	"hold_min_screen_ratio": 0.25,
+	"hold_min_screen_ratio": 0.20,
 	"hold_max_screen_ratio": 1.0,
 	"long_hold_enabled": true,
 	"long_hold_max_screens": 3,

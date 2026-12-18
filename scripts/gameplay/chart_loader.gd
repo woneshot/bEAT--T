@@ -141,7 +141,7 @@ static func validate(raw: Variant) -> Dictionary:
 			if typeof(input_note["pattern"]) != TYPE_STRING:
 				return _failure("Note %s has invalid pattern metadata." % note_id)
 			pattern = String(input_note["pattern"])
-			if pattern not in ["", "roll", "transfer", "independent"]:
+			if pattern not in ["", "roll", "transfer", "independent", "lock"]:
 				return _failure("Note %s has unknown pattern '%s'." % [note_id, pattern])
 
 		var clean_note := {

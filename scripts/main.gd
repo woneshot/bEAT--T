@@ -1099,6 +1099,9 @@ func _draw_field() -> void:
 		var tone_light_now := _note_tone(tone_light, vivid, true)
 		var radius := NOTE_RADIUS * scale
 		var delta_sec := _song_time_sec - note_time
+		if pattern == "lock":
+			_draw_lock(note, note_pos, radius, appear_alpha)
+			continue
 		if is_hold:
 			_draw_hold_rail(note, timeline, tone, tone_light, note_state, appear_alpha, scale, vivid)
 			if pattern == "transfer":
@@ -1366,6 +1369,32 @@ func _hold_position_at_time(note: Dictionary, timeline: ScanTimeline, time_sec: 
 	return Vector2(_note_x_for(note), y)
 
 
+func _draw_lock(note: Dictionary, pos: Vector2, radius: float, alpha: float) -> void:
+	var lane := int(note.lane)
+	var ink := Color(COLOR_NOTE_EDGE, alpha)
+	var gold := Color(COLOR_GOLD, alpha)
+	if note.state == "holding":
+		var left := clampf(1.0 - (_song_time_sec - float(note.time_sec)) / float(note.duration_sec), 0.0, 1.0)
+		var x := FIELD_RECT.position.x + 18.0 if lane == 0 else FIELD_RECT.end.x - 18.0
+		var bottom := Vector2(x, SCAN_BOTTOM)
+		var top := Vector2(x, SCAN_TOP)
+		var tip := bottom.lerp(top, left)
+		draw_line(bottom, top, ink, 21.0)
+		draw_line(bottom, tip, Color("#9038da"), 14.0)
+		draw_line(bottom, tip, gold, 6.0)
+		draw_circle(tip, 10, gold)
+		var label_x := x + 24.0 if lane == 0 else x - 156.0
+		_draw_text(Vector2(label_x, SCAN_BOTTOM + 34.0), "LOCK %s  %.1f" % [Rules.LANE_KEYS[lane], left * float(note.duration_sec)], 18, gold)
+		return
+	var diamond := PackedVector2Array([pos + Vector2.UP * radius, pos + Vector2.RIGHT * radius,
+		pos + Vector2.DOWN * radius, pos + Vector2.LEFT * radius, pos + Vector2.UP * radius])
+	draw_colored_polygon(diamond.slice(0, 4), Color("#512286", alpha))
+	draw_polyline(diamond, ink, 11.0, true)
+	draw_polyline(diamond, gold, 5.0, true)
+	draw_arc(pos - Vector2(0, radius * 0.1), radius * 0.22, PI, TAU, 20, gold, 3.5, true)
+	draw_rect(Rect2(pos - Vector2(0.31, 0.12) * radius, Vector2(0.62, 0.42) * radius), gold)
+
+
 func _draw_hold_rail(
 	note: Dictionary,
 	timeline: ScanTimeline,
@@ -1392,7 +1421,7 @@ func _draw_hold_rail(
 		)
 	var pass_start := float(timeline.passes[current_pass]["start_sec"])
 	var pass_end := float(timeline.passes[current_pass]["end_sec"])
-	var segment_start_time := maxf(start_time, pass_start)
+	var segment_start_time := clampf(_song_time_sec, start_time, end_time) if holding else maxf(start_time, pass_start)
 	var segment_end_time := minf(end_time, pass_end)
 	var final_segment := current_pass == end_pass
 	if current_pass != start_pass:
@@ -1431,13 +1460,18 @@ func _draw_hold_rail(
 		Color(body_color, body_alpha),
 		Color(light_color, core_alpha)
 	)
-	_draw_hold_track_ticks(
-		start_pos,
-		end_pos,
-		body_width * 0.34,
-		Color(COLOR_NOTE_EDGE, (0.30 if holding else 0.38) * alpha),
-		HOLD_TRACK_TICKS
-	)
+	var distance := start_pos.distance_to(end_pos)
+	if distance > 1.0:
+		for side: float in [-1.0, 1.0]:
+			var shift := Vector2(side * body_width * 0.55, 0)
+			draw_line(start_pos + shift, end_pos + shift, Color(light_color, 0.85 * alpha), 2.5, true)
+		var direction := start_pos.direction_to(end_pos)
+		var offset := fposmod(_song_time_sec * (155.0 if holding else 80.0), 45.0)
+		while offset < distance:
+			var p := start_pos + direction * offset
+			draw_polyline(PackedVector2Array([p - Vector2(7, 0), p + direction * 6, p + Vector2(7, 0)]),
+				Color(Color.WHITE, (0.94 if holding else 0.57) * alpha), 3.0, true)
+			offset += 45.0
 	var release_pulse := 0.0
 	var release_urgency := 0.0
 	var in_release_window := false
@@ -1448,26 +1482,6 @@ func _draw_hold_rail(
 		if to_end <= release_hit_sec and to_end >= -release_hit_sec:
 			in_release_window = true
 			release_pulse = 0.5 + 0.5 * sin(_anim_time * 20.0)
-	var progress := 0.0
-	var cursor_pos := start_pos
-	if holding:
-		progress = clampf(
-			(_song_time_sec - segment_start_time) / maxf(segment_end_time - segment_start_time, 0.001),
-			0.0,
-			1.0
-		)
-		cursor_pos = start_pos.lerp(end_pos, progress)
-		if (cursor_pos - start_pos).length_squared() > 0.001:
-			_draw_hold_track_segment(
-				start_pos,
-				cursor_pos,
-				edge_width + 2.0,
-				body_width + 2.0,
-				core_width + 1.0,
-				Color(COLOR_NOTE_EDGE, 0.92),
-				Color(body_color, 0.96),
-				Color(1.0, 0.99, 1.0, 0.96)
-			)
 	if final_segment:
 		_draw_hold_release_target(
 			end_pos,
@@ -1489,7 +1503,7 @@ func _draw_hold_rail(
 			timeline.is_downward(current_pass)
 		)
 	if holding:
-		_draw_hold_cursor(cursor_pos, body_color, light_color, 1.0)
+		_draw_hold_cursor(start_pos, body_color, light_color, 1.0)
 
 
 func _draw_hold_continuation(
@@ -1977,9 +1991,8 @@ func _format_group_keys(group: Dictionary) -> String:
 		if String(note.get("pattern", "")) == "roll":
 			return "F + J ROLL"
 		if String(note.get("type", "")) == "hold":
-			var span := _note_span_screens(note)
-			if span >= 2:
-				hold_suffix = " HOLD x%d" % span
+			if note.get("pattern", "") == "lock":
+				hold_suffix = " LOCK"
 	var flags := _group_lane_flags(group)
 	var keys: Array[String] = []
 	for lane in Rules.LANE_COUNT:
@@ -2094,7 +2107,7 @@ func _draw_pause_overlay() -> void:
 	_draw_centered_text("ESC / P  RESUME       R  RESTART       Q  MENU (DIFFICULTY & SPEED)", 458.0, 24, COLOR_GOLD)
 	_draw_centered_text("F = LEFT HALF     J = RIGHT HALF     /     TAP BALLS ON THE SCAN LINE", 512.0, 20, Color(1.0, 0.9, 0.95, 0.78))
 	_draw_centered_text("LIGHT BLUE = LINE UP     DEEP BLUE = LINE DOWN     /     LINKED BALLS = CHORD", 544.0, 20, Color(1.0, 0.9, 0.95, 0.78))
-	_draw_centered_text("HOLD: PRESS ON HEAD, RELEASE ON TAIL (RELEASE TIMING COUNTS)", 576.0, 20, Color(1.0, 0.9, 0.95, 0.78))
+	_draw_centered_text("HOLD   RELEASE ON TAIL       /       LOCK   KEEP HELD UNTIL CLEAR", 576.0, 20, Color(1.0, 0.9, 0.95, 0.78))
 	if String(_session.roll_input_mode) == "hold_both":
 		_draw_centered_text("ROLL: PRESS F + J ON THE HEAD AND KEEP BOTH HELD THROUGH THE CHARGE", 608.0, 20, Color(1.0, 0.9, 0.95, 0.78))
 	else:

@@ -448,6 +448,13 @@ func _advance_hold(note: Dictionary, audio_time_sec: float, lane_down: Array) ->
 	var is_down := lane >= 0 and lane < lane_down.size() and bool(lane_down[lane])
 	var end_time := float(note["time_sec"]) + float(note["duration_sec"])
 	var head_grade := String(note["head_grade"])
+	if note.get("pattern", "") == "lock":
+		if audio_time_sec >= end_time:
+			note.release_grade = "perfect"
+			_finish_hold(note, end_time, head_grade, true)
+		elif not is_down:
+			_finish_hold(note, audio_time_sec, "miss", false)
+		return
 	var release_window_sec := GameRules.HOLD_RELEASE_HIT_WINDOW_MS / 1000.0
 	if is_down:
 		# The key is still held. Give the player the release window after the
