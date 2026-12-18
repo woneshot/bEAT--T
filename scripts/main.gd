@@ -47,6 +47,8 @@ const COLOR_NOTE_EDGE := Color("#0c0a1a")
 # charts stay readable; full saturation returns as the note approaches the line.
 const NOTE_FAR_TONE := Color("#5d5a72")
 const NOTE_FAR_LIGHT := Color("#8b879f")
+const Practice = preload("res://scripts/gameplay/practice.gd")
+var _practice := Practice.new()
 var _library_poll := 0.0
 var _local_paths := PackedStringArray()
 const NOTE_VIVID_RAMP_END := 0.68
@@ -670,15 +672,34 @@ func _build_session_cache() -> void:
 
 
 func _start_game() -> void:
+	_practice = Practice.new()
+	_audio.pitch_scale = 1.0
+	_prepare_play(_chart, 0.0)
+
+
+func _start_section() -> void:
+	var section := _practice.section(_chart)
+	if section.notes.is_empty():
+		_practice.message = "NO COMPLETE NOTES IN RANGE"
+		_practice.editing = true
+		return
+	_practice.active = true
+	_practice.save_range()
+	_practice.editing = false
+	_audio.pitch_scale = _practice.speed / 100.0
+	_prepare_play(section, maxf(0.0, _practice.start - 0.8))
+
+
+func _prepare_play(source: Dictionary, start_time: float) -> void:
 	if _is_analyzing or _chart.is_empty():
 		return
 	if _audio.stream == null and not _ensure_audio_stream():
 		return
-	_session = SessionScript.new(_chart)
+	_session = SessionScript.new(source)
 	_build_session_cache()
-	_song_time_sec = 0.0
+	_song_time_sec = start_time
 	_paused_song_time_sec = 0.0
-	_countdown_remaining = Settings.START_COUNTDOWN_SECONDS
+	_countdown_remaining = 1.0 if _practice.active else Settings.START_COUNTDOWN_SECONDS
 	_paused_countdown_remaining = 0.0
 	_finish_timer = 0.0
 	_result_recorded = false
@@ -695,12 +716,11 @@ func _begin_playback() -> void:
 	if _session == null or _audio.stream == null:
 		return
 	_countdown_remaining = 0.0
-	_song_time_sec = 0.0
 	_finish_timer = 0.0
 	_screen = ScreenState.PLAYING
 	_audio.stop()
 	_audio.stream_paused = false
-	_audio.play(0.0)
+	_audio.play(_song_time_sec)
 
 
 func _pause_game() -> void:
@@ -722,6 +742,9 @@ func _resume_game() -> void:
 	for lane in Rules.LANE_COUNT:
 		var lane_key: Key = KEY_F if lane == 0 else KEY_J
 		_lane_down[lane] = Input.is_action_pressed(String(Rules.LANE_ACTIONS[lane])) or Input.is_physical_key_pressed(lane_key)
+	if _practice.active and _paused_song_time_sec >= _practice.end:
+		_start_section()
+		return
 	if _paused_screen == ScreenState.COUNTDOWN:
 		_countdown_remaining = _paused_countdown_remaining
 		_screen = ScreenState.COUNTDOWN
@@ -735,7 +758,7 @@ func _finish_game() -> void:
 	_audio.stream_paused = false
 	_countdown_remaining = 0.0
 	_screen = ScreenState.RESULT
-	if not _result_recorded and _session != null and bool(_session.finished):
+	if not _practice.active and not _result_recorded and _session != null and bool(_session.finished):
 		_result_recorded = true
 		ResultStore.record_result(_chart, _session, _seed)
 	for lane in Rules.LANE_COUNT:
@@ -745,6 +768,8 @@ func _finish_game() -> void:
 
 
 func _go_to_menu() -> void:
+	_practice = Practice.new()
+	_audio.pitch_scale = 1.0
 	_audio.stop()
 	_audio.stream_paused = false
 	_session = null
@@ -773,8 +798,7 @@ func _raw_audio_position_sec() -> float:
 	if not _audio.playing:
 		return _song_time_sec
 	var position := _audio.get_playback_position()
-	position += AudioServer.get_time_since_last_mix()
-	position -= AudioServer.get_output_latency()
+	position += (AudioServer.get_time_since_last_mix() - AudioServer.get_output_latency()) * _audio.pitch_scale
 	return clampf(position, 0.0, float(_chart.get("duration_sec", 0.0)))
 
 
@@ -874,6 +898,9 @@ func _input(event: InputEvent) -> void:
 		elif _key_matches(key, KEY_BRACKETRIGHT) or _key_matches(key, KEY_EQUAL):
 			_adjust_offset(Settings.AUDIO_OFFSET_STEP_MS)
 	elif _screen == ScreenState.PAUSED:
+		if _practice_input(key):
+			get_viewport().set_input_as_handled()
+			return
 		if _key_matches(key, KEY_ESCAPE) or _key_matches(key, KEY_P):
 			_resume_game()
 		elif _key_matches(key, KEY_R):
@@ -885,6 +912,49 @@ func _input(event: InputEvent) -> void:
 			_start_game()
 		elif _key_matches(key, KEY_ESCAPE) or _key_matches(key, KEY_Q):
 			_go_to_menu()
+
+
+func _practice_input(key: InputEventKey) -> bool:
+	var duration := float(_chart.duration_sec)
+	if _key_matches(key, KEY_BACKSPACE):
+		_practice.recent(_paused_song_time_sec, duration)
+		_start_section()
+		return true
+	if _key_matches(key, KEY_T):
+		if _practice.editing:
+			_practice.cancel()
+			return true
+		if not _practice.active:
+			_practice.recent(_paused_song_time_sec, duration)
+		_practice.editing = not _practice.editing
+		return true
+	if not _practice.editing:
+		return false
+	if _key_matches(key, KEY_LEFT) or _key_matches(key, KEY_RIGHT):
+		var step := 10.0 if key.ctrl_pressed else 1.0
+		_practice.adjust(-step if _key_matches(key, KEY_LEFT) else step, key.shift_pressed, duration)
+	elif _key_matches(key, KEY_UP) or _key_matches(key, KEY_DOWN):
+		_practice.speed = clampi(_practice.speed + (5 if _key_matches(key, KEY_UP) else -5), 50, 100)
+	elif _key_matches(key, KEY_L):
+		_practice.loop = not _practice.loop
+	elif _key_matches(key, KEY_ENTER):
+		_start_section()
+	elif _key_matches(key, KEY_ESCAPE):
+		_practice.cancel()
+	elif _key_matches(key, KEY_Q):
+		_go_to_menu()
+	elif _key_matches(key, KEY_R):
+		_start_game()
+	return true
+
+
+func _complete_section() -> void:
+	_practice.previous = _practice.report(_session.notes).label
+	if _practice.loop:
+		_start_section()
+	else:
+		_pause_game()
+		_practice.editing = true
 
 
 func _key_matches(key: InputEventKey, code: Key) -> bool:
@@ -943,14 +1013,20 @@ func _process(delta: float) -> void:
 		if _audio.playing:
 			_sync_song_clock()
 			_session.advance(_song_time_sec, _lane_down)
-			if _session.finished:
+			if _practice.active:
+				if _song_time_sec >= _practice.end + 0.30:
+					_complete_section()
+			elif _session.finished:
 				_finish_timer += delta
 				if _finish_timer >= 0.32:
 					_finish_game()
 		else:
 			_song_time_sec = maxf(_song_time_sec, float(_chart["duration_sec"]))
 			_session.advance(_song_time_sec + Rules.HIT_WINDOW_MS / 1000.0 + 0.05, _lane_down)
-			_finish_game()
+			if _practice.active:
+				_complete_section()
+			else:
+				_finish_game()
 	queue_redraw()
 
 
@@ -2108,6 +2184,12 @@ func _draw_hud(pulse: float) -> void:
 		Settings.chart_seed_label(int(gen.get("seed", _seed))))
 
 
+	if _practice.active:
+		_draw_centered_text("PRACTICE   %d%%    %.0f - %.0f s" % [roundi(_audio.pitch_scale * 100), _practice.start, _practice.end], 945, 21, COLOR_GOLD)
+		if _screen == ScreenState.COUNTDOWN:
+			_draw_centered_text(_practice.previous, 760, 22, COLOR_GOLD)
+
+
 func _draw_countdown_overlay() -> void:
 	_skin.draw_countdown(_countdown_remaining, _backdrop.enabled)
 
@@ -2115,18 +2197,40 @@ func _draw_countdown_overlay() -> void:
 func _draw_pause_overlay() -> void:
 	draw_rect(Rect2(0.0, 0.0, 1920.0, 1080.0), Color(0.025, 0.01, 0.05, 0.78), true)
 	_draw_panel(Rect2(535.0, 260.0, 850.0, 520.0), Color("#1b0b2b"), Color(1.0, 0.34, 0.69, 0.72), 32)
+	if _practice.editing:
+		_draw_practice_panel()
+		return
 	_draw_centered_text("PAUSED", 380.0, 64, COLOR_PINK_LIGHT)
 	_draw_centered_text("ESC / P  RESUME       R  RESTART       Q  MENU (DIFFICULTY & SPEED)", 458.0, 24, COLOR_GOLD)
 	_draw_centered_text("F = LEFT HALF     J = RIGHT HALF     /     TAP BALLS ON THE SCAN LINE", 512.0, 20, Color(1.0, 0.9, 0.95, 0.78))
-	_draw_centered_text("LIGHT BLUE = LINE UP     DEEP BLUE = LINE DOWN     /     LINKED BALLS = CHORD", 544.0, 20, Color(1.0, 0.9, 0.95, 0.78))
+	_draw_centered_text("MINT = LINE UP     PINK = LINE DOWN     /     LINKED BALLS = CHORD", 544.0, 20, Color(1.0, 0.9, 0.95, 0.78))
 	_draw_centered_text("HOLD   RELEASE ON TAIL       /       LOCK   KEEP HELD UNTIL CLEAR", 576.0, 20, Color(1.0, 0.9, 0.95, 0.78))
 	if String(_session.roll_input_mode) == "hold_both":
 		_draw_centered_text("ROLL: PRESS F + J ON THE HEAD AND KEEP BOTH HELD THROUGH THE CHARGE", 608.0, 20, Color(1.0, 0.9, 0.95, 0.78))
 	else:
 		_draw_centered_text("ROLL: ALTERNATE F-J-F-J", 608.0, 20, Color(1.0, 0.9, 0.95, 0.78))
 	_draw_centered_text("TRANSFER: GOLD FLOW — RELEASE SOURCE KEY ON TAIL + PRESS TARGET KEY", 636.0, 20, Color(1.0, 0.9, 0.95, 0.78))
-	_draw_centered_text("Audio clock and note states are frozen until you resume.", 672.0, 18, Color(1.0, 0.86, 0.93, 0.6))
+	_draw_centered_text("T   PRACTICE SETTINGS          BACKSPACE   REPLAY LAST 10 SECONDS", 672.0, 18, Color(1.0, 0.86, 0.93, 0.6))
 	_draw_centered_text("Score %07d    Combo %d    %.2f%%" % [int(_session.million_score()), int(_session.combo), float(_session.accuracy())], 720.0, 26, COLOR_CYAN)
+
+
+func _draw_practice_panel() -> void:
+	_draw_centered_text("PRACTICE", 333, 44, COLOR_PINK_LIGHT)
+	_draw_centered_text("A   %.0fs       B   %.0fs       %d%%       LOOP  %s" % [
+		_practice.start, _practice.end, _practice.speed, "ON" if _practice.loop else "OFF"], 395, 29, COLOR_GOLD)
+	_draw_centered_text("LEFT / RIGHT   A      SHIFT + LEFT / RIGHT   B      CTRL   10s STEP", 440, 18, Color.WHITE)
+	_draw_centered_text("UP / DOWN   SPEED       L   LOOP       ENTER   PLAY       ESC   BACK", 475, 18, Color.WHITE)
+	var report := _practice.report(_session.notes)
+	_draw_centered_text(report.label, 535, 22, COLOR_PINK_LIGHT)
+	draw_line(Vector2(960, 568), Vector2(960, 665), Color.WHITE, 2)
+	for lane in 2:
+		var y := 590.0 + lane * 48.0
+		_draw_text(Vector2(610, y + 6), Rules.LANE_KEYS[lane], 21, COLOR_GOLD)
+		draw_line(Vector2(660, y), Vector2(1260, y), Color(Color.WHITE, 0.35), 2)
+	for point: Vector2 in report.dots:
+		draw_circle(Vector2(960 + clampf(point.x, -150, 150) * 2, 590 + point.y * 48), 4, Color(SIDE_COLORS[int(point.y)], 0.72))
+	_draw_centered_text("EARLY  -150 ms                         0                         +150 ms  LATE", 693, 17, Color.WHITE)
+	_draw_centered_text(_practice.message if not _practice.message.is_empty() else "R   FULL RESTART        Q   MENU        /        UNRANKED", 748, 19, COLOR_GOLD)
 
 
 func _draw_result_overlay() -> void:

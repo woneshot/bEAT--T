@@ -408,7 +408,31 @@ func _run() -> void:
 		"fixture MP3 clock advances (%.3f -> %.3f)" % [fixture_time_a, fixture_time_b]
 	)
 
+	main._pause_game()
+	var setup := InputEventKey.new()
+	setup.pressed = true
+	setup.keycode = KEY_T
+	main._input(setup)
+	_check(main._practice.editing, "practice controls open from pause")
+	main._practice.start = 4.0
+	main._practice.end = 9.0
+	main._practice.speed = 75
+	setup.keycode = KEY_ENTER
+	main._input(setup)
+	_check(main._practice.active and audio.pitch_scale == 0.75, "training speed applied")
+	_check(main._session.total_notes > 0 and main._session.total_notes < fixture_notes, "practice selects a subset")
+	main._begin_playback()
+	await create_timer(0.25).timeout
+	_check(main._song_time_sec > 3.2 and main._song_time_sec < 4.0, "practice seeks with lead-in")
+	var first_session: RefCounted = main._session
+	main._complete_section()
+	_check(main._session != first_session and main._screen == 4 and not main._result_recorded, "loop starts clean without ranking")
+	main._begin_playback()
+	main._practice.loop = false
+	main._complete_section()
+	_check(main._screen == 2 and main._practice.editing, "one-shot training opens report")
 	main.call("_go_to_menu")
+	_check(audio.pitch_scale == 1.0 and not main._practice.active, "leaving practice restores normal speed")
 	_check(main.get("_session") == null, "menu transition clears active session")
 	_check(audio != null and not audio.playing, "menu transition stops playback")
 	_check(hub == null or hub.visible, "Hub returns when gameplay exits to menu")

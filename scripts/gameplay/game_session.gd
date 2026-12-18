@@ -493,7 +493,6 @@ func _grade_rank(grade: String) -> int:
 func _finish_hold(note: Dictionary, audio_time_sec: float, grade: String, is_hit: bool) -> void:
 	note["resolved_at_sec"] = audio_time_sec
 	note["grade"] = grade
-	note["delta_ms"] = 0.0
 	if is_hit:
 		note["state"] = "hit"
 		_record_hit(grade)
