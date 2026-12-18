@@ -57,6 +57,9 @@ func _run() -> void:
 	await process_frame
 	var audio := main.get("_audio") as AudioStreamPlayer
 	var hub := main.get_node_or_null("Hub") as Control
+	var saved_path := String(main.get("_loaded_track_path"))
+	var expected: String = Settings.LOCAL_SNAKE_EYES_AUDIO if FileAccess.file_exists(Settings.LOCAL_SNAKE_EYES_AUDIO) else String(main._menu_tracks[0].path)
+	main._select_track_index(TrackLibrary.index_of_path(main._menu_tracks, expected))
 	var loaded_path := String(main.get("_loaded_track_path"))
 	_check(int(main.get("_screen")) == 0, "app opens on the menu")
 	_check(not bool(main.get("_is_analyzing")), "startup does not run heavy analysis")
@@ -240,11 +243,11 @@ func _run() -> void:
 		for note_v: Variant in chart.get("notes", []):
 			var note: Dictionary = note_v
 			var note_time := float(note["time_sec"])
-			if note_time <= 20.0:
+			if note_time < 3.0:
 				intro_notes += 1
 			if note_time >= 108.0 and note_time <= 132.0:
 				breakdown_notes += 1
-		_check(intro_notes > 0, "Snake Eyes intro has notes (%d)" % intro_notes)
+		_check(intro_notes == 0, "Snake Eyes starts with three seconds clear (%d)" % intro_notes)
 		_check(breakdown_notes > 0, "Snake Eyes breakdown has notes (%d)" % breakdown_notes)
 	else:
 		_check(int(chart.get("stats", {}).get("note_count", 0)) > 0, "default calculated chart has notes")
@@ -387,7 +390,7 @@ func _run() -> void:
 	var fixture_chart: Dictionary = main.get("_chart")
 	audio = main.get("_audio") as AudioStreamPlayer
 	var fixture_notes := int(fixture_chart.get("stats", {}).get("note_count", 0))
-	_check(fixture_notes >= 30 and fixture_notes <= 44, "loaded MP3 produces its own generated chart (%d notes)" % fixture_notes)
+	_check(fixture_notes >= 24 and fixture_notes <= 44 and fixture_chart.notes[0].time_sec >= 3.0, "loaded MP3 produces its own generated chart (%d notes)" % fixture_notes)
 	_check(audio != null and audio.stream != null, "calculated fixture attaches an audio stream")
 	main.call("_start_game")
 	_check(int(main.get("_screen")) == 4, "calculated fixture starts a countdown before playback")
@@ -441,7 +444,7 @@ func _run() -> void:
 		"cached restore does not rebuild the chart or add cache entries"
 	)
 
-	var target_index := 1 if menu_tracks.size() > 1 else 0
+	var target_index := menu_tracks.size() - 1
 	var target_path := String((menu_tracks[target_index] as Dictionary).get("path", ""))
 	main.call("_select_track_index", target_index)
 	_check(String(main.get("_loaded_track_path")) == target_path, "track selector selects a library track without analyzing")
@@ -462,6 +465,9 @@ func _run() -> void:
 	var selected_audio := main.get("_audio") as AudioStreamPlayer
 	_check(selected_audio != null and selected_audio.stream != null, "selected library track attaches an audio stream after CALCULATE")
 
+	main._load_default_track()
+	_check(main._loaded_track_path == target_path, "last library selection persists")
+	main._select_track_index(TrackLibrary.index_of_path(main._menu_tracks, saved_path))
 	if _failed == 0:
 		print("APP FLOW PASSED (%d checks)" % _passed)
 		quit(0)

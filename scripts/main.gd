@@ -47,7 +47,8 @@ const COLOR_NOTE_EDGE := Color("#0c0a1a")
 # charts stay readable; full saturation returns as the note approaches the line.
 const NOTE_FAR_TONE := Color("#5d5a72")
 const NOTE_FAR_LIGHT := Color("#8b879f")
-const NOTE_FAR_ALPHA := 0.42
+var _library_poll := 0.0
+var _local_paths := PackedStringArray()
 const NOTE_VIVID_RAMP_END := 0.68
 const HOLD_TRACK_EDGE_WIDTH := 28.0
 const HOLD_TRACK_BODY_WIDTH := 18.0
@@ -128,6 +129,7 @@ func _ready() -> void:
 	_speed = Settings.load_speed(_difficulty)
 	_seed = Settings.load_chart_seed()
 	_menu_tracks = Library.build_menu_tracks()
+	_local_paths = Library.local_files()
 	_audio = AudioStreamPlayer.new()
 	add_child(_audio)
 	_setup_file_dialog()
@@ -290,7 +292,12 @@ func _load_default_track() -> void:
 			"license": "CC BY 4.0",
 			"source_url": "",
 		})
-	var preferred_index := Library.index_of_path(_menu_tracks, Settings.LOCAL_SNAKE_EYES_AUDIO)
+	var config := ConfigFile.new()
+	config.load(Settings.SETTINGS_PATH)
+	var last := String(config.get_value("library", "selected", ""))
+	var preferred_index := Library.index_of_path(_menu_tracks, last)
+	if preferred_index < 0:
+		preferred_index = Library.index_of_path(_menu_tracks, Settings.LOCAL_SNAKE_EYES_AUDIO)
 	if preferred_index < 0 and not _menu_tracks.is_empty():
 		preferred_index = 0
 	if preferred_index >= 0 and _select_track_index(preferred_index):
@@ -330,6 +337,11 @@ func _apply_track_selection(path: String, title: String, artist: String, metadat
 	_audio.stream_paused = false
 	_audio.stream = null
 	_audio_track_path = ""
+	if Library.index_of_path(_menu_tracks, path) >= 0:
+		var config := ConfigFile.new()
+		config.load(Settings.SETTINGS_PATH)
+		config.set_value("library", "selected", path)
+		config.save(Settings.SETTINGS_PATH)
 	_loaded_track_path = path
 	_track_title = title if not title.is_empty() else Pipeline.title_from_path(path)
 	_track_artist = artist
@@ -905,6 +917,19 @@ func _process(delta: float) -> void:
 		_hub.set_calculation_elapsed(_calc_elapsed_sec)
 		return
 	if _screen == ScreenState.MENU:
+		_library_poll -= delta
+		if _library_poll <= 0.0:
+			_library_poll = 2.0
+			var paths := Library.local_files()
+			if paths != _local_paths:
+				var removed := _local_paths.has(_loaded_track_path) and not paths.has(_loaded_track_path)
+				_local_paths = paths
+				_menu_tracks = Library.build_menu_tracks()
+				_track_index = Library.index_of_path(_menu_tracks, _loaded_track_path)
+				if removed:
+					_load_default_track()
+				else:
+					_refresh_hub()
 		return
 	if _screen == ScreenState.COUNTDOWN and _session != null:
 		_countdown_remaining -= delta
@@ -1006,7 +1031,7 @@ func _draw_field() -> void:
 	# peak when the line crosses the centre so crowded fast charts stay readable.
 	var visible_notes: Array[Dictionary] = []
 	var notes: Array = _session.notes
-	var appear_window := Settings.NOTE_APPEAR_SECONDS + 0.001
+	var appear_window := float(Settings.NOTE_LEAD[_difficulty]) + 0.001
 	var window_start := maxf(0.0, _song_time_sec - Rules.HIT_WINDOW_MS / 1000.0 - 0.05)
 	var scan_index := _lower_bound_note_time(notes, window_start)
 	while scan_index < notes.size():
@@ -1042,6 +1067,15 @@ func _draw_field() -> void:
 			return int(a["lane"]) < int(b["lane"])
 		return float(a["remaining"]) > float(b["remaining"])
 	)
+	# Connections always sit behind heads, including earlier and later passes.
+	for entry in visible_notes:
+		var head: Dictionary = entry.note
+		if head.lane != 0 or head.type != "tap" or entry.state != "pending":
+			continue
+		var partner := _chord_partner(head)
+		if not partner.is_empty() and partner.state == "pending":
+			var progress := clampf(1.0 - float(entry.remaining) / appear_window, 0.0, 1.0)
+			_draw_chord_link(_note_screen_position(head, timeline), _note_screen_position(partner, timeline), _note_appear_alpha(progress), progress)
 	for entry_v: Variant in visible_notes:
 		var entry: Dictionary = entry_v
 		var note: Dictionary = entry["note"]
@@ -1057,7 +1091,7 @@ func _draw_field() -> void:
 		var pattern := String(note.get("pattern", ""))
 		var grow := 1.0
 		if note_state == "pending":
-			grow = clampf(1.0 - remaining / maxf(Settings.NOTE_APPEAR_SECONDS, 0.001), 0.0, 1.0)
+			grow = clampf(1.0 - remaining / maxf(float(Settings.NOTE_LEAD[_difficulty]), 0.001), 0.0, 1.0)
 		var scale := lerpf(Settings.NOTE_START_SCALE, 1.0, grow)
 		var vivid := 1.0 if note_state == "holding" else _note_vividness(grow)
 		var appear_alpha := 1.0 if note_state == "holding" else _note_appear_alpha(grow)
@@ -1076,10 +1110,6 @@ func _draw_field() -> void:
 		# original head ball disappears once the scan line has passed it.
 		if note_state == "holding":
 			continue
-		if not is_hold and int(note["lane"]) == 0:
-			var partner := _chord_partner(note)
-			if not partner.is_empty():
-				_draw_chord_link(note_pos, _note_screen_position(partner, timeline), appear_alpha, vivid)
 		_draw_note_ball(
 			note_pos,
 			radius,
@@ -1134,6 +1164,13 @@ func _draw_field() -> void:
 
 	# High-contrast scan line across both halves.
 	var line_y: float = timeline.line_y(_song_time_sec, SCAN_TOP, SCAN_BOTTOM)
+	var until_turn := timeline.pass_bounds(current_pass).y - _song_time_sec
+	if until_turn < 0.18 and current_pass + 1 < timeline.passes.size():
+		var down := timeline.is_downward(current_pass)
+		var edge_y := SCAN_BOTTOM if down else SCAN_TOP
+		var tint := COLOR_NOTE_UP if down else COLOR_NOTE_DOWN
+		draw_line(Vector2(field_left, edge_y), Vector2(field_right, edge_y),
+			Color(tint, 0.36 * (1.0 - until_turn / 0.18)), 3.0)
 	_skin.draw_scan(FIELD_RECT, line_y, timeline.is_downward(current_pass))
 
 	# Big F / J pads under each half.
@@ -1217,10 +1254,10 @@ func _place_note(note: Dictionary, nearby: Array[Dictionary]) -> void:
 	var obstacles: Array[Vector2] = []
 	for i in range(nearby.size() - 1, -1, -1):
 		var old := nearby[i]
-		if t > float(old["end"]) + Settings.NOTE_APPEAR_SECONDS + Rules.HIT_WINDOW_MS / 1000.0:
+		if t > float(old["end"]) + float(Settings.NOTE_LEAD[_difficulty]) + Rules.HIT_WINDOW_MS / 1000.0:
 			nearby.remove_at(i)
 		elif int(old["lane"]) == lane:
-			var dy := 0.0 if bool(old["hold"]) else absf(y - float(old["y"]))
+			var dy := 0.0 if bool(old["hold"]) or note.type == "hold" else absf(y - float(old["y"]))
 			obstacles.append(Vector2(float(old["x"]), dy))
 	var left := FIELD_RECT.position.x + lane * HALF_WIDTH
 	var x := _clear_note_x(_note_x_for(note), left, obstacles)
@@ -1281,7 +1318,7 @@ func _note_vividness(grow: float) -> float:
 func _note_appear_alpha(grow: float) -> float:
 	var clean_grow := clampf(grow, 0.0, 1.0)
 	var fade_in := smoothstep(0.0, 0.08, clean_grow)
-	var presence := lerpf(NOTE_FAR_ALPHA, 1.0, smoothstep(0.0, 0.45, clean_grow))
+	var presence := lerpf(float(Settings.NOTE_OPACITY[_difficulty]), 1.0, smoothstep(0.22, 0.73, clean_grow))
 	return fade_in * presence
 
 
@@ -1619,7 +1656,7 @@ func _draw_hold_release_target(
 func _draw_roll_chains(timeline: ScanTimeline) -> void:
 	if _session == null or String(_session.roll_input_mode) != "hold_both":
 		return
-	var appear_sec := maxf(Settings.NOTE_APPEAR_SECONDS, 0.001)
+	var appear_sec := maxf(float(Settings.NOTE_LEAD[_difficulty]), 0.001)
 	var left_x := _note_x_for({"lane": 0, "x_offset": 0.72})
 	var right_x := _note_x_for({"lane": 1, "x_offset": 0.28})
 	var field_top := SCAN_TOP
@@ -1830,9 +1867,11 @@ func _active_transfer_hint() -> Dictionary:
 
 
 func _draw_chord_link(a: Vector2, b: Vector2, alpha: float, vivid: float) -> void:
-	draw_line(a, b, Color(COLOR_NOTE_EDGE, lerpf(0.34, 0.88, vivid) * alpha), lerpf(7.0, 16.0, vivid), true)
-	draw_line(a, b, Color(NOTE_FAR_LIGHT.lerp(COLOR_PINK_LIGHT, vivid), lerpf(0.18, 0.40, vivid) * alpha), lerpf(4.0, 10.0, vivid), true)
-	draw_line(a, b, Color(1.0, 0.98, 1.0, lerpf(0.28, 0.95, vivid) * alpha), lerpf(2.0, 4.8, vivid), true)
+	var tint := Color(COLOR_PINK_LIGHT, alpha * lerpf(0.18, 0.8, vivid))
+	draw_dashed_line(a, b, tint, 2.5, 10.0)
+	var mid := (a + b) * 0.5
+	draw_colored_polygon(PackedVector2Array([mid + Vector2.UP * 7, mid + Vector2.RIGHT * 7,
+		mid + Vector2.DOWN * 7, mid + Vector2.LEFT * 7]), tint)
 
 
 func _draw_roll_mark(pos: Vector2, lane: int, radius: float, alpha: float, vivid: float) -> void:

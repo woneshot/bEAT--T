@@ -3,6 +3,7 @@ extends RefCounted
 
 const Settings = preload("res://scripts/gameplay/game_settings.gd")
 
+const LOCAL_DIR := "res://assets/audio/local/"
 const CATALOG_PATH := "res://assets/audio/library/catalog.json"
 const LIBRARY_DIR := "res://assets/audio/library/"
 
@@ -39,8 +40,31 @@ static func load_bundled_tracks() -> Array[Dictionary]:
 	return tracks
 
 
+static func local_files() -> PackedStringArray:
+	var paths := PackedStringArray()
+	if DirAccess.dir_exists_absolute(LOCAL_DIR):
+		for file in DirAccess.get_files_at(LOCAL_DIR):
+			if file.get_extension().to_lower() in ["mp3", "wav", "ogg"]:
+				paths.append(LOCAL_DIR + file)
+	return paths
+
+
 static func build_menu_tracks() -> Array[Dictionary]:
-	var tracks := load_bundled_tracks()
+	var tracks: Array[Dictionary] = []
+	for path in local_files():
+		if path == Settings.LOCAL_SNAKE_EYES_AUDIO:
+			continue
+		var stem := path.get_file().get_basename().replace("_", " ").strip_edges()
+		var tags := _local_tags(path)
+		var parts := stem.split(" - ", false, 1)
+		tracks.append({
+			"id": "local_" + path.md5_text(), "path": path,
+			"title": tags.get("title", parts[-1] if not parts.is_empty() else stem),
+			"artist": tags.get("artist", parts[0] if parts.size() == 2 else "Local"),
+			"genre": path.get_extension().to_upper(), "bpm_hint": 0,
+			"length_hint": "", "license": "", "source_url": "",
+		})
+	tracks.append_array(load_bundled_tracks())
 	if FileAccess.file_exists(Settings.LOCAL_SNAKE_EYES_AUDIO):
 		tracks.push_front({
 			"id": "local_snake_eyes",
@@ -68,3 +92,45 @@ static func metadata_for_path(tracks: Array[Dictionary], path: String) -> Dictio
 	if index < 0:
 		return {}
 	return tracks[index]
+
+
+static func _local_tags(path: String) -> Dictionary:
+	if path.get_extension().to_lower() != "mp3":
+		var stream := TrackPipeline.load_audio_stream(path)
+		return stream.call("get_tags") if stream != null and stream.has_method("get_tags") else {}
+	# Read only text frames in ID3v2.3/4, skipping embedded images.
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null or file.get_length() < 10 or file.get_buffer(3).get_string_from_ascii() != "ID3":
+		return {}
+	var version := file.get_8()
+	if version not in [3, 4]:
+		return {}
+	file.seek(6)
+	var limit := mini(file.get_length(), 10 + _tag_size(file, 7))
+	var tags := {}
+	while file.get_position() + 10 <= limit:
+		var frame := file.get_buffer(4).get_string_from_ascii()
+		var size := _tag_size(file, 7 if version == 4 else 8)
+		file.get_16()
+		var end := file.get_position() + size
+		if size <= 0 or end > limit:
+			break
+		if frame in ["TIT2", "TPE1"] and size < 4096:
+			var encoding := file.get_8()
+			var raw := file.get_buffer(size - 1)
+			var value := ""
+			match encoding:
+				0: value = raw.get_string_from_ascii()
+				1: value = raw.get_string_from_utf16()
+				3: value = raw.get_string_from_utf8()
+			if not value.strip_edges().is_empty():
+				tags["title" if frame == "TIT2" else "artist"] = value.strip_edges()
+		file.seek(end)
+	return tags
+
+
+static func _tag_size(file: FileAccess, bits: int) -> int:
+	var size := 0
+	for i in 4:
+		size = (size << bits) | file.get_8()
+	return size

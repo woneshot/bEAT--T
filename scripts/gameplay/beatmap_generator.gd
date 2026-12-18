@@ -10,7 +10,7 @@ const LEVEL_GROOVE := 1
 const LEVEL_PEAK := 2
 const ENGINE_NAME := "musical_intelligence_chart_v2"
 const GENERATOR_VERSION := 2
-const GRAMMAR_VERSION := 2
+const GRAMMAR_VERSION := 3
 const USER_SEEDS := [101, 202, 303]
 const SEED_PROFILE_NAMES := ["melodic_arc", "groove_pulse", "ensemble_weave"]
 
@@ -894,6 +894,8 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		true
 	)
 
+	if notes.is_empty():
+		return _failure("No playable notes after the three-second intro.")
 	notes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var at := float(a["time_sec"])
 		var bt := float(b["time_sec"])
@@ -1638,6 +1640,10 @@ static func _assign_lanes_musical(
 		var time_sec := float(group["time"])
 		var role := String(group.get("role", "UNKNOWN"))
 		var pattern := String(group.get("pattern", ""))
+		if time_sec < Settings.INTRO_SECONDS:
+			if pattern == "transfer":
+				skip_next_transfer = not skip_next_transfer
+			continue
 		var motif_id := int(group.get("motif_id", -1))
 		var motif_key := ""
 		if motif_id >= 0:

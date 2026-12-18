@@ -83,7 +83,7 @@ func _test_rules() -> void:
 	_check(Rules.judge_hold_release_delta(190.01) == "hit", "hold release outside good is hit")
 	_check(Rules.judge_hold_release_delta(-280.0) == "hit", "hold release hit boundary")
 	_check(Rules.judge_hold_release_delta(280.01) == "miss", "hold release outside hit is miss")
-	_check(Settings.NOTE_APPEAR_SECONDS > 1.0 and Settings.NOTE_APPEAR_SECONDS < 2.0, "balls start growing in advance before the scan line arrives")
+	_check(Settings.NOTE_LEAD.extra == 0.90 and Settings.NOTE_LEAD.high == 1.05, "balls start growing in advance before the scan line arrives")
 	_check(Settings.NOTE_START_SCALE > 0.0 and Settings.NOTE_START_SCALE < 1.0, "approaching balls start smaller than full size")
 	_check(Rules.score_for_grade("perfect") == 1000, "perfect score")
 	_check(Rules.score_for_grade("good") == 700, "good score")
@@ -562,10 +562,9 @@ func _test_track_library() -> void:
 	_check(genres.size() == 5, "bundled library covers five distinct genres")
 	_check(metadata_ok, "bundled tracks exist and carry license and source metadata")
 	var menu_tracks := Library.build_menu_tracks()
-	if FileAccess.file_exists(Settings.LOCAL_SNAKE_EYES_AUDIO):
-		_check(menu_tracks.size() == 6 and String(menu_tracks[0]["path"]) == Settings.LOCAL_SNAKE_EYES_AUDIO, "local Snake Eyes is prepended to the bundled menu library")
-	else:
-		_check(menu_tracks.size() == 5, "bundled menu library remains available without Snake Eyes")
+	_check(menu_tracks.size() == bundled.size() + Library.local_files().size(), "menu includes all local tracks")
+	for path in Library.local_files():
+		_check(Library.index_of_path(menu_tracks, path) >= 0, "local track appears in menu")
 	_check(String(Library.metadata_for_path(menu_tracks, String(bundled[0]["path"])).get("genre", "")) == String(bundled[0]["genre"]), "track metadata resolves by resource path")
 
 
@@ -1297,6 +1296,7 @@ func _check_pattern_constraints(chart: Dictionary, label: String, options: Dicti
 			last_chord_time = group_time
 			previous_single_lane = -1
 		previous_time = group_time
+	_check(not notes.is_empty() and notes[0].time_sec >= 3.0, label + ": three-second intro")
 	_check(ordered, label + ": notes are ordered")
 	_check(unique_ids, label + ": note ids are unique")
 	_check(lanes_valid, label + ": lanes are in range")
