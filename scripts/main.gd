@@ -1152,8 +1152,6 @@ func _draw_field() -> void:
 			draw_rect(Rect2(half_x + 7.0, field_top + 7.0, HALF_WIDTH - 14.0, FIELD_RECT.size.y - 14.0), Color(SIDE_COLORS[lane], 0.05), true)
 
 	var hold_both_rolls := _session != null and String(_session.roll_input_mode) == "hold_both"
-	if hold_both_rolls:
-		_draw_roll_chains(timeline)
 
 	# Far notes are drawn first and kept muted; scale, saturation and opacity all
 	# peak when the line crosses the centre so crowded fast charts stay readable.
@@ -1186,6 +1184,8 @@ func _draw_field() -> void:
 				"remaining": 0.0,
 				"lane": int(hold_note["lane"]),
 			})
+	if hold_both_rolls:
+		_append_dual_holds(visible_notes, timeline, appear_window)
 	visible_notes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var a_hold := String(a["state"]) == "holding"
 		var b_hold := String(b["state"]) == "holding"
@@ -1786,21 +1786,25 @@ func _draw_hold_release_target(
 		)
 
 
-func _draw_roll_chains(timeline: ScanTimeline) -> void:
-	var lead := float(Settings.NOTE_LEAD[_difficulty])
+# Each hand uses the exact same head, rail, cursor and release target as a solo hold.
+# The two visual notes share one chain clock and never enter the scoring list.
+func _append_dual_holds(visible_notes: Array[Dictionary], timeline: ScanTimeline, lead: float) -> void:
 	for chain: Dictionary in _session.roll_chains:
 		var active: bool = chain.state == "active"
-		if not active and (chain.state != "pending" or chain.start_sec > _song_time_sec + lead):
-			continue
 		var start := float(chain.start_sec)
-		var finish := float(chain.end_sec)
-		var now := clampf(_song_time_sec, start, finish) if active else start
-		var alpha := 1.0 if active else _note_appear_alpha(1.0 - (start - _song_time_sec) / lead)
-		var x := FIELD_RECT.get_center().x
-		var head := Vector2(x, timeline.line_y(now, SCAN_TOP, SCAN_BOTTOM))
-		var tail := Vector2(x, timeline.line_y(finish, SCAN_TOP, SCAN_BOTTOM))
-		var tone := COLOR_NOTE_DOWN if timeline.is_downward(timeline.pass_index_for_time(start)) else COLOR_NOTE_UP
-		_skin.draw_dual_hold(head, tail, tone, alpha, active, chain.released, _song_time_sec)
+		if not active and (chain.state != "pending" or start > _song_time_sec + lead):
+			continue
+		var state := "holding" if active else "pending"
+		for lane in 2:
+			if chain.released[lane]:
+				continue
+			var note := {
+				"lane": lane, "type": "hold", "state": state, "pattern": "",
+				"time_sec": start, "duration_sec": float(chain.end_sec) - start,
+				"pass_index": timeline.pass_index_for_time(start), "x_offset": 0.5,
+			}
+			visible_notes.append({"note": note, "state": state, "lane": lane,
+				"remaining": 0.0 if active else maxf(0.0, start - _song_time_sec)})
 
 
 func _chord_partner(note: Dictionary) -> Dictionary:
@@ -1949,11 +1953,13 @@ func _group_lane_flags(group: Dictionary) -> Array[bool]:
 
 func _format_group_keys(group: Dictionary) -> String:
 	var notes: Array = group.get("notes", [])
+	if notes.size() == 2 and notes[0].type == "hold" and notes[1].type == "hold":
+		return "DOUBLE HOLD"
 	var hold_suffix := ""
 	for note_v: Variant in notes:
 		var note: Dictionary = note_v
 		if String(note.get("pattern", "")) == "roll":
-			return "F + J HOLD"
+			return "DOUBLE HOLD"
 		if String(note.get("type", "")) == "hold":
 			if note.get("pattern", "") == "lock":
 				hold_suffix = " LOCK"
@@ -2010,7 +2016,7 @@ func _upcoming_group_labels(
 			if chain_index >= 0 and chain_index < _session.roll_chains.size():
 				var chain: Dictionary = _session.roll_chains[chain_index]
 				if String(chain["state"]) == "pending":
-					labels.append("F + J HOLD")
+					labels.append("DOUBLE HOLD")
 					var chain_end := float(chain["end_sec"])
 					group_index += 1
 					while (
@@ -2035,7 +2041,7 @@ func _draw_hud(pulse: float) -> void:
 	var following: Array[String] = []
 	var transfer := _active_transfer_hint()
 	if not _session.active_roll_chain().is_empty():
-		action = "HOLD F + J" if _song_time_sec < float(_session.active_roll_chain().end_sec) - 0.11 else "RELEASE F + J"
+		action = "HOLD" if _song_time_sec < float(_session.active_roll_chain().end_sec) - 0.11 else "RELEASE"
 	elif not transfer.is_empty():
 		action = "RELEASE %s   /   HOLD %s" % [
 			Rules.LANE_KEYS[int(transfer["from"])], Rules.LANE_KEYS[int(transfer["to"])]]
@@ -2084,7 +2090,7 @@ func _draw_pause_overlay() -> void:
 	_draw_centered_text("MINT = LINE UP     PINK = LINE DOWN     /     LINKED BALLS = CHORD", 544.0, 20, Color(1.0, 0.9, 0.95, 0.78))
 	_draw_centered_text("HOLD   RELEASE ON TAIL       /       LOCK   KEEP HELD UNTIL CLEAR", 576.0, 20, Color(1.0, 0.9, 0.95, 0.78))
 	if String(_session.roll_input_mode) == "hold_both":
-		_draw_centered_text("F + J   HOLD BOTH KEYS AND RELEASE TOGETHER ON THE WHITE BAR", 608.0, 20, Color(1.0, 0.9, 0.95, 0.78))
+		_draw_centered_text("DOUBLE HOLD   RELEASE BOTH KEYS AT THE TWO TARGETS", 608.0, 20, Color(1.0, 0.9, 0.95, 0.78))
 	else:
 		_draw_centered_text("ROLL: ALTERNATE F-J-F-J", 608.0, 20, Color(1.0, 0.9, 0.95, 0.78))
 	_draw_centered_text("TRANSFER: GOLD FLOW — RELEASE SOURCE KEY ON TAIL + PRESS TARGET KEY", 636.0, 20, Color(1.0, 0.9, 0.95, 0.78))

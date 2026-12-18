@@ -264,7 +264,7 @@ func render_state(state: Dictionary) -> void:
 			source_format,
 			density_class,
 			float(stats.get("note_count", 0)) / duration,
-			int(generation.get("roll_note_count", 0)),
+			int(generation.get("dual_hold_count", generation.get("roll_run_count", 0))),
 			int(generation.get("transfer_pair_count", 0)),
 		]
 		_chart_focus_label.text = "CHART FOCUS: %s   /   %s   /   %s" % [

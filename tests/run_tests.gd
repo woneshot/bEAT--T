@@ -993,7 +993,7 @@ func _test_generator_difficulty_speed() -> void:
 		_check(int(low_chart["stats"]["note_count"]) < int(high_chart["stats"]["note_count"]), "low difficulty is sparser than high")
 		_check(int(low_chart["generation"].get("roll_note_count", 0)) == 0, "low difficulty has no rolls")
 		_check(int(low_chart["generation"].get("transfer_pair_count", 0)) == 0, "low difficulty has no transfers")
-		_check(int(mid_chart["generation"].get("roll_note_count", 0)) > 0, "mid difficulty introduces roll runs")
+		_check(int(mid_chart["generation"].get("dual_hold_count", 0)) > 0, "mid difficulty introduces paired holds")
 		_check(int(high_chart["generation"].get("transfer_pair_count", 0)) > 0, "high difficulty introduces transfer holds")
 		_check(int(high_chart["generation"].get("independent_hold_count", 0)) > 0, "high difficulty includes independent holds")
 		var high_generation: Dictionary = high_chart["generation"]
@@ -1158,14 +1158,25 @@ func _test_generator_pattern_density() -> void:
 		return
 	var dense_chart: Dictionary = _fixture_charts["dense"]
 	_check(int(dense_chart["stats"]["chord_count"]) >= 4, "dense chart uses chord accents more often")
-	var roll_lengths := _roll_run_lengths(dense_chart)
+	var pairs := 0
+	for i in range(1, dense_chart.notes.size()):
+		var left: Dictionary = dense_chart.notes[i - 1]
+		var right: Dictionary = dense_chart.notes[i]
+		if left.type == "hold" and right.type == "hold" and left.time_sec == right.time_sec:
+			_check(left.lane != right.lane and left.duration_sec == right.duration_sec, "both hands share hold boundaries")
+			pairs += 1
+	_check(pairs > 0 and pairs == dense_chart.generation.dual_hold_count, "paired holds are ordinary holds")
+	_check(_roll_run_lengths(dense_chart).is_empty(), "no hidden taps in a double hold")
+	var path := "res://assets/audio/fixtures/beat_dense.wav"
+	var alternate: Dictionary = Generator.generate(Analyzer.analyze_file(path), path, {"roll_input_mode": "alternate"}).chart
+	var roll_lengths := _roll_run_lengths(alternate)
 	_check(not roll_lengths.is_empty(), "dense MID chart contains a roll run")
 	var rolls_long_enough := true
 	for length in roll_lengths:
 		if length < Generator.ROLL_MIN_LENGTH:
 			rolls_long_enough = false
 	_check(rolls_long_enough, "every roll run has at least four notes (%s)" % str(roll_lengths))
-	_check(_roll_runs_alternate_lanes(dense_chart), "roll runs strictly alternate F and J")
+	_check(_roll_runs_alternate_lanes(alternate), "roll runs strictly alternate F and J")
 	var chord_run := _max_chord_run(dense_chart)
 	_check(chord_run >= 2, "dense chart has consecutive beat chords (%d in a row)" % chord_run)
 
@@ -1252,7 +1263,7 @@ func _check_pattern_constraints(chart: Dictionary, label: String, options: Dicti
 	var hold_busy_ok := true
 	var hold_data_ok := true
 	var hold_span_ok := true
-	var holds_single_only := true
+	var hold_pairs_valid := true
 	var group_is_roll := false
 	var actual_hold_count := 0
 	var previous_time := -100.0
@@ -1334,8 +1345,11 @@ func _check_pattern_constraints(chart: Dictionary, label: String, options: Dicti
 			index += 1
 		if group_lanes.size() > max_chord_size:
 			chord_size_ok = false
-		if group_has_hold and group_lanes.size() != 1:
-			holds_single_only = false
+		if group_has_hold and group_lanes.size() > 1:
+			var a: Dictionary = notes[index - 2]
+			var b: Dictionary = notes[index - 1]
+			if a.type != "hold" or b.type != "hold" or not is_equal_approx(a.duration_sec, b.duration_sec):
+				hold_pairs_valid = false
 		if group_is_roll:
 			previous_single_lane = -1
 		elif group_lanes.size() == 1:
@@ -1370,7 +1384,7 @@ func _check_pattern_constraints(chart: Dictionary, label: String, options: Dicti
 	_check(hold_busy_ok, label + ": other notes stay clear of an active hold rail")
 	_check(hold_data_ok, label + ": hold durations are positive")
 	_check(hold_span_ok, label + ": holds fit compact, full-screen or 2-3-screen spans")
-	_check(holds_single_only, label + ": holds do not share a chord group")
+	_check(hold_pairs_valid, label + ": paired holds have identical start and release times")
 	_check(_roll_runs_fit_single_pass(chart), label + ": roll charges stay inside one scan pass")
 	_check(
 		_roll_runs_have_clear_guard(chart, float(options.get("roll_guard_sec", 0.36))),

@@ -10,7 +10,7 @@ const LEVEL_GROOVE := 1
 const LEVEL_PEAK := 2
 const ENGINE_NAME := "musical_intelligence_chart_v2"
 const GENERATOR_VERSION := 2
-const GRAMMAR_VERSION := 6
+const GRAMMAR_VERSION := 7
 const USER_SEEDS := [101, 202, 303]
 const SEED_PROFILE_NAMES := ["melodic_arc", "groove_pulse", "ensemble_weave"]
 
@@ -620,7 +620,8 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 					candidate_steps.append(2)
 				for candidate_step in candidate_steps:
 					var candidate_run := _find_roll_run(
-						slots, passes, candidate_step, roll_max_len, roll_threshold, seed_profile
+						slots, passes, candidate_step, roll_max_len, roll_threshold, seed_profile,
+						roll_input_mode == "hold_both", float(options.hold_min_screen_ratio)
 					)
 					if not candidate_run.is_empty():
 						roll_run = candidate_run
@@ -905,14 +906,15 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 			return int(a["lane"]) < int(b["lane"])
 		return at < bt
 	)
-	for note_index in notes.size():
-		notes[note_index]["id"] = "n%04d" % (note_index + 1)
 	_sanitize_roll_patterns(
 		notes,
 		passes,
 		beat_period,
 		maxf(float(options.get("roll_guard_sec", 0.30)), 0.15)
 	)
+	var dual_hold_count := _finish_holds(notes, beat_period, options)
+	for note_index in notes.size():
+		notes[note_index]["id"] = "n%04d" % (note_index + 1)
 
 	var roll_note_count := 0
 	var roll_run_count := 0
@@ -996,6 +998,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		"hold_count": hold_count,
 		"roll_note_count": roll_note_count,
 		"roll_run_count": roll_run_count,
+		"dual_hold_count": dual_hold_count,
 		"max_roll_run_length": max_roll_run_length,
 		"roll_input_mode": roll_input_mode,
 		"roll_step_ms": float(roll_step_slots) * grid_step * 1000.0,
@@ -1486,14 +1489,15 @@ static func _generate_onset_chart(
 			return int(a["lane"]) < int(b["lane"])
 		return at < bt
 	)
-	for note_index in notes.size():
-		(notes[note_index] as Dictionary)["id"] = "n%04d" % (note_index + 1)
 	_sanitize_roll_patterns(
 		notes,
 		passes,
 		beat_period,
 		maxf(float(options.get("roll_guard_sec", 0.30)), 0.15)
 	)
+	var dual_hold_count := _finish_holds(notes, beat_period, options)
+	for note_index in notes.size():
+		notes[note_index]["id"] = "n%04d" % (note_index + 1)
 
 	var type_counts := {"tap": 0, "hold": 0, "chord": 0, "roll": 0}
 	for note_v: Variant in notes:
@@ -1574,6 +1578,7 @@ static func _generate_onset_chart(
 		"hold_count": hold_count,
 		"roll_note_count": roll_count,
 		"roll_run_count": roll_run_count,
+		"dual_hold_count": dual_hold_count,
 		"max_roll_run_length": max_roll_run_length,
 		"max_chord_size": 2 if chord_count > 0 else 1,
 		"bpm_estimate": bpm,
@@ -2167,6 +2172,35 @@ static func _count_chords_in_notes(notes: Array) -> int:
 	return count
 
 
+# The composer reserves a fast run as one interval. In two-hand mode its
+# endpoints define two normal holds, scored independently, without hidden ticks.
+static func _finish_holds(notes: Array, beat: float, options: Dictionary) -> int:
+	if options.roll_input_mode != "hold_both":
+		return 0
+	var result := []
+	var i := 0
+	var count := 0
+	while i < notes.size():
+		var first: Dictionary = notes[i]
+		i += 1
+		if first.get("pattern", "") != "roll":
+			result.append(first)
+			continue
+		var finish := float(first.time_sec)
+		while i < notes.size() and notes[i].pattern == "roll" and float(notes[i].time_sec) - finish <= maxf(beat * 0.55, 0.20):
+			finish = float(notes[i].time_sec)
+			i += 1
+		for lane in clampi(int(options.max_chord_size), 1, 2):
+			var hold := first.duplicate()
+			hold.merge({"lane": lane, "time_sec": first.time_sec, "duration_sec": finish - float(first.time_sec),
+				"type": "hold", "pattern": "", "x_offset": 0.5}, true)
+			result.append(hold)
+		if int(options.max_chord_size) >= 2:
+			count += 1
+	notes.assign(result)
+	return count
+
+
 static func _sanitize_roll_patterns(
 	notes: Array,
 	passes: Array[Dictionary],
@@ -2600,7 +2634,9 @@ static func _find_roll_run(
 	step_slots: int,
 	max_len: int,
 	threshold: float,
-	seed_profile: Dictionary = {}
+	seed_profile: Dictionary,
+	paired: bool,
+	min_ratio: float
 ) -> Array[int]:
 	var best_run: Array[int] = []
 	var valid_runs: Array[Dictionary] = []
@@ -2644,7 +2680,11 @@ static func _find_roll_run(
 			var last_time := float((slots[run[run.size() - 1]] as Dictionary)["time"])
 			if _pass_index_for_time(passes, first_time) != _pass_index_for_time(passes, last_time):
 				continue
-			if not bool((slots[run[0]] as Dictionary)["on_eighth"]):
+			if paired:
+				var segment: Dictionary = passes[_pass_index_for_time(passes, first_time)]
+				if last_time - first_time < (float(segment.end_sec) - float(segment.start_sec)) * min_ratio - 0.001:
+					continue
+			if not bool((slots[run[0]] as Dictionary)["on_beat" if paired else "on_eighth"]):
 				continue
 			var first_strength := float((slots[run[0]] as Dictionary)["strength"])
 			var last_strength := float((slots[run[run.size() - 1]] as Dictionary)["strength"])

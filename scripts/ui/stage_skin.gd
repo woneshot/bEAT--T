@@ -221,44 +221,6 @@ func draw_lock_rail(x: float, top: float, bottom: float, alpha: float, time: flo
 			Color(CREAM, alpha * 0.09), 19.0)
 
 
-func draw_dual_hold(head: Vector2, tail: Vector2, tone: Color, alpha: float, active: bool, released: Array, song_time: float) -> void:
-	var ink := Color(INK, alpha)
-	var pearl := Color(CREAM, alpha)
-	var color := Color(tone, alpha)
-	var light := Color(tone.lightened(0.6), alpha)
-	var dx := Vector2(44, 0)
-	if absf(head.y - tail.y) > 1.0:
-		_canvas.draw_line(head, tail, ink, 107, true)
-		_canvas.draw_line(head, tail, Color(tone, alpha * (0.48 if active else 0.26)), 98, true)
-		for side in [-1, 1]:
-			var offset: Vector2 = dx * side
-			_canvas.draw_line(head + offset, tail + offset, color, 7, true)
-			_canvas.draw_line(head + offset, tail + offset, pearl, 2, true)
-		var travel := head.direction_to(tail)
-		var offset := fposmod(song_time * 145, 56.0) + 40.0
-		while offset < head.distance_to(tail) - 25:
-			var pos := head + travel * offset
-			_canvas.draw_polyline(PackedVector2Array([pos - dx * 0.44, pos + travel * 9, pos + dx * 0.44]),
-				Color(light, alpha * (0.8 if active else 0.5)), 4.0, true)
-			offset += 56
-	# Single pale release bar and one joined two-key head.
-	_canvas.draw_line(tail - dx * 2.3, tail + dx * 2.3, ink, 23, true)
-	_canvas.draw_line(tail - dx * 2.19, tail + dx * 2.19, pearl, 12, true)
-	_canvas.draw_line(tail - dx * 2.0, tail + dx * 2.0, color, 4, true)
-	if active and absf(head.y - tail.y) < 24:
-		head = tail
-	_canvas.draw_line(head - dx, head + dx, ink, 58, true)
-	_canvas.draw_line(head - dx, head + dx, color, 48, true)
-	for lane in 2:
-		var key := head + dx * (-1 if lane == 0 else 1)
-		_canvas.draw_circle(key, 37, ink, true, -1, true)
-		_canvas.draw_circle(key, 32, pearl, true, -1, true)
-		_canvas.draw_circle(key, 28, color, true, -1, true)
-		_canvas.draw_circle(key, 22, light if not released[lane] else ink, true, -1, true)
-		_label(key + Vector2(0, 9), "F" if lane == 0 else "J", 26, ink if not released[lane] else pearl, 40, true)
-	_label(head + Vector2(0, 7), "+", 20, ink, 22, true)
-
-
 func draw_armed_hold(pos: Vector2, radius: float, alpha: float) -> void:
 	var ink := Color(INK, alpha)
 	for side in [-1, 1]:
