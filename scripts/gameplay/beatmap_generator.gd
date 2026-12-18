@@ -10,7 +10,7 @@ const LEVEL_GROOVE := 1
 const LEVEL_PEAK := 2
 const ENGINE_NAME := "musical_intelligence_chart_v2"
 const GENERATOR_VERSION := 2
-const GRAMMAR_VERSION := 5
+const GRAMMAR_VERSION := 6
 const USER_SEEDS := [101, 202, 303]
 const SEED_PROFILE_NAMES := ["melodic_arc", "groove_pulse", "ensemble_weave"]
 

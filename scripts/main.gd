@@ -60,7 +60,6 @@ const NOTE_VIVID_RAMP_END := 0.68
 const HOLD_TRACK_EDGE_WIDTH := 28.0
 const HOLD_TRACK_BODY_WIDTH := 18.0
 const HOLD_TRACK_CORE_WIDTH := 5.0
-const HOLD_TRACK_TICKS := 4
 const HOLD_RELEASE_RADIUS := 19.0
 const HOLD_CURSOR_RADIUS := 16.0
 const COLOR_ROLL_CHARGE := Color("#ffd166")
@@ -1720,29 +1719,6 @@ func _draw_hold_track_segment(
 	draw_circle(end_pos, core_width * 0.5, core_color)
 
 
-func _draw_hold_track_ticks(
-	start_pos: Vector2,
-	end_pos: Vector2,
-	half_length: float,
-	color: Color,
-	count: int
-) -> void:
-	var delta := end_pos - start_pos
-	if delta.length_squared() < 0.001 or count <= 0 or half_length <= 0.0:
-		return
-	var normal := Vector2(-delta.y, delta.x).normalized()
-	for index in count:
-		var t := float(index + 1) / float(count + 1)
-		var center := start_pos.lerp(end_pos, t)
-		draw_line(
-			center - normal * half_length,
-			center + normal * half_length,
-			color,
-			2.4,
-			true
-		)
-
-
 func _draw_hold_release_target(
 	position: Vector2,
 	scale: float,
@@ -1811,175 +1787,20 @@ func _draw_hold_release_target(
 
 
 func _draw_roll_chains(timeline: ScanTimeline) -> void:
-	if _session == null or String(_session.roll_input_mode) != "hold_both":
-		return
-	var appear_sec := maxf(float(Settings.NOTE_LEAD[_difficulty]), 0.001)
-	var left_x := _note_x_for({"lane": 0, "x_offset": 0.72})
-	var right_x := _note_x_for({"lane": 1, "x_offset": 0.28})
-	var field_top := SCAN_TOP
-	var field_bottom := SCAN_BOTTOM
-	for chain_v: Variant in _session.roll_chains:
-		var chain: Dictionary = chain_v
-		var state := String(chain["state"])
-		var start_sec := float(chain["start_sec"])
-		var end_sec := float(chain["end_sec"])
-		if start_sec > _song_time_sec + appear_sec + 0.001:
+	var lead := float(Settings.NOTE_LEAD[_difficulty])
+	for chain: Dictionary in _session.roll_chains:
+		var active: bool = chain.state == "active"
+		if not active and (chain.state != "pending" or chain.start_sec > _song_time_sec + lead):
 			continue
-		if state == "pending" and end_sec < _song_time_sec - 0.18:
-			continue
-		if state == "done" or state == "failed":
-			var resolved_at := float(chain.get("resolved_at_sec", end_sec))
-			if _song_time_sec - resolved_at > 0.34 or _song_time_sec > end_sec + 0.42:
-				continue
-		var indices: Array = chain["note_indices"]
-		if indices.is_empty():
-			continue
-		var head_note: Dictionary = _session.notes[int(indices[0])]
-		var pass_index := int(head_note["pass_index"])
-		var start_y: float = timeline.y_for_time_in_pass(start_sec, pass_index, field_top, field_bottom)
-		var end_y: float = timeline.y_for_time_in_pass(end_sec, pass_index, field_top, field_bottom)
-		var left_start := Vector2(left_x, start_y)
-		var right_start := Vector2(right_x, start_y)
-		var left_end := Vector2(left_x, end_y)
-		var right_end := Vector2(right_x, end_y)
-
-		var scale := 1.0
-		var vivid := 1.0
-		var alpha := 1.0
-		if state == "pending":
-			var remaining := maxf(0.0, start_sec - _song_time_sec)
-			var grow := clampf(1.0 - remaining / appear_sec, 0.0, 1.0)
-			scale = lerpf(Settings.NOTE_START_SCALE, 1.0, grow)
-			vivid = _note_vividness(grow)
-			alpha = _note_appear_alpha(grow)
-		elif state == "done" or state == "failed":
-			var resolved_at := float(chain.get("resolved_at_sec", end_sec))
-			var age := clampf((_song_time_sec - resolved_at) / 0.32, 0.0, 1.0)
-			alpha *= 1.0 - age
-		if alpha <= 0.001:
-			continue
-
-		var line_up := not timeline.is_downward(pass_index)
-		var tone: Color = COLOR_NOTE_UP if line_up else COLOR_NOTE_DOWN
-		var tone_light: Color = COLOR_NOTE_UP_LIGHT if line_up else COLOR_NOTE_DOWN_LIGHT
-		var tone_now := _note_tone(tone, vivid, false)
-		var tone_light_now := _note_tone(tone_light, vivid, true)
-
-		var progress := 0.0
-		var active := state == "active"
-		var failed := state == "failed"
-		if active:
-			progress = clampf((_song_time_sec - start_sec) / maxf(end_sec - start_sec, 0.001), 0.0, 1.0)
-		elif state == "done":
-			progress = 1.0
-		elif failed:
-			var failed_at := float(chain.get("resolved_at_sec", start_sec))
-			progress = clampf((failed_at - start_sec) / maxf(end_sec - start_sec, 0.001), 0.0, 1.0)
-
-		_draw_roll_chain_rail(
-			left_start, left_end, progress, tone, tone_light, vivid, alpha, scale, active, failed
-		)
-		_draw_roll_chain_rail(
-			right_start, right_end, progress, tone, tone_light, vivid, alpha, scale, active, failed
-		)
-		var release_pulse := 0.0
-		var release_urgency := 0.0
-		var in_release_window := false
-		if active:
-			var to_end := end_sec - _song_time_sec
-			release_urgency = clampf(1.0 - to_end / 0.45, 0.0, 1.0)
-			var release_hit_sec := GameRules.HOLD_RELEASE_HIT_WINDOW_MS / 1000.0
-			if to_end <= release_hit_sec and to_end >= -release_hit_sec:
-				in_release_window = true
-				release_pulse = 0.5 + 0.5 * sin(_anim_time * 20.0)
-		var release_color := tone_now.lerp(COLOR_MISS, 0.45) if failed else tone_now
-		_draw_hold_release_target(
-			left_end, scale, release_color, vivid, alpha, release_pulse, release_urgency, in_release_window
-		)
-		_draw_hold_release_target(
-			right_end, scale, release_color, vivid, alpha, release_pulse, release_urgency, in_release_window
-		)
-
-		var left_cursor := left_start.lerp(left_end, progress)
-		var right_cursor := right_start.lerp(right_end, progress)
-		if state == "pending":
-			_draw_chord_link(left_start, right_start, alpha, vivid)
-			var radius := NOTE_RADIUS * scale
-			var delta_sec := _song_time_sec - start_sec
-			_draw_note_ball(
-				left_start, radius, tone_now, tone_light_now, alpha, vivid, scale, delta_sec, true, -1, line_up
-			)
-			_draw_note_ball(
-				right_start, radius, tone_now, tone_light_now, alpha, vivid, scale, delta_sec, true, -1, line_up
-			)
-		elif active:
-			_draw_chord_link(left_cursor, right_cursor, alpha, 1.0)
-			_draw_hold_cursor(left_cursor, tone_now, tone_light_now, alpha)
-			_draw_hold_cursor(right_cursor, tone_now, tone_light_now, alpha)
-		elif state == "done":
-			_draw_chord_link(left_end, right_end, alpha, 0.65)
-		elif failed:
-			draw_line(
-				left_cursor, right_cursor, Color(COLOR_NOTE_EDGE, 0.82 * alpha), 12.0, true
-			)
-			draw_line(
-				left_cursor, right_cursor, Color(COLOR_MISS, 0.86 * alpha), 5.0, true
-			)
-
-
-func _draw_roll_chain_rail(
-	start_pos: Vector2,
-	end_pos: Vector2,
-	progress: float,
-	tone: Color,
-	tone_light: Color,
-	vivid: float,
-	alpha: float,
-	scale: float,
-	active: bool,
-	failed: bool
-) -> void:
-	var rail_scale := lerpf(0.78, 1.0, clampf(scale, 0.0, 1.0))
-	var body_color := _note_tone(tone, vivid, false)
-	var light_color := _note_tone(tone_light, vivid, true)
-	var edge_width := HOLD_TRACK_EDGE_WIDTH * rail_scale
-	var body_width := HOLD_TRACK_BODY_WIDTH * rail_scale
-	var core_width := HOLD_TRACK_CORE_WIDTH * rail_scale
-	var edge_alpha := (0.62 if active else lerpf(0.48, 0.84, vivid)) * alpha
-	var body_alpha := (0.42 if active else lerpf(0.34, 0.64, vivid)) * alpha
-	var core_alpha := (0.32 if active else lerpf(0.40, 0.76, vivid)) * alpha
-	if failed:
-		body_color = body_color.lerp(COLOR_MISS, 0.45)
-	_draw_hold_track_segment(
-		start_pos,
-		end_pos,
-		edge_width,
-		body_width,
-		core_width,
-		Color(COLOR_NOTE_EDGE, edge_alpha),
-		Color(body_color, body_alpha),
-		Color(light_color, core_alpha)
-	)
-	_draw_hold_track_ticks(
-		start_pos,
-		end_pos,
-		body_width * 0.34,
-		Color(COLOR_NOTE_EDGE, (0.30 if active else 0.38) * alpha),
-		HOLD_TRACK_TICKS
-	)
-	var cursor_pos := start_pos.lerp(end_pos, clampf(progress, 0.0, 1.0))
-	if (active or progress >= 0.9999) and not failed:
-		if (cursor_pos - start_pos).length_squared() > 0.001:
-			_draw_hold_track_segment(
-				start_pos,
-				cursor_pos,
-				edge_width + 2.0,
-				body_width + 2.0,
-				core_width + 1.0,
-				Color(COLOR_NOTE_EDGE, 0.92 * alpha),
-				Color(body_color, 0.96 * alpha),
-				Color(1.0, 0.99, 1.0, 0.96 * alpha)
-			)
+		var start := float(chain.start_sec)
+		var finish := float(chain.end_sec)
+		var now := clampf(_song_time_sec, start, finish) if active else start
+		var alpha := 1.0 if active else _note_appear_alpha(1.0 - (start - _song_time_sec) / lead)
+		var x := FIELD_RECT.get_center().x
+		var head := Vector2(x, timeline.line_y(now, SCAN_TOP, SCAN_BOTTOM))
+		var tail := Vector2(x, timeline.line_y(finish, SCAN_TOP, SCAN_BOTTOM))
+		var tone := COLOR_NOTE_DOWN if timeline.is_downward(timeline.pass_index_for_time(start)) else COLOR_NOTE_UP
+		_skin.draw_dual_hold(head, tail, tone, alpha, active, chain.released, _song_time_sec)
 
 
 func _chord_partner(note: Dictionary) -> Dictionary:
@@ -2132,7 +1953,7 @@ func _format_group_keys(group: Dictionary) -> String:
 	for note_v: Variant in notes:
 		var note: Dictionary = note_v
 		if String(note.get("pattern", "")) == "roll":
-			return "F + J ROLL"
+			return "F + J HOLD"
 		if String(note.get("type", "")) == "hold":
 			if note.get("pattern", "") == "lock":
 				hold_suffix = " LOCK"
@@ -2189,7 +2010,7 @@ func _upcoming_group_labels(
 			if chain_index >= 0 and chain_index < _session.roll_chains.size():
 				var chain: Dictionary = _session.roll_chains[chain_index]
 				if String(chain["state"]) == "pending":
-					labels.append("F + J ROLL")
+					labels.append("F + J HOLD")
 					var chain_end := float(chain["end_sec"])
 					group_index += 1
 					while (
@@ -2214,7 +2035,7 @@ func _draw_hud(pulse: float) -> void:
 	var following: Array[String] = []
 	var transfer := _active_transfer_hint()
 	if not _session.active_roll_chain().is_empty():
-		action = "ROLL   KEEP F + J HELD"
+		action = "HOLD F + J" if _song_time_sec < float(_session.active_roll_chain().end_sec) - 0.11 else "RELEASE F + J"
 	elif not transfer.is_empty():
 		action = "RELEASE %s   /   HOLD %s" % [
 			Rules.LANE_KEYS[int(transfer["from"])], Rules.LANE_KEYS[int(transfer["to"])]]
@@ -2263,7 +2084,7 @@ func _draw_pause_overlay() -> void:
 	_draw_centered_text("MINT = LINE UP     PINK = LINE DOWN     /     LINKED BALLS = CHORD", 544.0, 20, Color(1.0, 0.9, 0.95, 0.78))
 	_draw_centered_text("HOLD   RELEASE ON TAIL       /       LOCK   KEEP HELD UNTIL CLEAR", 576.0, 20, Color(1.0, 0.9, 0.95, 0.78))
 	if String(_session.roll_input_mode) == "hold_both":
-		_draw_centered_text("ROLL: PRESS F + J ON THE HEAD AND KEEP BOTH HELD THROUGH THE CHARGE", 608.0, 20, Color(1.0, 0.9, 0.95, 0.78))
+		_draw_centered_text("F + J   HOLD BOTH KEYS AND RELEASE TOGETHER ON THE WHITE BAR", 608.0, 20, Color(1.0, 0.9, 0.95, 0.78))
 	else:
 		_draw_centered_text("ROLL: ALTERNATE F-J-F-J", 608.0, 20, Color(1.0, 0.9, 0.95, 0.78))
 	_draw_centered_text("TRANSFER: GOLD FLOW — RELEASE SOURCE KEY ON TAIL + PRESS TARGET KEY", 636.0, 20, Color(1.0, 0.9, 0.95, 0.78))

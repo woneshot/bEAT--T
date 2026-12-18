@@ -201,27 +201,62 @@ func draw_gem(pos: Vector2, radius: float, base: Color, light: Color, alpha: flo
 func draw_lock_rail(x: float, top: float, bottom: float, alpha: float, time: float, active: bool) -> void:
 	var a := Vector2(x, top)
 	var b := Vector2(x, bottom)
-	var glow := Color("#ff932c", alpha * (0.19 if active else 0.07))
-	var gold := Color(GOLD, alpha)
-	var bronze := Color("#a65323", alpha)
-	_canvas.draw_line(a, b, glow, 52, true)
-	_canvas.draw_line(a, b, Color(INK, alpha), 34, true)
-	_canvas.draw_line(a, b, Color("#65244c", alpha), 23, true)
-	for side in [-1.0, 1.0]:
-		var edge := Vector2(13.0 * side, 0)
-		_canvas.draw_line(a + edge, b + edge, bronze, 5, true)
-		_canvas.draw_line(a + edge - Vector2(1, 0), b + edge - Vector2(1, 0), gold, 2, true)
-	# Anchored chain links with a moving reflection, independent of scan direction.
-	var y := ceilf((top + 13) / 34.0) * 34.0
-	while y < bottom - 13:
-		var jewel := Vector2(x, y)
-		var shine := pow(maxf(0, cos(y * 0.029 - time * 7.0)), 4)
-		var tint := Color(GOLD.lerp(Color.WHITE, shine), alpha * (1.0 if active else 0.72))
-		var link := PackedVector2Array([jewel + Vector2(0,-13), jewel + Vector2(8,0),
-			jewel + Vector2(0,13), jewel - Vector2(8,0), jewel - Vector2(0,13)])
-		_canvas.draw_polyline(link, tint, 3.0, true)
-		_canvas.draw_circle(jewel, 2.0 + shine * 2.5, tint, true, -1, true)
-		y += 34
+	if bottom - top < 0.5:
+		return
+	# Polished amber with a continuous highlight along the left bevel.
+	_canvas.draw_line(a, b, Color("#ff9226", alpha * (0.17 if active else 0.06)), 47, true)
+	_canvas.draw_line(a, b, Color(INK, alpha), 31, true)
+	var stops := [-13, -11, -9, -7, -4, 0, 5, 9, 11, 13]
+	var colors := ["#9d4a18", "#ffdc74", "#fffde7", "#ffcd57", "#fa9c15", "#af4514", "#ff9428", "#fff4a4", "#693518", "#ffd983"]
+	for i in range(1, stops.size()):
+		var l := Vector2(stops[i - 1], 0)
+		var r := Vector2(stops[i], 0)
+		var c := Color(colors[i - 1], alpha)
+		var d := Color(colors[i], alpha)
+		_canvas.draw_polygon(PackedVector2Array([a+l, a+r, b+r, b+l]), PackedColorArray([c, d, d, c]))
+	var shine := lerpf(top, bottom, 0.5 + 0.5 * sin(time * 4))
+	for i in 6:
+		var size := 80.0 - 12.0 * i
+		_canvas.draw_line(Vector2(x, maxf(top, shine - size)), Vector2(x, minf(bottom, shine + size)),
+			Color(CREAM, alpha * 0.09), 19.0)
+
+
+func draw_dual_hold(head: Vector2, tail: Vector2, tone: Color, alpha: float, active: bool, released: Array, song_time: float) -> void:
+	var ink := Color(INK, alpha)
+	var pearl := Color(CREAM, alpha)
+	var color := Color(tone, alpha)
+	var light := Color(tone.lightened(0.6), alpha)
+	var dx := Vector2(44, 0)
+	if absf(head.y - tail.y) > 1.0:
+		_canvas.draw_line(head, tail, ink, 107, true)
+		_canvas.draw_line(head, tail, Color(tone, alpha * (0.48 if active else 0.26)), 98, true)
+		for side in [-1, 1]:
+			var offset: Vector2 = dx * side
+			_canvas.draw_line(head + offset, tail + offset, color, 7, true)
+			_canvas.draw_line(head + offset, tail + offset, pearl, 2, true)
+		var travel := head.direction_to(tail)
+		var offset := fposmod(song_time * 145, 56.0) + 40.0
+		while offset < head.distance_to(tail) - 25:
+			var pos := head + travel * offset
+			_canvas.draw_polyline(PackedVector2Array([pos - dx * 0.44, pos + travel * 9, pos + dx * 0.44]),
+				Color(light, alpha * (0.8 if active else 0.5)), 4.0, true)
+			offset += 56
+	# Single pale release bar and one joined two-key head.
+	_canvas.draw_line(tail - dx * 2.3, tail + dx * 2.3, ink, 23, true)
+	_canvas.draw_line(tail - dx * 2.19, tail + dx * 2.19, pearl, 12, true)
+	_canvas.draw_line(tail - dx * 2.0, tail + dx * 2.0, color, 4, true)
+	if active and absf(head.y - tail.y) < 24:
+		head = tail
+	_canvas.draw_line(head - dx, head + dx, ink, 58, true)
+	_canvas.draw_line(head - dx, head + dx, color, 48, true)
+	for lane in 2:
+		var key := head + dx * (-1 if lane == 0 else 1)
+		_canvas.draw_circle(key, 37, ink, true, -1, true)
+		_canvas.draw_circle(key, 32, pearl, true, -1, true)
+		_canvas.draw_circle(key, 28, color, true, -1, true)
+		_canvas.draw_circle(key, 22, light if not released[lane] else ink, true, -1, true)
+		_label(key + Vector2(0, 9), "F" if lane == 0 else "J", 26, ink if not released[lane] else pearl, 40, true)
+	_label(head + Vector2(0, 7), "+", 20, ink, 22, true)
 
 
 func draw_armed_hold(pos: Vector2, radius: float, alpha: float) -> void:

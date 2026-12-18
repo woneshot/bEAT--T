@@ -97,6 +97,9 @@ func _build_roll_chains() -> void:
 			"state": "pending",
 			"grade": "",
 			"press_times": [-1.0, -1.0],
+			"released": [false, false],
+			"release_delta": 0.0,
+			"tail_grade": "perfect",
 			"next_index": 0,
 			"resolved_at_sec": -1.0,
 		})
@@ -183,6 +186,8 @@ func advance(audio_time_sec: float, lane_down: Array = []) -> void:
 				_start_hold(note, note_time, "perfect", 0.0)
 				_advance_hold(note, audio_time_sec, lane_down)
 				continue
+		if note.get("pattern", "") == "roll" and is_note_queued_roll(note):
+			continue
 		if audio_time_sec > note_time + late_limit_sec:
 			_resolve_miss(note, audio_time_sec)
 	for lane in GameRules.LANE_COUNT:
@@ -295,13 +300,13 @@ func _try_roll_press(lane: int, audio_time_sec: float, lane_down: Array) -> Dict
 		return ignored
 
 	var press_times: Array = best_chain["press_times"]
-	press_times[lane] = audio_time_sec
+	press_times[lane] = maxf(audio_time_sec, best_chain.start_sec)
 	var other_lane := 1 - lane
 	var other_down := float(press_times[other_lane]) >= 0.0
 	if not other_down and other_lane < lane_down.size() and bool(lane_down[other_lane]):
 		press_times[other_lane] = audio_time_sec
 		other_down = true
-	if not other_down:
+	if not other_down or audio_time_sec < float(best_chain.start_sec):
 		return {
 			"handled": true,
 			"judged": false,
@@ -369,27 +374,45 @@ func _advance_roll_chains(audio_time_sec: float, lane_down: Array) -> void:
 					var still_down := lane < lane_down.size() and bool(lane_down[lane])
 					if not still_down:
 						pending_presses[lane] = -1.0
-			continue
+			# Match solo holds: both keys already down at the crossing arm the head.
+			if audio_time_sec >= chain.start_sec and lane_down.size() >= 2 and lane_down[0] and lane_down[1]:
+				if _held_since[0] >= 0 and _held_since[1] >= 0 and maxf(_held_since[0], _held_since[1]) < chain.start_sec:
+					_start_roll_chain(chain, 1, chain.start_sec, "perfect")
+			if chain.state != "active":
+				continue
 		if String(chain["state"]) != "active":
 			continue
-		var both_down := (
-			lane_down.size() >= 2
-			and bool(lane_down[0])
-			and bool(lane_down[1])
-		)
-		if not both_down:
-			_fail_roll_chain(chain, audio_time_sec)
+		var release_delta := (audio_time_sec - float(chain.end_sec)) * 1000.0
+		var expired := release_delta > GameRules.HOLD_RELEASE_HIT_WINDOW_MS + 0.001
+		for lane in 2:
+			if chain.released[lane]:
+				continue
+			var held := lane < lane_down.size() and bool(lane_down[lane])
+			if held and not expired:
+				continue
+			# As on a solo hold, holding through the entire window caps the tail at Good.
+			var grade := "good" if held else GameRules.judge_hold_release_delta(release_delta)
+			if grade == "miss" or audio_time_sec < lerpf(chain.start_sec, chain.end_sec, 0.5):
+				_fail_roll_chain(chain, audio_time_sec)
+				break
+			chain.released[lane] = true
+			if absf(release_delta) > absf(float(chain.release_delta)):
+				chain.release_delta = release_delta
+			chain.tail_grade = _worse_grade(chain.tail_grade, grade)
+		if chain.state == "failed":
 			continue
+		var released_both: bool = chain.released[0] and chain.released[1]
 		var indices: Array = chain["note_indices"]
 		var next_index := int(chain["next_index"])
 		while next_index < indices.size():
 			var note: Dictionary = notes[int(indices[next_index])]
-			if audio_time_sec + 0.0005 < float(note["time_sec"]):
+			var tail := next_index == indices.size() - 1
+			if not released_both and (tail or audio_time_sec + 0.0005 < float(note["time_sec"])):
 				break
-			var grade := String(chain["grade"])
+			var grade := _worse_grade(chain.grade, chain.tail_grade) if tail else String(chain.grade)
 			note["state"] = "hit"
 			note["grade"] = grade
-			note["delta_ms"] = 0.0
+			note["delta_ms"] = float(chain.release_delta) if tail else 0.0
 			note["resolved_at_sec"] = audio_time_sec
 			_record_hit(grade)
 			_append_recent_judgment({
@@ -397,7 +420,7 @@ func _advance_roll_chains(audio_time_sec: float, lane_down: Array) -> void:
 				"grade": grade,
 				"note_id": String(note["id"]),
 				"lane": int(note["lane"]),
-				"delta_ms": 0.0,
+				"delta_ms": note.delta_ms,
 				"time_sec": audio_time_sec,
 				"roll_chain": true,
 			})

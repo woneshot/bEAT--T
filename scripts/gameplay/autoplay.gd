@@ -14,7 +14,7 @@ func _init(session: GameSession) -> void:
 		_add_key(note.lane, start, start + length)
 	for chain: Dictionary in session.roll_chains:
 		for lane in 2:
-			_add_key(lane, chain.start_sec, chain.end_sec + 0.03)
+			_add_key(lane, chain.start_sec, chain.end_sec)
 	_events.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		if a.time == b.time:
 			return not a.down and b.down

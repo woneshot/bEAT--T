@@ -463,10 +463,32 @@ func _test_rolls() -> void:
 	completed.advance(1.13, [true, true])
 	completed.advance(1.26, [true, true])
 	completed.advance(1.39, [true, true])
+	_check(not completed.finished, "dual hold waits for two releases")
+	completed.advance(1.39, [true, false])
+	_check(not completed.finished, "one release does not finish dual hold")
+	completed.advance(1.41, [false, false])
 	_check(
 		completed.finished and completed.perfect_count == 4 and completed.combo == 4 and completed.score == 4000,
-		"holding F + J sweeps all roll nodes automatically"
+		"two on-time releases complete the dual hold"
 	)
+
+	var armed := GameSession.new(_raw_chart(roll_notes))
+	armed.advance(0.7, [true, true])
+	armed.advance(1.01, [true, true])
+	_check(armed.perfect_count == 1, "both keys held before a dual head arm at crossing")
+	armed.advance(1.375, [false, false])
+	_check(armed.million_score() == 1000000, "preheld chord still needs timed release")
+	var uneven := GameSession.new(_raw_chart(roll_notes))
+	uneven.press_lane(0, 1.0, [true, false])
+	uneven.press_lane(1, 1.0, [true, true])
+	uneven.advance(1.375, [false, true])
+	uneven.advance(1.525, [false, false])
+	_check(uneven.finished and uneven.good_count == 1, "worse of both releases determines final grade")
+	var late := GameSession.new(_raw_chart(roll_notes))
+	late.press_lane(0, 1.0, [true, false])
+	late.press_lane(1, 1.0, [true, true])
+	late.advance(1.8, [true, true])
+	_check(late.finished and late.good_count == 1, "dual hold cannot auto-perfect")
 
 	var early_release: RefCounted = SessionScript.new(_raw_chart(roll_notes))
 	early_release.press_lane(0, 1.0, [true, false])
