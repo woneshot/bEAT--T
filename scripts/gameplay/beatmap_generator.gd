@@ -10,7 +10,7 @@ const LEVEL_GROOVE := 1
 const LEVEL_PEAK := 2
 const ENGINE_NAME := "musical_intelligence_chart_v2"
 const GENERATOR_VERSION := 2
-const GRAMMAR_VERSION := 4
+const GRAMMAR_VERSION := 5
 const USER_SEEDS := [101, 202, 303]
 const SEED_PROFILE_NAMES := ["melodic_arc", "groove_pulse", "ensemble_weave"]
 
@@ -886,6 +886,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		group["floor"] = 0
 		group["phrase_id"] = int(bar.get("semantic_phrase_id", 0))
 	_shape_holds(groups, passes, options)
+	var arrangement := _arrange_sections(groups, musical_structure.get("sections", []), skeleton, options, beat_period)
 	var notes: Array = _assign_lanes_musical(
 		groups,
 		options,
@@ -988,6 +989,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		"chart_focus": chart_focus,
 		"section_counts": {"quiet": section_counts[0], "groove": section_counts[1], "peak": section_counts[2]},
 		"section_plan": section_plan.get("sections", []),
+		"arrangement": arrangement,
 		"source_event_count": raw_events.size(),
 		"selected_event_count": grid_onsets,
 		"chord_count": chord_count,
@@ -1473,6 +1475,7 @@ static func _generate_onset_chart(
 		return float(a["time"]) < float(b["time"])
 	)
 	_shape_holds(groups, passes, options)
+	var arrangement := _arrange_sections(groups, musical_structure.get("sections", []), skeleton, options, beat_period)
 	var notes := _assign_lanes_musical(groups, options, seed_profile, int(options["seed"]), beat_period, true)
 	if notes.is_empty():
 		return _failure("Onset-anchored note assignment produced no playable notes.")
@@ -1562,6 +1565,7 @@ static func _generate_onset_chart(
 		"variable_tempo_supported": bool(timing.get("variable_tempo", false)),
 		"timing_segments": (timing.get("segments", []) as Array).size(),
 		"section_plan": section_plan.get("sections", []),
+		"arrangement": arrangement,
 		"skeleton_summary": intelligence.get("skeleton_summary", {}),
 		"analysis_bands": ["kick", "bass", "melody", "snare", "air"],
 		"source_event_count": raw_events.size(),
@@ -1642,6 +1646,91 @@ static func _shape_holds(notes: Array, passes: Array, options: Dictionary) -> vo
 		# Shorter tails on weak sustains, longer arcs on sustained accents.
 		var weight := clampf(float(note.get("sustain_score", 0.6)) * 0.65 + float(note.get("strength", 0.6)) * 0.35, 0.0, 1.0)
 		note.duration = lerpf(minimum, limit, weight)
+
+
+# Follow the analyzer's own section boundaries. A repeated section reuses its
+# opening hand motif, with a different answer in its second half.
+static func _arrange_sections(groups: Array, sections: Array, skeleton: Array, options: Dictionary, beat: float) -> Array:
+	var plan := []
+	if sections.is_empty() or not options.get("hand_phrases", false):
+		return plan
+	var last_peak := -1
+	for i in sections.size():
+		var part: Dictionary = sections[i]
+		var kind := String(part.get("function", "groove"))
+		if kind in ["ambient", "quiet", "breakdown", "intro", "outro"]:
+			kind = "rest"
+		elif kind == "peak" or (float(part.get("relative_energy", 1)) > 1.06 and float(part.get("relative_density", 1)) > 1.04):
+			kind = "peak"
+			last_peak = i
+		elif kind == "transition":
+			kind = "build"
+		else:
+			kind = "groove"
+		var repeat := int(part.get("repeat_of", -1))
+		plan.append({"start": part.start_sec, "end": part.end_sec, "kind": kind,
+			"theme": repeat if repeat >= 0 else i, "returning": repeat >= 0})
+	if last_peak > 0:
+		plan[last_peak].kind = "final"
+	for i in range(1, plan.size()):
+		if plan[i].kind in ["peak", "final"] and plan[i - 1].kind == "groove":
+			plan[i - 1].kind = "build"
+	var answers: Array[Dictionary] = []
+	var index := 0
+	var anchor_index := 0
+	for group: Dictionary in groups:
+		var t := float(group.time)
+		while index + 1 < plan.size() and t >= float(plan[index].end):
+			index += 1
+		var section: Dictionary = plan[index]
+		var phase := (t - float(section.start)) / maxf(0.01, float(section.end) - float(section.start))
+		group.section = index
+		group.intensity_stage = section.kind
+		group.theme = int(section.theme) + floori((t - float(section.start)) / (beat * 4.0))
+		if section.returning and phase > 0.5:
+			group.theme += 1
+		if section.kind == "build" and phase < 0.5:
+			group.intensity_stage = "groove"
+		if section.kind == "rest":
+			if group.type == "chord":
+				group.type = "tap"
+			continue
+		if group.get("pattern", "") != "lock" or float(group.duration) < 0.80:
+			continue
+		# Recover real accents inside an otherwise empty long lock. Leave
+		# both boundaries clear; the normal lane allocator enforces occupancy.
+		var gap := maxf(0.26, float(options.min_same_lane_interval_ms) / 1000.0)
+		var finish := t + float(group.duration)
+		var next := t + gap
+		var budget := 2 if options.difficulty == "extra" else 1
+		while anchor_index < skeleton.size():
+			var anchor: Dictionary = skeleton[anchor_index]
+			var at := float(anchor.get("grid_time_sec", anchor.time_sec))
+			if at >= finish - gap:
+				break
+			anchor_index += 1
+			if at < next or not anchor.get("accent", false):
+				continue
+			var clear := true
+			for other: Dictionary in groups:
+				if other != group and float(other.time) >= t and float(other.time) <= finish:
+					clear = false
+					break
+			if not clear:
+				break
+			var response := group.duplicate()
+			response.merge({"time": at, "type": "tap", "pattern": "", "duration": 0.0,
+				"role": anchor.role, "strength": anchor.salience, "source_event_index": anchor.event_id,
+				"mapping_reason": "lock_response", "accent": true, "pitch": anchor.get("pitch", -1.0)}, true)
+			answers.append(response)
+			next = at + gap
+			budget -= 1
+			if budget == 0:
+				break
+	if not answers.is_empty():
+		groups.append_array(answers)
+		groups.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.time < b.time)
+	return plan
 
 
 static func _assign_lanes_musical(
@@ -1863,9 +1952,10 @@ static func _shape_hand_phrases(notes: Array, options: Dictionary, beat_period: 
 	for i in notes.size():
 		var head: Dictionary = notes[i]
 		var start := float(head.time_sec)
+		var stage := String(head.get("intensity_stage", "groove"))
 		if head.type == "hold":
 			free_after = maxf(free_after, start + float(head.duration_sec) + minimum)
-		if i < next_start or start < free_after:
+		if i < next_start or start < free_after or stage == "rest":
 			continue
 		if i > 0 and (start - float(notes[i - 1].time_sec) < 0.002 or head.lane == notes[i - 1].lane):
 			continue
@@ -1873,7 +1963,7 @@ static func _shape_hand_phrases(notes: Array, options: Dictionary, beat_period: 
 		while size < 8 and i + size < notes.size():
 			var k := i + size
 			var note: Dictionary = notes[k]
-			if note.type != "tap" or note.get("pattern", "") != "":
+			if note.get("section", -1) != head.get("section", -1) or note.type != "tap" or note.get("pattern", "") != "":
 				break
 			if k + 1 < notes.size() and float(notes[k + 1].time_sec) - float(note.time_sec) < 0.002:
 				break
@@ -1882,10 +1972,14 @@ static func _shape_hand_phrases(notes: Array, options: Dictionary, beat_period: 
 			size += 1
 		if size < 4:
 			continue
-		var choice := int(head.phrase_id) + int(head.motif_id) + int(options.seed)
+		var choice := int(head.get("theme", int(head.phrase_id) + int(head.motif_id))) + int(options.seed)
 		if head.accent:
 			choice += 1
 		var count := HAND_FIGURES.size() if intense else 3
+		if stage == "groove":
+			count = mini(count, 3)
+		elif stage == "final" and intense:
+			choice = 3 + posmod(choice, 2)
 		for attempt in count:
 			var figure: String = HAND_FIGURES[posmod(choice + attempt, count)]
 			var length := figure.length()
@@ -1908,7 +2002,12 @@ static func _shape_hand_phrases(notes: Array, options: Dictionary, beat_period: 
 				var spread := 0.22 if j > 0 and figure[j] == figure[j - 1] else 0.68
 				tap.x_offset = spread if tap.lane == 0 else 1.0 - spread
 			# Leave a pickup between answers to switch the leading hand.
-			next_start = end + (1 if intense else 3)
+			var pickup := 1 if intense else 3
+			if stage == "groove":
+				pickup += 2
+			elif stage in ["peak", "final"]:
+				pickup = 0 if intense else 1
+			next_start = end + pickup
 			break
 
 
@@ -2023,6 +2122,9 @@ static func _make_explained_note(
 ) -> Dictionary:
 	var duration := float(group.get("duration", 0.0)) if type == "hold" else 0.0
 	return {
+		"section": int(group.get("section", -1)),
+		"intensity_stage": String(group.get("intensity_stage", "groove")),
+		"theme": int(group.get("theme", int(group.get("phrase_id", 0)) + int(group.get("motif_id", 0)))),
 		"time_sec": float(group["time"]),
 		"lane": lane,
 		"type": type,

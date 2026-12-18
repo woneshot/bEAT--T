@@ -879,6 +879,15 @@ func _test_generator_rhythm() -> void:
 
 
 func _test_hand_phrases() -> void:
+	var groups := [{"time": 4.0, "type": "chord"}, {"time": 14.0, "type": "hold", "duration": 1.5, "pattern": "lock"}]
+	var sections := [{"start_sec": 0.0, "end_sec": 5.0, "function": "quiet"},
+		{"start_sec": 5.0, "end_sec": 10.0, "function": "groove"},
+		{"start_sec": 10.0, "end_sec": 20.0, "function": "peak"}]
+	var anchors := [{"time_sec": 14.5, "role": "KICK", "accent": true, "salience": 0.9, "event_id": 1}]
+	var plan := Generator._arrange_sections(groups, sections, anchors,
+		{"hand_phrases": true, "difficulty": "extra", "min_same_lane_interval_ms": 205}, 0.5)
+	_check(groups[0].type == "tap" and plan[1].kind == "build" and plan[2].kind == "final", "sections build to a peak after a rest")
+	_check(groups.size() == 3 and groups[2].time == 14.5, "empty lock gets a real answering accent")
 	var taps: Array = []
 	for i in 32:
 		taps.append({
