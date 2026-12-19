@@ -1,6 +1,6 @@
 # Repository Guidelines
 
-`bEAT-!T` is an early-stage anime-styled rhythm game built with Godot 4.7, Forward+ rendering, and Jolt Physics. The current vertical slice implements keyboard-only 2-key Active Scan (F — left half, J — right half) with Tap, Chord, and Hold notes and automatically generates playable 2-key charts from WAV, MP3, and OGG tracks.
+`bEAT-!T` is an early-stage PC rhythm game built with Godot 4.7, Forward+ rendering, and Jolt Physics. The current vertical slice implements keyboard-only 2-key Active Scan (F — left half, J — right half) with Tap, Chord, and Hold notes and automatically generates playable 2-key charts from WAV, MP3, and OGG tracks.
 
 ## Project Structure & Module Organization
 
@@ -11,7 +11,7 @@
 - `scripts/gameplay/beatmap_generator.gd` — deterministic event-to-4K generation with high-band accents, chords, and sustained-audio holds.
 - `docs/dev-log.md` — dated record of completed work, verification, and open issues.
 - `docs/codex-handoff.md` — compact model-facing log for continuing the project in Codex Desktop.
-- `concepts/ai-arts-prework-concepts/` — visual references and `.import` metadata.
+- `concepts/ai-arts-prework-concepts/` — historical artwork and `.import` metadata.
 - `icon.svg` — application icon.
 - `.godot/` — generated cache; never edit or commit it.
 
@@ -19,7 +19,9 @@ Keep gameplay rules and timing logic separate from rendering. Local licensed mus
 
 ## Art Direction & Concept References
 
-The current concepts define a bold anime/Y2K "gyaru" rhythm-game look: hot pink and magenta lighting, leopard print, gold jewelry, hearts, recording-studio equipment, photo cards, and a curved note lane with score and combo overlays. Use them to guide UI and asset work while keeping notes and timing information readable. Treat these files as references unless a scene explicitly imports them as production assets. Preserve `.import` sidecars with imported sources.
+The owner accepted **BeatDesk v6 / Metalchrome** as the evolving visual baseline on 2026-12-19. Before UI, art or concept work, including when resuming an older thread, read [the current direction](docs/metalchrome/README.md) and view [the desktop at native scale](docs/metalchrome/desktop-v6.png). See [the UI guide](docs/metalchrome/ui.md) for examples and interaction checks. [The short brief](docs/metalchrome/chat.md) is portable across chats.
+
+Aim for a personal early-2000s PC with period music-video futurism. Keep compact system windows, dimensional icons, silver hardware and legible timing. Reserve subtle pixel texture for device displays. Older gyaru references are historical. Screenshots show a separate web prototype. The visual decision leaves layout, story, mode rules and any Godot migration open. Preserve `.import` sidecars with imported sources.
 
 ## Development Commands
 
