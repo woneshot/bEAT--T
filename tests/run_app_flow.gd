@@ -27,26 +27,16 @@ func _wait_for_calculation(main: Node, timeout_sec: float = 15.0) -> bool:
 
 
 func _test_performance_layers(stage: Node2D) -> void:
-	var portrait := stage.get_node("Performer") as Sprite2D
-	var studio := stage.get_node("Studio") as Sprite2D
-	var shader := portrait.material as ShaderMaterial
-	var scan := {"bpm": 120.0, "beat_zero_sec": 0.5}
-	stage.present(0.0, scan, false, 0.0)
-	var origin := portrait.position
-	var room := studio.position
-	stage.present(4.31, scan, true, 0.0)
-	var blend := float(shader.get_shader_parameter("transition"))
-	_check(blend > 0.0 and blend < 1.0, "portrait blends before the eighth beat boundary")
-	_check((studio.position.x - room.x) * (portrait.position.x - origin.x) < 0.0,
-		"the booth and portrait move in opposite directions")
-	for i in 4:
-		stage.present(0.5 + i * 4.0, scan, true, 0.0)
-		_check(int(shader.get_shader_parameter("pose")) == (i % 3), "pose cycle follows chart time")
-	stage.present(10.0, scan, false, 0.0)
-	_check(studio.position == room and portrait.position == origin
-		and int(shader.get_shader_parameter("pose")) == 0
-		and is_zero_approx(float(shader.get_shader_parameter("transition"))),
-		"F2 motion-off mode fixes the camera and pose")
+	var alloy := stage.get_node("Alloy") as Sprite2D
+	stage.present(0.0, false)
+	var origin := alloy.position
+	stage.present(4.31, true)
+	var drift := alloy.position - origin
+	_check(drift.length() > 0 and drift.length() < 16, "alloy motion stays within overscan")
+	var bounds := Rect2(alloy.position - alloy.texture.get_size() * alloy.scale / 2, alloy.texture.get_size() * alloy.scale)
+	_check(bounds.encloses(Rect2(0, 0, 1920, 1080)), "wallpaper covers the play screen")
+	stage.present(10.0, false)
+	_check(alloy.position == origin, "F2 freezes the wallpaper")
 
 
 func _run() -> void:

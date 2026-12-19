@@ -1,36 +1,13 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/live_stage.gd" id="1_stage"]
-[ext_resource type="Texture2D" path="res://assets/stage/studio.png" id="2_studio"]
-[ext_resource type="Texture2D" path="res://assets/stage/performer.png" id="3_performer"]
-[ext_resource type="Shader" path="res://scripts/ui/performer.gdshader" id="4_crossfade"]
-[ext_resource type="Shader" path="res://scripts/ui/chrome_console.gdshader" id="5_chrome"]
-
-[sub_resource type="ShaderMaterial" id="Portrait"]
-resource_local_to_scene = true
-shader = ExtResource("4_crossfade")
-
-[sub_resource type="ShaderMaterial" id="Metal"]
-resource_local_to_scene = true
-shader = ExtResource("5_chrome")
+[ext_resource type="Texture2D" path="res://assets/stage/liquid_alloy.png" id="2_alloy"]
 
 [node name="LiveStage" type="Node2D"]
 z_index = -1
 script = ExtResource("1_stage")
 
-[node name="Studio" type="Sprite2D" parent="."]
-texture = ExtResource("2_studio")
+[node name="Alloy" type="Sprite2D" parent="."]
+show_behind_parent = true
+texture = ExtResource("2_alloy")
 position = Vector2(960, 540)
-scale = Vector2(1.21, 1.21)
-
-[node name="Performer" type="Sprite2D" parent="."]
-material = SubResource("Portrait")
-texture = ExtResource("3_performer")
-position = Vector2(166, 495)
-scale = Vector2(0.333333, 1)
-
-[node name="Console" type="ColorRect" parent="."]
-material = SubResource("Metal")
-offset_right = 1920.0
-offset_bottom = 1080.0
-mouse_filter = 2

@@ -38,15 +38,15 @@ const NOTE_RADIUS := 38.0
 # One shared projection for scan, heads, holds, rolls and spacing at turnarounds.
 const SCAN_TOP := FIELD_RECT.position.y + NOTE_RADIUS + 14.0
 const SCAN_BOTTOM := FIELD_RECT.end.y - NOTE_RADIUS - 14.0
-const COLOR_NOTE_UP := Color("#39f6bd")
+const COLOR_NOTE_UP := Color("#32efac")
 const COLOR_NOTE_UP_LIGHT := Color("#ccffe0")
-const COLOR_NOTE_DOWN := Color("#ff1767")
-const COLOR_NOTE_DOWN_LIGHT := Color("#ff82b3")
-const COLOR_NOTE_EDGE := Color("#0c0a1a")
+const COLOR_NOTE_DOWN := Color("#23aaff")
+const COLOR_NOTE_DOWN_LIGHT := Color("#c0edff")
+const COLOR_NOTE_EDGE := Color("#041020")
 # Distant small balls recede toward a muted neutral tone so dense high-speed
 # charts stay readable; full saturation returns as the note approaches the line.
-const NOTE_FAR_TONE := Color("#5d5a72")
-const NOTE_FAR_LIGHT := Color("#8b879f")
+const NOTE_FAR_TONE := Color("#506980")
+const NOTE_FAR_LIGHT := Color("#92aabd")
 const Recorder = preload("res://scripts/ui/video_recorder.gd")
 var _video: Recorder
 var _record_requested := false
@@ -1100,8 +1100,8 @@ func _draw_gameplay() -> void:
 	var age := _song_time_sec - float(last.get("time_sec", -1.0))
 	var pulse := clampf(1.0 - age / 0.2, 0, 1) if last.get("grade") != "miss" else 0.0
 	var hit := pulse if _backdrop.enabled else 0.0
-	_stage.present(_song_time_sec, _chart["scan"], _backdrop.enabled, hit)
-	_skin.draw_stage(_song_time_sec, _backdrop.enabled, hit)
+	_stage.present(_song_time_sec, _backdrop.enabled)
+	_skin.draw_stage()
 	_draw_field()
 	_draw_hud(hit)
 
@@ -1849,7 +1849,7 @@ func _active_transfer_hint() -> Dictionary:
 
 
 func _draw_chord_link(a: Vector2, b: Vector2, alpha: float, vivid: float) -> void:
-	var tint := Color(COLOR_PINK_LIGHT, alpha * lerpf(0.18, 0.8, vivid))
+	var tint := Color(StageSkin.LIGHT, alpha * lerpf(0.18, 0.8, vivid))
 	draw_dashed_line(a, b, tint, 2.5, 10.0)
 	var mid := (a + b) * 0.5
 	draw_colored_polygon(PackedVector2Array([mid + Vector2.UP * 7, mid + Vector2.RIGHT * 7,
@@ -2063,13 +2063,13 @@ func _draw_hud(pulse: float) -> void:
 		var grade := String(last["grade"])
 		_skin.draw_judgment(grade.to_upper(), _timing_hint(last), _grade_color(grade), age)
 	if _video != null and _screen == ScreenState.PLAYING:
-		_draw_text(Vector2(380, 1054), _video.status, 16, COLOR_MISS)
+		_draw_text(Vector2(458, 1054), _video.status, 16, COLOR_MISS)
 	_skin.draw_transport(_song_time_sec, float(_chart["duration_sec"]), roundi(_offset_ms),
 		"AUTOPLAY" if _autoplay != null else Settings.chart_seed_label(int(gen.get("seed", _seed))))
 
 
 	if _practice.active:
-		_draw_centered_text("PRACTICE   %d%%    %.0f - %.0f s" % [roundi(_audio.pitch_scale * 100), _practice.start, _practice.end], 945, 21, COLOR_GOLD)
+		_draw_centered_text("PRACTICE   %d%%    %.0f - %.0f s" % [roundi(_audio.pitch_scale * 100), _practice.start, _practice.end], 975, 17, StageSkin.INK)
 		if _screen == ScreenState.COUNTDOWN:
 			_draw_centered_text(_practice.previous, 760, 22, COLOR_GOLD)
 
@@ -2080,14 +2080,14 @@ func _draw_countdown_overlay() -> void:
 
 func _draw_pause_overlay() -> void:
 	draw_rect(Rect2(0.0, 0.0, 1920.0, 1080.0), Color(0.025, 0.01, 0.05, 0.78), true)
-	_draw_panel(Rect2(535.0, 260.0, 850.0, 520.0), Color("#1b0b2b"), Color(1.0, 0.34, 0.69, 0.72), 32)
+	_draw_panel(Rect2(535.0, 260.0, 850.0, 520.0), StageSkin.INK, StageSkin.LIGHT, 5)
 	if _practice.editing:
 		_draw_practice_panel()
 		return
-	_draw_centered_text("PAUSED", 380.0, 64, COLOR_PINK_LIGHT)
+	_draw_centered_text("ПАУЗА", 380.0, 64, StageSkin.LIGHT)
 	_draw_centered_text("ESC / P  RESUME       R  RESTART       Q  MENU (DIFFICULTY & SPEED)", 458.0, 24, COLOR_GOLD)
 	_draw_centered_text("F = LEFT HALF     J = RIGHT HALF     /     TAP BALLS ON THE SCAN LINE", 512.0, 20, Color(1.0, 0.9, 0.95, 0.78))
-	_draw_centered_text("MINT = LINE UP     PINK = LINE DOWN     /     LINKED BALLS = CHORD", 544.0, 20, Color(1.0, 0.9, 0.95, 0.78))
+	_draw_centered_text("MINT = LINE UP     BLUE = LINE DOWN     /     LINKED BALLS = CHORD", 544.0, 20, Color(1.0, 0.9, 0.95, 0.78))
 	_draw_centered_text("HOLD   RELEASE ON TAIL       /       LOCK   KEEP HELD UNTIL CLEAR", 576.0, 20, Color(1.0, 0.9, 0.95, 0.78))
 	if String(_session.roll_input_mode) == "hold_both":
 		_draw_centered_text("DOUBLE HOLD   RELEASE BOTH KEYS AT THE TWO TARGETS", 608.0, 20, Color(1.0, 0.9, 0.95, 0.78))
