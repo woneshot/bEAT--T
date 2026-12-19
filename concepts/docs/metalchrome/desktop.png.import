@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://ibbgc625qys4"
-path="res://.godot/imported/Studio Obsession_ Perfect Combo in Pink-1.png-ed84ec76d52b7dd317ae96f4efade46f.ctex"
+uid="uid://bd8b0148wkswr"
+path="res://.godot/imported/desktop.png-375104367f33a10a71e42bbeb9fbd857.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://concepts/ai-arts-prework-concepts/Studio Obsession_ Perfect Combo in Pink-1.png"
-dest_files=["res://.godot/imported/Studio Obsession_ Perfect Combo in Pink-1.png-ed84ec76d52b7dd317ae96f4efade46f.ctex"]
+source_file="res://concepts/docs/metalchrome/desktop.png"
+dest_files=["res://.godot/imported/desktop.png-375104367f33a10a71e42bbeb9fbd857.ctex"]
 
 [params]
 

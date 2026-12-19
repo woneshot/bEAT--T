@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dtbvrjjonu34y"
-path="res://.godot/imported/Dreamy Anime Rhythm Studio Interface-1.png-83986c18f9716f36bede6f839913d576.ctex"
+uid="uid://rd1nxtrl471l"
+path="res://.godot/imported/studio-v6.png-72f6839446939d52b19ee319c11f2cc3.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://concepts/ai-arts-prework-concepts/Dreamy Anime Rhythm Studio Interface-1.png"
-dest_files=["res://.godot/imported/Dreamy Anime Rhythm Studio Interface-1.png-83986c18f9716f36bede6f839913d576.ctex"]
+source_file="res://concepts/docs/metalchrome/studio-v6.png"
+dest_files=["res://.godot/imported/studio-v6.png-72f6839446939d52b19ee319c11f2cc3.ctex"]
 
 [params]
 

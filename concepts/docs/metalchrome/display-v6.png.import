@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://tds5lwhbes04"
-path="res://.godot/imported/Y2K Rhythm Studio Fever-2.png-b9f17909e5722af4a4761e29739b7dc3.ctex"
+uid="uid://dauhav48g7y61"
+path="res://.godot/imported/display-v6.png-8ea1455ca90dd93f5221d91ce5afa0c7.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://concepts/ai-arts-prework-concepts/Y2K Rhythm Studio Fever-2.png"
-dest_files=["res://.godot/imported/Y2K Rhythm Studio Fever-2.png-b9f17909e5722af4a4761e29739b7dc3.ctex"]
+source_file="res://concepts/docs/metalchrome/display-v6.png"
+dest_files=["res://.godot/imported/display-v6.png-8ea1455ca90dd93f5221d91ce5afa0c7.ctex"]
 
 [params]
 

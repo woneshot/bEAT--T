@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bxuppovt1dsw6"
-path="res://.godot/imported/Heartline_ Gyaru Rhythm Obsession-2.png-87426b71bb1ab1bd9565a911967a886c.ctex"
+uid="uid://if2xqqr5a8h2"
+path="res://.godot/imported/desk-v6.png-356106cb4a7ebd8f84adace2b690d279.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://concepts/ai-arts-prework-concepts/Heartline_ Gyaru Rhythm Obsession-2.png"
-dest_files=["res://.godot/imported/Heartline_ Gyaru Rhythm Obsession-2.png-87426b71bb1ab1bd9565a911967a886c.ctex"]
+source_file="res://concepts/docs/metalchrome/desk-v6.png"
+dest_files=["res://.godot/imported/desk-v6.png-356106cb4a7ebd8f84adace2b690d279.ctex"]
 
 [params]
 
