@@ -10,7 +10,7 @@ extends RefCounted
 #
 # Everything here is deterministic and purely local.
 
-const VERSION := 2
+const VERSION := 3
 const ENGINE_NAME := "musical_intelligence_v2"
 const GRID_DIVISIONS_STRAIGHT := 4
 const GRID_DIVISIONS_TRIPLET := 3
@@ -77,12 +77,21 @@ static func prepare(analysis: Dictionary) -> Dictionary:
 	var duration_sec := maxf(float(analysis.get("duration_sec", 0.0)), 0.1)
 	var global_bpm := clampf(float(analysis.get("bpm", 120.0)), 40.0, 220.0)
 	var beat_zero_sec := float(analysis.get("beat_zero_sec", 0.0))
+	# Compare like with like. Only a waveform-refined clock is already
+	# referenced to attack edges. The coarse BPM uses trailing flux frames.
+	var pulse_events := events
+	if not analysis.get("pulse_fit", {}).get("applied", false):
+		pulse_events = []
+		for event in events:
+			var pulse := event.duplicate()
+			pulse.time_sec = event.get("frame_time_sec", event.time_sec)
+			pulse_events.append(pulse)
 
 	# 1) Adaptive tempo map and grid choice (straight 16ths, triplet/swing grid,
 	# soft snapping or onset anchoring).
 	var timing := _build_tempo_map(
 		analysis,
-		events,
+		pulse_events,
 		duration_sec,
 		global_bpm,
 		beat_zero_sec
@@ -1213,9 +1222,15 @@ static func _classify_event_role(event: Dictionary, analysis: Dictionary) -> voi
 		salience = minf(1.0, salience + 0.08)
 	if best_role == "UNKNOWN":
 		salience *= 0.55
+	if event.has("source_detector_mask"):
+		# Confidence belongs to onset evidence, not to the role classifier.
+		var evidence := float(event.confidence)
+		salience = clampf(salience * (0.78 + 0.22 * evidence) + 0.08 * float(event.prominence) * evidence, 0.0, 1.0)
+		event["rhythmic_context"] = {"beat": event.beat_position, "mode": event.timing_mode, "segment": event.segment_index}
 	event["role"] = best_role
 	event["role_confidence"] = confidence
 	event["role_scores"] = _compact_role_scores(scores)
+	event["role_confidences"] = event.role_scores
 	event["salience"] = salience
 	event["source"] = _source_for_role(best_role, event)
 	event["mapping_reason"] = _mapping_reason_for_role(best_role, event)
@@ -2360,6 +2375,9 @@ static func _build_skeleton(
 			salience += 0.03
 			salience = minf(salience, 1.0)
 		var tier := _tier_for_salience(salience)
+		event["salience_class"] = ["ESSENTIAL", "PRIMARY", "SECONDARY", "ORNAMENT", "BACKGROUND"][tier]
+		if float(event.get("confidence", 1.0)) < 0.35:
+			event["salience_class"] = "UNCERTAIN"
 		var anchor_id := skeleton.size()
 		event["skeleton_salience"] = salience
 		event["skeleton_tier"] = tier

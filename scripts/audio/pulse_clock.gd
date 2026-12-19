@@ -14,7 +14,9 @@ static func refine(tempo: Dictionary, events: Array, samples: PackedFloat32Array
 	var beats := PackedInt32Array()
 	var times := PackedFloat64Array()
 	for event: Dictionary in events:
-		var t := float(event.time_sec)
+		# The search window is calibrated to the end of a flux frame. The
+		# measured waveform edge may already be several milliseconds earlier.
+		var t := float(event.get("frame_time_sec", event.time_sec))
 		var index := roundi((t - origin) / period)
 		var predicted := origin + index * period
 		if absf(t - predicted) > SEARCH_SEC:

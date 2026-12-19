@@ -300,6 +300,8 @@ def report(work, output):
         track.update(events=len(raw["events"]), anchors=len(raw["anchors"]), attacks=len(raw["attacks"]))
         if raw.get("pulse_fit"):
             track["pulse_fit"] = raw["pulse_fit"]
+        if raw.get("detection"):
+            track["detection"] = raw["detection"]
         summary[label] = track
         if label in probes:
             track["timing"] = timing_summary(raw, probes[label])

@@ -18,7 +18,7 @@ func _initialize() -> void:
 	for id: String in manifest:
 		var path: String = manifest[id]
 		print("Measuring ", id)
-		var data := _measure(path, id.begins_with("pulse_"))
+		var data := _measure(path, id.begins_with("pulse_"), args[0].get_base_dir().path_join(id + ".bin"))
 		var output := FileAccess.open(args[0].get_base_dir().path_join(id + ".json"), FileAccess.WRITE)
 		if output == null or data.is_empty():
 			quit(1)
@@ -28,7 +28,7 @@ func _initialize() -> void:
 	quit()
 
 
-func _measure(path: String, inject: bool) -> Dictionary:
+func _measure(path: String, inject: bool, snapshot: String) -> Dictionary:
 	var start := Time.get_ticks_usec()
 	# Grammar 7 in Git predates the optional attack map in the working copy.
 	var bridge: Script = Bridge
@@ -40,12 +40,21 @@ func _measure(path: String, inject: bool) -> Dictionary:
 	var analyzed := Time.get_ticks_usec()
 	var a := Intelligence.prepare(result.analysis)
 	var prepared := Time.get_ticks_usec()
+	# Optional developer-only snapshots let us compare downstream stages on
+	# identical detector evidence. They never enter the game's cache.
+	if OS.get_environment("BEAT_AUDIT_SNAPSHOT") == "1":
+		var handle := FileAccess.open(snapshot, FileAccess.WRITE)
+		if handle == null:
+			return {}
+		handle.store_var(result.analysis)
+		handle.close()
 	var data := {
 		"engine": Engine.get_version_info().string, "grammar": Generator.GRAMMAR_VERSION,
 		"backend": result.backend, "sha256": a.source_sha256, "duration": a.duration_sec,
 		"mix_rate": AudioServer.get_mix_rate(), "bpm": a.bpm, "zero": a.beat_zero_sec,
 		"analysis_rate": a.analysis_rate, "timing_version": a.get("timing_version", 0),
 		"pulse_fit": a.get("pulse_fit", {}),
+		"detection": a.get("detection", {}),
 		"confidence": a.tempo_confidence, "mode": a.intelligence.timing_mode,
 		"analysis_ms": (analyzed - start) / 1000.0, "prepare_ms": (prepared - analyzed) / 1000.0,
 		"events": [], "attacks": a.get("attacks", []), "anchors": [], "charts": {},

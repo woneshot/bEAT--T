@@ -10,7 +10,7 @@ const TARGET_ANALYSIS_RATE := 22050.0
 const STREAM_ANALYSIS_RATE := 44100.0
 const TIMING_VERSION := 1
 const ANALYSIS_FRAMES_PER_SECOND := 172.0
-const MIN_PEAK_SEPARATION_SEC := 0.060
+const AttackDetector = preload("res://scripts/audio/attack_detector.gd")
 const TEMPO_PRIOR_CENTER := 120.0
 const TEMPO_PRIOR_OCTAVE_SIGMA := 1.0
 const HIGH_BAND_TEMPO_WEIGHT := 0.25
@@ -107,10 +107,11 @@ static func _decode_godot_stream(path: String, detected_format: String, max_dura
 		var block: PackedVector2Array = playback.mix_audio(rate_scale, wanted)
 		if block.is_empty():
 			break
+		var side_only := _cancelled_stereo(block)
 		for frame: Vector2 in block:
 			if written >= target_frames:
 				break
-			samples[written] = (frame.x + frame.y) * 0.5
+			samples[written] = frame.x if side_only else (frame.x + frame.y) * 0.5
 			written += 1
 		if block.size() < wanted:
 			break
@@ -125,6 +126,18 @@ static func _decode_godot_stream(path: String, detected_format: String, max_dura
 		"duration_sec": float(written) / STREAM_ANALYSIS_RATE,
 		"sample_rate": int(STREAM_ANALYSIS_RATE),
 	}
+
+
+# Near-inverted stereo can cancel the entire attack. Probe each block
+# sparsely, using one channel only for extreme destructive interference.
+static func _cancelled_stereo(block: PackedVector2Array) -> bool:
+	var mid := 0.0
+	var side := 0.0
+	for i in range(0, block.size(), 7):
+		var frame := block[i]
+		mid += absf(frame.x + frame.y)
+		side += absf(frame.x - frame.y)
+	return side > 0.001 and mid < side * 0.10
 
 
 static func _analyze_samples(
@@ -145,12 +158,10 @@ static func _analyze_samples(
 	if not bool(features["ok"]):
 		return _failure(String(features["error"]))
 
-	var env: PackedFloat32Array = features["flux_norm"]
 	var frame_rate: float = features["frame_rate"]
-	var primary_peaks := _detect_peaks(env, frame_rate)
 	var tempo := _estimate_tempo(features, duration_sec)
-	var high_peaks := _detect_peaks(features["flux_high_norm"], frame_rate)
-	var peaks := _merge_secondary_peaks(primary_peaks, high_peaks, frame_rate)
+	var detected := AttackDetector.detect(features, samples, analysis_rate)
+	var peaks: Array[Dictionary] = detected.peaks
 	var events := _build_events(peaks, features, duration_sec, samples, analysis_rate)
 	var pulse_fit := PulseClock.refine(tempo, events, samples, analysis_rate)
 	var source_sha256 := ""
@@ -163,6 +174,7 @@ static func _analyze_samples(
 		"analysis_version": ANALYSIS_VERSION,
 		"timing_version": TIMING_VERSION,
 		"pulse_fit": pulse_fit,
+		"detection": detected.stats,
 		"source_sha256": source_sha256,
 		"path": path,
 		"format": format,
@@ -235,6 +247,8 @@ static func _parse_wav(bytes: PackedByteArray) -> Dictionary:
 		audio_format = int(bytes.decode_u16(fmt_offset + 24))
 	if channels <= 0 or sample_rate <= 0 or block_align <= 0:
 		return {"ok": false, "error": "WAV format header contains invalid dimensions."}
+	if block_align < channels * (bits / 8):
+		return {"ok": false, "error": "WAV frame is smaller than its channels."}
 	if data_size <= 0 or data_size % block_align != 0:
 		return {"ok": false, "error": "WAV data chunk is empty or misaligned."}
 	var supported := (audio_format == 1 and bits in [8, 16, 24, 32]) or (audio_format == 3 and bits == 32)
@@ -261,47 +275,40 @@ static func _decode_mono(wav: Dictionary, bytes: PackedByteArray, stride: int) -
 	var channels := int(wav["channels"])
 	var block_align := int(wav["block_align"])
 	var bits := int(wav["bits"])
-	var audio_format := int(wav["audio_format"])
 	var data_offset := int(wav["data_offset"])
 	var bytes_per_sample := bits / 8
+	var probe := PackedVector2Array()
+	if channels == 2:
+		# Detect whole-file cancellation before mixing. Probe both channels
+		# using the same decoder, including signed 24-bit and float WAV.
+		for frame in range(0, frame_count, 43):
+			var at := data_offset + frame * block_align
+			probe.append(Vector2(_sample(wav, bytes, at), _sample(wav, bytes, at + bytes_per_sample)))
+		if _cancelled_stereo(probe):
+			channels = 1
 
 	for output_index in output_count:
 		var frame := output_index * stride
 		var base := data_offset + frame * block_align
-		if audio_format == 3 and bits == 32:
-			var sum := 0.0
-			for channel in channels:
-				sum += bytes.decode_float(base + channel * 4)
-			samples[output_index] = sum / float(channels)
-		elif bits == 8:
-			var sum8 := 0.0
-			for channel in channels:
-				sum8 += (float(bytes.decode_u8(base + channel)) - 128.0) / 128.0
-			samples[output_index] = sum8 / float(channels)
-		elif bits == 16:
-			var sum16 := 0.0
-			for channel in channels:
-				sum16 += float(bytes.decode_s16(base + channel * 2)) / 32768.0
-			samples[output_index] = sum16 / float(channels)
-		elif bits == 24:
-			var sum24 := 0.0
-			for channel in channels:
-				var sample_offset := base + channel * 3
-				var raw := int(bytes.decode_u8(sample_offset))
-				raw |= int(bytes.decode_u8(sample_offset + 1)) << 8
-				raw |= int(bytes.decode_u8(sample_offset + 2)) << 16
-				if raw & 0x800000:
-					raw |= ~0xFFFFFF
-				sum24 += float(raw) / 8388608.0
-			samples[output_index] = sum24 / float(channels)
-		elif bits == 32:
-			var sum32 := 0.0
-			for channel in channels:
-				sum32 += float(bytes.decode_s32(base + channel * 4)) / 2147483648.0
-			samples[output_index] = sum32 / float(channels)
-		else:
-			return {"ok": false, "error": "Unsupported WAV sample width."}
+		var sum := 0.0
+		for channel in channels:
+			sum += _sample(wav, bytes, base + channel * bytes_per_sample)
+		if not is_finite(sum):
+			return {"ok": false, "error": "Non-finite PCM sample."}
+		samples[output_index] = sum / float(channels)
 	return {"ok": true, "samples": samples}
+
+
+static func _sample(wav: Dictionary, bytes: PackedByteArray, pos: int) -> float:
+	match int(wav.bits):
+		8:
+			return (float(bytes.decode_u8(pos)) - 128.0) / 128.0
+		16:
+			return float(bytes.decode_s16(pos)) / 32768.0
+		24:
+			var raw := bytes.decode_u8(pos) | (bytes.decode_u8(pos + 1) << 8) | (bytes.decode_u8(pos + 2) << 16)
+			return float(raw - 0x1000000 if raw & 0x800000 else raw) / 8388608.0
+	return bytes.decode_float(pos) if wav.audio_format == 3 else float(bytes.decode_s32(pos)) / 2147483648.0
 
 
 static func _extract_features(samples: PackedFloat32Array, analysis_rate: float) -> Dictionary:
@@ -407,7 +414,11 @@ static func _extract_features(samples: PackedFloat32Array, analysis_rate: float)
 
 	var max_rms := maxf(_percentile(rms_total, 0.99), 1e-6)
 	if max_rms < 1e-5:
-		return {"ok": false, "error": "Audio is silent."}
+		# A short isolated hit can occupy less than the top percentile.
+		for value in rms_total:
+			max_rms = maxf(max_rms, value)
+		if max_rms < 1e-5:
+			return {"ok": false, "error": "Audio is silent."}
 	var flux := PackedFloat32Array()
 	var flux_kick := PackedFloat32Array()
 	var flux_bass := PackedFloat32Array()
@@ -630,80 +641,6 @@ static func _extract_features(samples: PackedFloat32Array, analysis_rate: float)
 		"track_level": clampf(max_rms / 0.28, 0.0, 1.0),
 		"time_offset_sec": float(window_samples) / analysis_rate,
 	}
-
-static func _detect_peaks(flux_norm: PackedFloat32Array, frame_rate: float) -> Array[Dictionary]:
-	var frame_count := flux_norm.size()
-	var baseline_radius := maxi(6, int(round(0.09 * frame_rate)))
-	var min_separation := maxi(1, int(round(MIN_PEAK_SEPARATION_SEC * frame_rate)))
-	var peaks: Array[Dictionary] = []
-	var last_candidate := -min_separation
-
-	for frame in range(1, frame_count - 1):
-		var value := flux_norm[frame]
-		if value <= 0.0:
-			continue
-		if value < flux_norm[frame - 1] or value < flux_norm[frame + 1]:
-			continue
-		var start := maxi(0, frame - baseline_radius)
-		var end := mini(frame_count - 1, frame + baseline_radius)
-		var local_sum := 0.0
-		var local_square_sum := 0.0
-		var local_count := 0
-		for sample_index in range(start, end + 1):
-			var local_value := flux_norm[sample_index]
-			local_sum += local_value
-			local_square_sum += local_value * local_value
-			local_count += 1
-		var local_mean := local_sum / float(local_count)
-		var local_variance := maxf(0.0, local_square_sum / float(local_count) - local_mean * local_mean)
-		var threshold := maxf(0.18, local_mean * 1.45 + 0.11 * sqrt(local_variance) + 0.08)
-		if value < threshold:
-			continue
-		if frame - last_candidate < min_separation:
-			if not peaks.is_empty() and value > float(peaks.back()["strength"]):
-				peaks.pop_back()
-			else:
-				continue
-		peaks.append({
-			"frame": frame,
-			"strength": clampf((value - 0.08) / 0.92, 0.0, 1.0),
-			"threshold": threshold,
-		})
-		last_candidate = frame
-	return peaks
-
-
-static func _merge_secondary_peaks(
-	primary: Array[Dictionary],
-	secondary: Array[Dictionary],
-	frame_rate: float
-) -> Array[Dictionary]:
-	var merged: Array[Dictionary] = []
-	var occupied: Dictionary = {}
-	var merge_radius := maxi(2, int(round(0.05 * frame_rate)))
-	for raw_peak in primary:
-		var peak: Dictionary = raw_peak.duplicate()
-		peak["source"] = "primary"
-		merged.append(peak)
-		var frame := int(peak["frame"])
-		for offset in range(-merge_radius, merge_radius + 1):
-			occupied[frame + offset] = true
-	for raw_peak in secondary:
-		var peak: Dictionary = raw_peak.duplicate()
-		if float(peak["strength"]) < 0.34:
-			continue
-		var frame := int(peak["frame"])
-		if occupied.has(frame):
-			continue
-		peak["source"] = "high_band"
-		peak["strength"] = clampf(float(peak["strength"]) * 0.92, 0.0, 1.0)
-		merged.append(peak)
-		for offset in range(-merge_radius, merge_radius + 1):
-			occupied[frame + offset] = true
-	merged.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		return int(a["frame"]) < int(b["frame"])
-	)
-	return merged
 
 
 static func _estimate_tempo(features: Dictionary, duration_sec: float) -> Dictionary:
@@ -1041,7 +978,7 @@ static func _build_events(
 	for peak_index in peaks.size():
 		var peak: Dictionary = peaks[peak_index]
 		var frame := int(peak["frame"])
-		var time_sec := float(frame) / frame_rate + time_offset_sec
+		var time_sec := float(peak.onset_time)
 		if time_sec < 0.05 or time_sec > duration_sec - 0.08:
 			continue
 		var local_total := 0.0
@@ -1215,6 +1152,21 @@ static func _build_events(
 				)
 		events.append({
 			"id": events.size(),
+			"event_id": events.size(),
+			"frame_time_sec": float(frame) / frame_rate + time_offset_sec,
+			"sample_position": peak.sample_position,
+			"onset_time": peak.onset_time,
+			"peak_time": peak.peak_time,
+			"perceptual_time": time_sec,
+			"attack_duration": float(peak.peak_time) - time_sec,
+			"estimated_end_time": minf(time_sec + event_duration_sec, duration_sec),
+			"confidence": peak.confidence,
+			"prominence": peak.prominence,
+			"band_distribution": band_ratios,
+			"source_detector_mask": peak.mask,
+			"harmonic_score": harmonic_strength,
+			"percussive_score": percussive_ratio,
+			"sustain_score": clampf(event_duration_sec / 1.5, 0.0, 1.0),
 			"time_sec": time_sec,
 			"strength": float(peak["strength"]),
 			"onset_strength": float(peak["strength"]),
