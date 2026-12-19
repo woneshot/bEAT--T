@@ -42,6 +42,7 @@ func _initialize() -> void:
 	_test_real_track_pipeline()
 	_test_generator_rhythm()
 	_test_hand_phrases()
+	_test_attack_alignment()
 	_test_generator_difficulty_speed()
 	_test_generator_pattern_density()
 	_test_intro_guard()
@@ -938,6 +939,48 @@ func _test_hand_phrases() -> void:
 	var sparse := taps.duplicate(true)
 	Generator._shape_hand_phrases(sparse, options, 0.5)
 	_check(sparse == taps, "double spacing protects tight alternating runs")
+
+
+func _test_attack_alignment() -> void:
+	var passes: Array[Dictionary] = [{"start_sec": 0.0, "end_sec": 5.0}, {"start_sec": 5.0, "end_sec": 10.0}]
+	var options := Settings.PATTERN_OPTIONS.duplicate()
+	options.merge({"difficulty": "extra", "hand_phrases": true, "double_interval_ms": 145.0}, true)
+	var taps := []
+	for t in [3.01, 3.5, 3.65, 4.2, 4.2, 4.99, 5.6, 6.2]:
+		taps.append({"time_sec": t, "type": "tap", "pattern": "", "lane": 0,
+			"duration_sec": 0.0, "accent": false, "phrase_id": 0, "motif_id": 0})
+	taps[4].lane = 1
+	var peaks := [[2.99, 1, 0, 4], [3.53, 1, 1, 4], [4.22, 1, 0, 2], [5.01, 1, 4, 4],
+		[5.58, 0.2, 4, 1], [6.22, 0.95, 1, 4]]
+	var stats := Generator._refine_rhythm(taps, peaks, passes, options, 0.5, 10.0)
+	_check(stats.aligned == 1 and taps[7].time_sec == 6.22, "only a clear supported tap shifts")
+	_check(taps[0].time_sec == 3.01 and taps[5].time_sec == 4.99, "attacks respect intro and scan boundaries")
+	_check(taps[1].time_sec == 3.5 and taps[3].time_sec == taps[4].time_sec, "attacks preserve spacing and chords")
+	var voices := []
+	for i in 6:
+		var band := 0 if i in [0, 2, 3] else 4
+		voices.append({"time_sec": 3.0 + i * 0.16, "attack": [0, 1, band, 4]})
+	_check(Generator._voice_figure(voices, 0, 6, 0.145) == "010011", "repeated bass hits stay on one hand")
+	_check(Generator._voice_figure(voices, 0, 6, 0.17) == "", "tight hits cannot force a double")
+	var hold := {"time_sec": 4.0, "type": "hold", "lane": 0, "duration_sec": 0.5, "pattern": ""}
+	var pair := [hold.duplicate()]
+	var peak := [[4.0, 1, 0, 5]]
+	Generator._refine_rhythm(pair, peak, passes, options, 0.5, 10.0)
+	_check(pair.size() == 2 and pair[0].duration_sec == pair[1].duration_sec, "isolated strong sustain creates ordinary paired holds")
+	for i in pair.size():
+		pair[i].id = str(i)
+	var session := SessionScript.new(_raw_chart(pair))
+	session.advance(3.95, [true, true])
+	session.advance(4.0, [true, true])
+	session.advance(4.1, [true, false])
+	session.advance(4.5, [false, false])
+	_check(session.perfect_count == 1 and session.miss_count == 1, "the hands are scored independently")
+	var occupied := [hold.duplicate(), taps[4].duplicate()]
+	Generator._refine_rhythm(occupied, peak, passes, options, 0.5, 10.0)
+	_check(occupied.size() == 2 and occupied[1].type == "tap", "never occupy the answering hand")
+	var native := [hold.duplicate()]
+	Generator._refine_rhythm(native, [], passes, options, 0.5, 10.0)
+	_check(native == [hold], "missing sidecar leaves the original hold intact")
 
 
 func _test_generator_difficulty_speed() -> void:

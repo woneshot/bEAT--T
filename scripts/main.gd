@@ -541,7 +541,7 @@ func _start_calculation() -> bool:
 
 
 func _calculate_worker(path: String, overrides: Dictionary) -> Dictionary:
-	var analysis_result: Dictionary = AdvancedAnalyzer.analyze_or_native(path)
+	var analysis_result: Dictionary = AdvancedAnalyzer.analyze_for_chart(path)
 	var analysis: Dictionary = analysis_result.get("analysis", {})
 	if not bool(analysis.get("ok", false)):
 		return {"ok": false, "error": String(analysis.get("error", "Audio analysis failed."))}

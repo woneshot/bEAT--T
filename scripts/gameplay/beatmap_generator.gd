@@ -11,7 +11,7 @@ const LEVEL_GROOVE := 1
 const LEVEL_PEAK := 2
 const ENGINE_NAME := "musical_intelligence_chart_v2"
 const GENERATOR_VERSION := 2
-const GRAMMAR_VERSION := 7
+const GRAMMAR_VERSION := 8
 const USER_SEEDS := [101, 202, 303]
 const SEED_PROFILE_NAMES := ["melodic_arc", "groove_pulse", "ensemble_weave"]
 
@@ -914,7 +914,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		beat_period,
 		maxf(float(options.get("roll_guard_sec", 0.30)), 0.15)
 	)
-	var dual_hold_count := _finish_holds(notes, beat_period, options)
+	var dual_hold_count := _finish_holds(notes, beat_period, options) + int(rhythm.pairs)
 	for note_index in notes.size():
 		notes[note_index]["id"] = "n%04d" % (note_index + 1)
 
@@ -1501,7 +1501,7 @@ static func _generate_onset_chart(
 		beat_period,
 		maxf(float(options.get("roll_guard_sec", 0.30)), 0.15)
 	)
-	var dual_hold_count := _finish_holds(notes, beat_period, options)
+	var dual_hold_count := _finish_holds(notes, beat_period, options) + int(rhythm.pairs)
 	for note_index in notes.size():
 		notes[note_index]["id"] = "n%04d" % (note_index + 1)
 
@@ -1946,10 +1946,6 @@ static func _assign_lanes_musical(
 		var pitch := float(group.get("pitch", -1.0))
 		if pitch >= 0.0:
 			last_pitch = pitch
-	if options.get("hand_phrases", false):
-		options.max_consecutive_same_lane = 2
-		options.min_same_lane_interval_ms = options.double_interval_ms
-		_shape_hand_phrases(notes, options, beat_period)
 	return notes
 
 
@@ -1957,10 +1953,62 @@ static func _refine_rhythm(notes: Array, attacks: Array, passes: Array[Dictionar
 	var stats := {"matches": 0, "aligned": 0, "phrases": 0, "pairs": 0}
 	if not options.get("hand_phrases", false):
 		return stats
+	options.max_consecutive_same_lane = 2
+	options.min_same_lane_interval_ms = options.double_interval_ms
 	stats.matches = TapTiming.match_peaks(notes, attacks, beat)
+	if stats.matches > 0 and options.roll_input_mode == "hold_both" and int(options.max_chord_size) >= 2:
+		stats.pairs = _pair_accents(notes, options, beat)
+	stats.phrases = _shape_hand_phrases(notes, options, beat)
 	if stats.matches > 0:
 		stats.merge(TapTiming.align(notes, passes, options, duration - END_GUARD_SEC), true)
 	return stats
+
+
+# A sustained hit spanning several bands can use both hands. Reuse the
+# original duration and reserve recovery time before the next free-hand tap.
+static func _pair_accents(notes: Array, options: Dictionary, beat: float) -> int:
+	var gap := maxf(0.17, float(options.double_interval_ms) / 1000.0)
+	var spacing := beat * float(options.chord_cooldown_beats)
+	var cooldown := 0.0
+	var busy := -100.0
+	var last_chord := -100.0
+	var pairs := 0
+	var result := []
+	for i in notes.size():
+		var head: Dictionary = notes[i]
+		var t := float(head.time_sec)
+		var finish := t + float(head.duration_sec)
+		var clear := t - busy >= gap and t >= cooldown and t - last_chord >= spacing
+		busy = maxf(busy, finish)
+		if i > 0 and absf(t - float(notes[i - 1].time_sec)) < 0.001:
+			last_chord = t
+		if head.pattern == "roll":
+			cooldown = t + 8.0 * beat
+		if not clear or head.type != "hold" or head.pattern != "" or not head.has("attack") \
+				or head.get("intensity_stage", "") == "rest" or float(head.duration_sec) < 0.19 \
+				or float(head.attack[1]) < 0.87 or int(head.attack[3]) < 4:
+			result.append(head)
+			continue
+		for j in range(i + 1, notes.size()):
+			var next: Dictionary = notes[j]
+			if float(next.time_sec) - t > maxf(spacing, float(head.duration_sec) + gap):
+				break
+			if float(next.time_sec) - finish < gap or next.pattern in ["transfer", "roll"] \
+					or (j + 1 < notes.size() and absf(float(notes[j + 1].time_sec) - float(next.time_sec)) < 0.001):
+				clear = false
+				break
+		if not clear:
+			result.append(head)
+			continue
+		for lane in 2:
+			var hold := head.duplicate()
+			hold.lane = lane
+			hold.x_offset = 0.5
+			result.append(hold)
+		cooldown = finish + beat * (16.0 if options.difficulty == "extra" else 24.0)
+		pairs += 1
+	notes.assign(result)
+	return pairs
 
 
 # Relative to the opening hand. Every figure preserves both endpoints and
@@ -1968,7 +2016,47 @@ static func _refine_rhythm(notes: Array, attacks: Array, passes: Array[Dictionar
 const HAND_FIGURES := ["0011", "001011", "011001", "01101001", "00110011"]
 
 
-static func _shape_hand_phrases(notes: Array, options: Dictionary, beat_period: float) -> void:
+# The same instrument should stay on one hand within a phrase. Both
+# orientations are legal. Missing or ambiguous evidence keeps the seed motif.
+const SYNCOPATIONS := ["010011", "01011001", "00110101", "01100101", "01001101", "01010011", "00101011", "00101101"]
+
+
+static func _voice_figure(notes: Array, start: int, size: int, minimum: float) -> String:
+	var best := ""
+	var best_score := 0.0
+	for figure: String in HAND_FIGURES + SYNCOPATIONS:
+		var length := figure.length()
+		if length > size:
+			continue
+		var balance := 0.0
+		var weight := 0.0
+		var bass := 0
+		var upper := 0
+		var fits := true
+		for j in length:
+			var note: Dictionary = notes[start + j]
+			if j > 0 and figure[j] == figure[j - 1] and float(note.time_sec) - float(notes[start + j - 1].time_sec) < minimum:
+				fits = false
+				break
+			if not note.has("attack"):
+				continue
+			var low := int(note.attack[2]) < 2
+			bass += int(low)
+			upper += int(not low)
+			var confidence := float(note.attack[1])
+			weight += confidence
+			balance += confidence if low == (figure[j] == "0") else -confidence
+		if not fits or mini(bass, upper) < 2 or (bass + upper) * 3 < length * 2:
+			continue
+		var score := absf(balance) - (weight - absf(balance)) * 0.5
+		if score > best_score and absf(balance) >= weight * 0.6:
+			best_score = score
+			best = figure
+	return best
+
+
+static func _shape_hand_phrases(notes: Array, options: Dictionary, beat_period: float) -> int:
+	var voiced := 0
 	var minimum := float(options.double_interval_ms) / 1000.0
 	var intense: bool = options.difficulty == "extra"
 	var free_after := 3.0
@@ -2004,8 +2092,9 @@ static func _shape_hand_phrases(notes: Array, options: Dictionary, beat_period: 
 			count = mini(count, 3)
 		elif stage == "final" and intense:
 			choice = 3 + posmod(choice, 2)
-		for attempt in count:
-			var figure: String = HAND_FIGURES[posmod(choice + attempt, count)]
+		var voice := _voice_figure(notes, i, mini(size, 8 if intense else 6), minimum)
+		for attempt in range(0 if voice.is_empty() else -1, count):
+			var figure: String = voice if attempt == -1 else HAND_FIGURES[posmod(choice + attempt, count)]
 			var length := figure.length()
 			if length > size:
 				continue
@@ -2032,7 +2121,9 @@ static func _shape_hand_phrases(notes: Array, options: Dictionary, beat_period: 
 			elif stage in ["peak", "final"]:
 				pickup = 0 if intense else 1
 			next_start = end + pickup
+			voiced += int(attempt == -1)
 			break
+	return voiced
 
 
 static func _role_lane_bucket(role: String) -> String:

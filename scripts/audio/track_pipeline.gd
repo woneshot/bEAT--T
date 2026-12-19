@@ -5,7 +5,7 @@ const AdvancedAnalyzer = preload("res://scripts/audio/advanced_analyzer_bridge.g
 
 
 static func process_file(path: String, overrides: Dictionary = {}) -> Dictionary:
-	var analysis_result := AdvancedAnalyzer.analyze_or_native(path)
+	var analysis_result := AdvancedAnalyzer.analyze_for_chart(path)
 	var analysis: Dictionary = analysis_result.get("analysis", {})
 	if not bool(analysis["ok"]):
 		return {

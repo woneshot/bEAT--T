@@ -7,6 +7,7 @@ extends RefCounted
 # Any failure or missing dependency returns a structured fallback result so the
 # player can still generate and play every chart.
 
+const AttackMap = preload("res://scripts/audio/attack_map.gd")
 const Analyzer = preload("res://scripts/audio/audio_analyzer.gd")
 
 const SCRIPT_PATH := "res://tools/advanced_audio_analyzer.py"
@@ -103,6 +104,13 @@ static func analyze_file(path: String, max_duration_sec: float = -1.0) -> Dictio
 	analysis["advanced_cached"] = false
 	_write_cache(cache_path, analysis)
 	return {"ok": true, "analysis": analysis, "cached": false}
+
+
+static func analyze_for_chart(path: String) -> Dictionary:
+	var result := analyze_or_native(path)
+	if result.ok:
+		result.analysis["attacks"] = AttackMap.for_track(path, result.analysis)
+	return result
 
 
 static func analyze_or_native(path: String, max_duration_sec: float = -1.0) -> Dictionary:
