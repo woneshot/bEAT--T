@@ -1,6 +1,7 @@
 class_name BeatmapGenerator
 extends RefCounted
 
+const TapTiming = preload("res://scripts/gameplay/tap_timing.gd")
 const Settings = preload("res://scripts/gameplay/game_settings.gd")
 const Loader = preload("res://scripts/gameplay/chart_loader.gd")
 const Intelligence = preload("res://scripts/audio/music_intelligence.gd")
@@ -906,6 +907,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 			return int(a["lane"]) < int(b["lane"])
 		return at < bt
 	)
+	var rhythm := _refine_rhythm(notes, analysis.get("attacks", []), passes, options, beat_period, duration_sec)
 	_sanitize_roll_patterns(
 		notes,
 		passes,
@@ -967,6 +969,8 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		"engine": ENGINE_NAME,
 		"generator_version": GENERATOR_VERSION,
 		"grammar_version": GRAMMAR_VERSION,
+		"timing_version": TapTiming.VERSION,
+		"analysis_timing_version": int(analysis.get("timing_version", 0)),
 		"interpretation_version": int(intelligence.get("version", 0)),
 		"analysis_version": analysis_version,
 		"source_sha256": String(analysis.get("source_sha256", "")),
@@ -992,6 +996,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		"section_counts": {"quiet": section_counts[0], "groove": section_counts[1], "peak": section_counts[2]},
 		"section_plan": section_plan.get("sections", []),
 		"arrangement": arrangement,
+		"rhythm": rhythm,
 		"source_event_count": raw_events.size(),
 		"selected_event_count": grid_onsets,
 		"chord_count": chord_count,
@@ -1489,6 +1494,7 @@ static func _generate_onset_chart(
 			return int(a["lane"]) < int(b["lane"])
 		return at < bt
 	)
+	var rhythm := _refine_rhythm(notes, analysis.get("attacks", []), passes, options, beat_period, duration_sec)
 	_sanitize_roll_patterns(
 		notes,
 		passes,
@@ -1546,6 +1552,8 @@ static func _generate_onset_chart(
 		"engine": ENGINE_NAME,
 		"generator_version": GENERATOR_VERSION,
 		"grammar_version": GRAMMAR_VERSION,
+		"timing_version": TapTiming.VERSION,
+		"analysis_timing_version": int(analysis.get("timing_version", 0)),
 		"interpretation_version": int(intelligence.get("version", 0)),
 		"analysis_version": analysis_version,
 		"source_sha256": String(analysis.get("source_sha256", "")),
@@ -1570,6 +1578,7 @@ static func _generate_onset_chart(
 		"timing_segments": (timing.get("segments", []) as Array).size(),
 		"section_plan": section_plan.get("sections", []),
 		"arrangement": arrangement,
+		"rhythm": rhythm,
 		"skeleton_summary": intelligence.get("skeleton_summary", {}),
 		"analysis_bands": ["kick", "bass", "melody", "snare", "air"],
 		"source_event_count": raw_events.size(),
@@ -1942,6 +1951,16 @@ static func _assign_lanes_musical(
 		options.min_same_lane_interval_ms = options.double_interval_ms
 		_shape_hand_phrases(notes, options, beat_period)
 	return notes
+
+
+static func _refine_rhythm(notes: Array, attacks: Array, passes: Array[Dictionary], options: Dictionary, beat: float, duration: float) -> Dictionary:
+	var stats := {"matches": 0, "aligned": 0, "phrases": 0, "pairs": 0}
+	if not options.get("hand_phrases", false):
+		return stats
+	stats.matches = TapTiming.match_peaks(notes, attacks, beat)
+	if stats.matches > 0:
+		stats.merge(TapTiming.align(notes, passes, options, duration - END_GUARD_SEC), true)
+	return stats
 
 
 # Relative to the opening hand. Every figure preserves both endpoints and

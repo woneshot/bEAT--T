@@ -3,7 +3,7 @@ import unittest
 
 import numpy as np
 
-from tools.mapping_audit import chart_metrics, fit, groups, nearest, regular_windows
+from tools.mapping_audit import BEATS, chart_metrics, fit, groups, nearest, pulse_errors, regular_windows
 
 
 def tap(t, lane, index, length=0):
@@ -11,6 +11,22 @@ def tap(t, lane, index, length=0):
 
 
 class AuditTest(unittest.TestCase):
+    def test_decoded_delay_is_not_subtracted_twice(self):
+        pulse = dict(offset_ms=25.1, drift_ms=0, residual_p95_ms=.01, matches=BEATS)
+        chart = dict(pulse, total=BEATS - 4, matches=BEATS - 4)
+        case = dict(pcm=pulse, grid=pulse.copy(), chart=chart)
+        self.assertEqual(pulse_errors(case), [])
+        chart["offset_ms"] = 0
+        self.assertEqual(pulse_errors(case), ["chart phase vs PCM"])
+
+    def test_pulse_regressions_are_independent(self):
+        pulse = dict(offset_ms=0, drift_ms=0, residual_p95_ms=.01, matches=BEATS)
+        chart = dict(pulse, total=BEATS - 7, matches=BEATS - 7)
+        case = dict(pcm=pulse, grid=dict(pulse, drift_ms=-12), chart=chart)
+        self.assertEqual(pulse_errors(case), ["grid drift vs PCM", "pulse chart coverage or jitter"])
+        chart.update(matches=BEATS - 6, total=BEATS - 6, drift_ms=-5)
+        self.assertEqual(pulse_errors(case), ["grid drift vs PCM", "chart drift vs PCM"])
+
     def test_intercept_is_not_drift(self):
         beats = np.arange(384)
         result = fit(beats, np.full(384, .037))

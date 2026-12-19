@@ -1,4 +1,4 @@
-"""Stage 0 offline benchmark. Run from the repository root. See docs/benchmarks/stage0.md."""
+"""Offline mapping benchmark. Run from the repository root. See docs/benchmarks/stage0.md."""
 import argparse
 import csv
 import hashlib
@@ -164,6 +164,27 @@ def timing_summary(raw, probe):
     return out
 
 
+def pulse_errors(timing):
+    # Only for timing_files() with known sample positions. Encoder padding is
+    # part of the decoded timeline. Compare to PCM, never to a fixed MP3 delay.
+    errors = []
+    pcm = timing["pcm"]
+    if pcm["matches"] != BEATS or abs(pcm["drift_ms"]) > 1:
+        errors.append("decoded pulse")
+    for name in ("grid", "chart"):
+        stats = timing[name]
+        if abs(stats["offset_ms"] - pcm["offset_ms"]) > 1:
+            errors.append(name + " phase vs PCM")
+        if abs(stats["drift_ms"] - pcm["drift_ms"]) > 1:
+            errors.append(name + " drift vs PCM")
+    chart = timing["chart"]
+    # Four beats are in the intro. The reference seed also omits two beats
+    # during play. Allow better coverage without accepting a shorter sample.
+    if chart["matches"] < BEATS - 6 or chart["total"] != chart["matches"] or chart["residual_p95_ms"] > 1:
+        errors.append("pulse chart coverage or jitter")
+    return errors
+
+
 def groups(notes):
     result = []
     for n in notes:
@@ -228,6 +249,7 @@ def chart_metrics(c, mid, raw):
                 regular4=len(windows), spread10=sum(win[0] > 10 for win in windows),
                 max_spread_ms=round(max((win[0] for win in windows), default=0), 3),
                 aligned=c["rhythm"].get("aligned", 0), pairs=c["rhythm"].get("pairs", 0),
+                protected=c["rhythm"].get("protected", 0),
                 voiced=c["rhythm"].get("phrases", 0), repeat=int(c["repeat"]),
                 autoplay=c.get("autoplay"), ms=round(c["ms"], 2), chart_id=c["id"], chart_hash=c["hash"])
 
@@ -254,6 +276,7 @@ def rate_comparison(work, output):
             writer = csv.DictWriter(f, fieldnames=list(rows[0]), lineterminator="\n")
             writer.writeheader()
             writer.writerows(rows)
+    return rows
 
 
 def report(work, output):
@@ -261,11 +284,13 @@ def report(work, output):
         return json.loads((work / (label + ".json")).read_text(encoding="utf8"))
 
     output.mkdir(parents=True, exist_ok=True)
-    if (work / "live/live.json").exists():
-        rate_comparison(work, output)
     rows = []
     summary = {}
     failures = []
+    if (work / "live/live.json").exists():
+        for pair in rate_comparison(work, output):
+            if not pair["identical"]:
+                failures.append((pair["track"], pair["options"], "chart differs between drivers"))
     probes = read("playback")
     if probes.keys() != read("timing").keys():
         raise ValueError("Incomplete playback matrix")
@@ -273,9 +298,12 @@ def report(work, output):
         raw = read(label)
         track = {k: v for k, v in raw.items() if not isinstance(v, (list, dict))}
         track.update(events=len(raw["events"]), anchors=len(raw["anchors"]), attacks=len(raw["attacks"]))
+        if raw.get("pulse_fit"):
+            track["pulse_fit"] = raw["pulse_fit"]
         summary[label] = track
         if label in probes:
             track["timing"] = timing_summary(raw, probes[label])
+            failures.extend((label, error) for error in pulse_errors(track["timing"]))
             if (work / "wasapi/playback.json").exists():
                 hardware = timing_summary(raw, read("wasapi/playback")[label])
                 track["wasapi"] = {k: hardware[k] for k in ("pcm", "playback")}
@@ -291,6 +319,8 @@ def report(work, output):
             rows.append(dict(track=label, difficulty=dif, speed=speed, seed=seed, **m))
             if not m["repeat"] or m["overlaps"] or m["autoplay"] not in (None, 1000000):
                 failures.append((label, key, "repeat, overlap or autoplay"))
+            if m["spread10"]:
+                failures.append((label, key, "regular tap intervals distorted"))
             if key == "extra/extra/101" and m["regular4"]:
                 spread, before, after, original, final = max(regular_windows(c), key=lambda x: x[0])
                 track["example"] = dict(control_s=before.round(6).tolist(), active_s=after.round(6).tolist(),

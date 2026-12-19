@@ -1,0 +1,3008 @@
+{
+  "files": {
+    "project.godot": "0f9d2bfe407b2c3586d08f5ed7c70252deb819dca1787a322a3d6bd6dc60c353",
+    "scripts/audio/advanced_analyzer_bridge.gd": "d3c3740110fe7f01c5cd667f0ea3e842e1e06bd8cf8fe0cae01c65c72d4da70d",
+    "scripts/audio/attack_map.gd": "5c70a197925fca50e1d9770b2df9c7f10aa18372c61c016e53546342f5f1c647",
+    "scripts/audio/audio_analyzer.gd": "2f3e8d9a44ae688d669164482bb9e38820a92e369ecd47201ebdbf8bb10ea692",
+    "scripts/audio/music_intelligence.gd": "38cd1f8346f75cb75e8774730f63d60bfaf3755dde5b07a4fee89b0afed73e5c",
+    "scripts/audio/pulse_clock.gd": "bad18751c7b861351c52f0293c7a39163c3b72aca8d1742a7d82e250f774b0c9",
+    "scripts/audio/track_library.gd": "a057c5046363ff0db1a374bdf853db17f117608c9e90f2497da5dd48ac779087",
+    "scripts/audio/track_pipeline.gd": "aca914950f6e4c51d956d7dfbe0d9e26c80260732b0cdc483ea204410facf1dd",
+    "scripts/gameplay/autoplay.gd": "ab2a8db962fa895ee4c73cd39a73937fcb4bc816b9d8c50a73bc1301765c6611",
+    "scripts/gameplay/beatmap_generator.gd": "56411a66b8365a696842dbf8d634bd6f87e577eda5411acd7a55c2202efddc89",
+    "scripts/gameplay/chart_loader.gd": "ed021a5e5910cb27c5772deaf44229030b80e2a3a99b162cbc7d8666f85a6ffb",
+    "scripts/gameplay/game_rules.gd": "fd7f5066982466421c121d6ab54d4a2f020a1d24073c6a7534cb579b33c00de1",
+    "scripts/gameplay/game_session.gd": "226c4a548a629030cf65bb107b5c8c279ea254208bb72540139c5e71298cdc0c",
+    "scripts/gameplay/game_settings.gd": "64a5695632d5c6ec2798644317ad4f4014dce53eb1cd15dcc87168ff54832fdd",
+    "scripts/gameplay/practice.gd": "54a5916fd44fc177f4bc5b5425c5a6dffd157eecc851c94f4b39aeeaea341d8b",
+    "scripts/gameplay/result_store.gd": "f7ab5b3a8a97980279d5da1720b4618cb1d4cfdbec0d326dead629081b79444e",
+    "scripts/gameplay/scan_timeline.gd": "b1e323bd6c7e96a722442ab05fecd230356be21072eda338f3a7d1fba9099e1c",
+    "scripts/gameplay/tap_timing.gd": "e6456d9461d9ef22febf04df8e34c330c95b1688a8bc7652f6d0816e96c51fe6",
+    "scripts/main.gd": "625d2c82850659e3c7a00d0e76ab969ea2a5596b471ea6bf8a8083e17c6dc91b",
+    "scripts/ui/beatdesk_surface.gd": "27d09e3f8163f2d15483d8e9bc59132b0a869ce2cf6e9a485738afb4abbc7618",
+    "scripts/ui/chain_layout.gd": "b4097538014e376141f816e3a0719c5cbf64515896a642c23247ba9449fcbbc9",
+    "scripts/ui/hub.gd": "96f547e9238d9fc093d3d423c917654f57ca2415886cbe2c5eede1e670a3116b",
+    "scripts/ui/live_stage.gd": "8c024ee01b9cf20a7d21e980e32d557038d95d45024330ebd786f32c986063c3",
+    "scripts/ui/parallax_backdrop.gd": "aedb3a902546a298c66c3c42e9d2cd65bf042f1c7ad7518c923bc74ca4d2d654",
+    "scripts/ui/stage_skin.gd": "a8c148460c661223cbbe42dbfa04d6ca92f5ced693fa5fc1a8080bebf568d769",
+    "scripts/ui/video_recorder.gd": "4ac9b7595594ca44efa08eeff1b62716dbe9f4d2d8faf2a205b7e024e0ca5849",
+    "tools/advanced_audio_analyzer.py": "4cdee8274e8f8667d66d9af82f1711bbad1ed87e8d8851cba766c5cd966021df",
+    "tools/attack_map.py": "9a4d43d096c125bfb858a0ced9d1808e27ab48e73efe805a17703150afe02939"
+  },
+  "tracks": {
+    "ambient_pad_wav": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "a85628b0f84dda5363a6161726e6af168f2d40456e9a0df483ba37bcb4b865b7",
+      "duration": 16.0,
+      "mix_rate": 44100.0,
+      "bpm": 82.91999999999979,
+      "zero": 1.602778909923838,
+      "analysis_rate": 22050.0,
+      "timing_version": 1,
+      "confidence": 0.17395792121954531,
+      "mode": "onset_anchored",
+      "analysis_ms": 228.313,
+      "prepare_ms": 1.077,
+      "events": 9,
+      "anchors": 3,
+      "attacks": 0,
+      "pulse_fit": {
+        "applied": false,
+        "anchors": 0,
+        "initial_bpm": 82.91999999999979,
+        "initial_zero": 1.602778909923838
+      }
+    },
+    "beat_dense_wav": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "3bfeea8f1f35422e0d46c4aadf7a834dbf13f315d59af841cd9997941ff76d7f",
+      "duration": 16.0,
+      "mix_rate": 44100.0,
+      "bpm": 170.000018140508,
+      "zero": 0.2000706145352762,
+      "analysis_rate": 22050.0,
+      "timing_version": 1,
+      "confidence": 0.9819102347278803,
+      "mode": "grid",
+      "analysis_ms": 386.085,
+      "prepare_ms": 7.798,
+      "events": 94,
+      "anchors": 36,
+      "attacks": 0,
+      "pulse_fit": {
+        "applied": true,
+        "anchors": 42,
+        "initial_bpm": 170.05000000000092,
+        "initial_zero": 0.20784580498866212,
+        "residual_p95_sec": 2.1368918879716148e-05,
+        "phase_delta_sec": -0.007775190453385927,
+        "period_delta_sec": 0.00010373804415880761
+      }
+    },
+    "beat_regular_mp3": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "1806ac06c0ad5435666b577741816d4b020df8b49760ac6c522e3e7fdb97a731",
+      "duration": 16.023809523809526,
+      "mix_rate": 44100.0,
+      "bpm": 120.0,
+      "zero": 0.2741496598639479,
+      "analysis_rate": 44100.0,
+      "timing_version": 1,
+      "confidence": 1.0,
+      "mode": "grid",
+      "analysis_ms": 359.28,
+      "prepare_ms": 3.018,
+      "events": 31,
+      "anchors": 25,
+      "attacks": 0,
+      "pulse_fit": {
+        "applied": true,
+        "anchors": 29,
+        "initial_bpm": 119.99599999999981,
+        "initial_zero": 0.2833333333333333,
+        "residual_p95_sec": 2.6645352591003757e-15,
+        "phase_delta_sec": -0.009183673469385423,
+        "period_delta_sec": -1.6667222241584234e-05
+      }
+    },
+    "beat_regular_ogg": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "76eeb5db5daa818fef0e28e218855c636a0dd01d62997374450eda92771d596f",
+      "duration": 15.999818594104308,
+      "mix_rate": 44100.0,
+      "bpm": 119.99996409213954,
+      "zero": 0.2501556279781294,
+      "analysis_rate": 44100.0,
+      "timing_version": 1,
+      "confidence": 0.9982483332166735,
+      "mode": "grid",
+      "analysis_ms": 362.527,
+      "prepare_ms": 2.825,
+      "events": 31,
+      "anchors": 25,
+      "attacks": 0,
+      "pulse_fit": {
+        "applied": true,
+        "anchors": 28,
+        "initial_bpm": 120.02099999999979,
+        "initial_zero": 0.2601133786848072,
+        "residual_p95_sec": 2.95256447069292e-06,
+        "phase_delta_sec": -0.009957750706677815,
+        "period_delta_sec": 8.763430630837066e-05
+      }
+    },
+    "beat_regular_wav": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "82e465f65a81ea0e2b7c28f1b7da11f5e7e8eec8164398bca383e3491e6a3111",
+      "duration": 16.0,
+      "mix_rate": 44100.0,
+      "bpm": 120.0,
+      "zero": 0.2500680272108857,
+      "analysis_rate": 22050.0,
+      "timing_version": 1,
+      "confidence": 0.9971668701056042,
+      "mode": "grid",
+      "analysis_ms": 272.815,
+      "prepare_ms": 2.766,
+      "events": 31,
+      "anchors": 25,
+      "attacks": 0,
+      "pulse_fit": {
+        "applied": true,
+        "anchors": 28,
+        "initial_bpm": 120.02099999999979,
+        "initial_zero": 0.2600907029478458,
+        "residual_p95_sec": 1.7763568394002505e-15,
+        "phase_delta_sec": -0.010022675736960085,
+        "period_delta_sec": 8.748469017832994e-05
+      }
+    },
+    "beautiful_lies_mp3": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "cf25f8ddfa4ae5a13613782fef0dea44d362d0f6bee62b8ff91d3232ddd469fc",
+      "duration": 150.02412698412698,
+      "mix_rate": 44100.0,
+      "bpm": 86.99799999999972,
+      "zero": 0.4719954648526077,
+      "analysis_rate": 44100.0,
+      "timing_version": 1,
+      "confidence": 0.688033802492264,
+      "mode": "grid",
+      "analysis_ms": 5688.743,
+      "prepare_ms": 644.89,
+      "events": 924,
+      "anchors": 198,
+      "attacks": 1040,
+      "pulse_fit": {
+        "applied": false,
+        "anchors": 0,
+        "initial_bpm": 86.99799999999972,
+        "initial_zero": 0.4719954648526077
+      },
+      "example": {
+        "control_s": [
+          129.440475,
+          129.6129,
+          129.785309,
+          129.957733
+        ],
+        "active_s": [
+          129.440475,
+          129.6129,
+          129.785309,
+          129.957733
+        ],
+        "hands": [
+          "FJFJ",
+          "FJFJ"
+        ],
+        "spread_ms": 0.015
+      }
+    },
+    "beautiful_lies_vip_mp3": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "b742e54ef2ff2dcc00dc19523d6a7684d65e2fc6f0e4dc2d3a8d3da07fb61e82",
+      "duration": 416.8368934240363,
+      "mix_rate": 44100.0,
+      "bpm": 115.99899999999968,
+      "zero": 0.7076993530654229,
+      "analysis_rate": 44100.0,
+      "timing_version": 1,
+      "confidence": 0.36898932185251965,
+      "mode": "grid",
+      "analysis_ms": 13219.367,
+      "prepare_ms": 329.19,
+      "events": 1773,
+      "anchors": 269,
+      "attacks": 2182,
+      "pulse_fit": {
+        "applied": false,
+        "anchors": 0,
+        "initial_bpm": 115.99899999999968,
+        "initial_zero": 0.7076993530654229
+      },
+      "example": {
+        "control_s": [
+          290.192963,
+          290.537781,
+          290.882629,
+          291.227448
+        ],
+        "active_s": [
+          290.192963,
+          290.537781,
+          290.882629,
+          291.227448
+        ],
+        "hands": [
+          "FJFF",
+          "JFFJ"
+        ],
+        "spread_ms": 0.031
+      }
+    },
+    "calm_sparse_wav": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "58c12c955db0db87b2ca1b0ee5df10c50f772bf06ef81a9c11245b7d0fadba4e",
+      "duration": 16.0,
+      "mix_rate": 44100.0,
+      "bpm": 80.00399999999969,
+      "zero": 0.43133786848072564,
+      "analysis_rate": 22050.0,
+      "timing_version": 1,
+      "confidence": 0.6634360344455261,
+      "mode": "grid",
+      "analysis_ms": 231.315,
+      "prepare_ms": 1.303,
+      "events": 11,
+      "anchors": 9,
+      "attacks": 0,
+      "pulse_fit": {
+        "applied": false,
+        "anchors": 0,
+        "initial_bpm": 80.00399999999969,
+        "initial_zero": 0.43133786848072564
+      }
+    },
+    "click_120bpm_wav": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "d617ebe854703600747a4c5b725c1c8b6ebc1d279cd5ce9e6a7cd11f77ac7dad",
+      "duration": 16.0,
+      "mix_rate": 44100.0,
+      "bpm": 120.0000345311419,
+      "zero": 0.001134181293826586,
+      "analysis_rate": 22050.0,
+      "timing_version": 1,
+      "confidence": 1.0,
+      "mode": "grid",
+      "analysis_ms": 263.108,
+      "prepare_ms": 2.777,
+      "events": 31,
+      "anchors": 26,
+      "attacks": 0,
+      "pulse_fit": {
+        "applied": true,
+        "anchors": 24,
+        "initial_bpm": 120.0159999999998,
+        "initial_zero": 0.009771873198463066,
+        "residual_p95_sec": 0.00022600077763623716,
+        "phase_delta_sec": -0.00863769190463648,
+        "period_delta_sec": 6.651389924544615e-05
+      }
+    },
+    "drumless_melody_wav": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "d567257f9fb186288b4b2ca3aa2a8be33f5f44bb98db0c1ee0d90f1c8e4ac697",
+      "duration": 14.0,
+      "mix_rate": 44100.0,
+      "bpm": 99.99899999999971,
+      "zero": 0.52421768707483,
+      "analysis_rate": 22050.0,
+      "timing_version": 1,
+      "confidence": 0.5089648601045591,
+      "mode": "grid",
+      "analysis_ms": 218.58,
+      "prepare_ms": 1.979,
+      "events": 20,
+      "anchors": 11,
+      "attacks": 0,
+      "pulse_fit": {
+        "applied": false,
+        "anchors": 0,
+        "initial_bpm": 99.99899999999971,
+        "initial_zero": 0.52421768707483
+      }
+    },
+    "eva_mp3": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "8e06e41bb865a07c2dd9f7b7450b99c1aa9b1be62c6470c73725a0cb5bf49378",
+      "duration": 248.7781179138322,
+      "mix_rate": 44100.0,
+      "bpm": 124.99699999999973,
+      "zero": 0.5311453071245602,
+      "analysis_rate": 44100.0,
+      "timing_version": 1,
+      "confidence": 0.6870307112391058,
+      "mode": "grid",
+      "analysis_ms": 8218.826,
+      "prepare_ms": 156.937,
+      "events": 1064,
+      "anchors": 297,
+      "attacks": 1364,
+      "pulse_fit": {
+        "applied": false,
+        "anchors": 0,
+        "initial_bpm": 124.99699999999973,
+        "initial_zero": 0.5311453071245602
+      },
+      "example": {
+        "control_s": [
+          169.975204,
+          170.215225,
+          170.455231,
+          170.695236
+        ],
+        "active_s": [
+          169.975204,
+          170.215225,
+          170.455231,
+          170.695236
+        ],
+        "hands": [
+          "FFJJ",
+          "FFJF"
+        ],
+        "spread_ms": 0.015
+      }
+    },
+    "hall_of_the_mountain_king_mp3": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "2e73e3525158b1ec0ff2b1abe30bbe01d8871823880f2c2327fbe04b349f5e43",
+      "duration": 152.9760090702948,
+      "mix_rate": 44100.0,
+      "bpm": 127.53599999999973,
+      "zero": 0.35589569160997736,
+      "analysis_rate": 44100.0,
+      "timing_version": 1,
+      "confidence": 0.15436947800506534,
+      "mode": "soft",
+      "analysis_ms": 5267.645,
+      "prepare_ms": 649.789,
+      "events": 566,
+      "anchors": 54,
+      "attacks": 734,
+      "pulse_fit": {
+        "applied": false,
+        "anchors": 1,
+        "initial_bpm": 127.53599999999973,
+        "initial_zero": 0.35589569160997736
+      },
+      "example": {
+        "control_s": [
+          94.446976,
+          94.682204,
+          94.917431,
+          95.152659
+        ],
+        "active_s": [
+          94.446976,
+          94.682204,
+          94.917431,
+          95.152659
+        ],
+        "hands": [
+          "FJJF",
+          "FJJF"
+        ],
+        "spread_ms": 0.0
+      }
+    },
+    "hard_boiled_mp3": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "447df744a4cf9c3b18974c7d96750523a843db3970eb6fa69147d21c64366d79",
+      "duration": 181.02857142857144,
+      "mix_rate": 44100.0,
+      "bpm": 125.9879999999997,
+      "zero": 1.325782321564371,
+      "analysis_rate": 44100.0,
+      "timing_version": 1,
+      "confidence": 0.39246111482094753,
+      "mode": "grid",
+      "analysis_ms": 6037.483,
+      "prepare_ms": 601.283,
+      "events": 543,
+      "anchors": 183,
+      "attacks": 729,
+      "pulse_fit": {
+        "applied": false,
+        "anchors": 3,
+        "initial_bpm": 125.9879999999997,
+        "initial_zero": 1.325782321564371
+      }
+    },
+    "hard_boiled_ogg": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "b0b8493e907198ebac91a8e93f595038784c7e6cff00daaefc0ffc412d465cc4",
+      "duration": 180.9522902494331,
+      "mix_rate": 44100.0,
+      "bpm": 125.9879999999997,
+      "zero": 1.314172344240108,
+      "analysis_rate": 44100.0,
+      "timing_version": 1,
+      "confidence": 0.38860110069490333,
+      "mode": "grid",
+      "analysis_ms": 6163.438,
+      "prepare_ms": 605.787,
+      "events": 544,
+      "anchors": 183,
+      "attacks": 724,
+      "pulse_fit": {
+        "applied": false,
+        "anchors": 4,
+        "initial_bpm": 125.9879999999997,
+        "initial_zero": 1.314172344240108
+      }
+    },
+    "iowa_mp3": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "8b5973f4b5a7c51965da8b63928f0439ee56b58f5722a4e724370a9f5f3d5b40",
+      "duration": 203.06213151927437,
+      "mix_rate": 44100.0,
+      "bpm": 114.9989999999997,
+      "zero": 0.1265986394557823,
+      "analysis_rate": 44100.0,
+      "timing_version": 1,
+      "confidence": 0.7036328707234546,
+      "mode": "grid",
+      "analysis_ms": 6868.944,
+      "prepare_ms": 116.716,
+      "events": 923,
+      "anchors": 304,
+      "attacks": 1106,
+      "pulse_fit": {
+        "applied": false,
+        "anchors": 5,
+        "initial_bpm": 114.9989999999997,
+        "initial_zero": 0.1265986394557823
+      },
+      "example": {
+        "control_s": [
+          128.47554,
+          128.73642,
+          128.997284,
+          129.258163
+        ],
+        "active_s": [
+          128.47554,
+          128.73642,
+          128.997284,
+          129.258163
+        ],
+        "hands": [
+          "FJJF",
+          "FJJF"
+        ],
+        "spread_ms": 0.015
+      }
+    },
+    "juice_mp3": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "b24cee09b901f9299907614792bb0c3afa5a65eaeaec275e141dc6378e15e747",
+      "duration": 152.5318820861678,
+      "mix_rate": 44100.0,
+      "bpm": 89.3389999999997,
+      "zero": 1.8500237760326905,
+      "analysis_rate": 44100.0,
+      "timing_version": 1,
+      "confidence": 0.3835576030459942,
+      "mode": "grid",
+      "analysis_ms": 5811.561,
+      "prepare_ms": 598.389,
+      "events": 791,
+      "anchors": 44,
+      "attacks": 936,
+      "pulse_fit": {
+        "applied": false,
+        "anchors": 0,
+        "initial_bpm": 89.3389999999997,
+        "initial_zero": 1.8500237760326905
+      },
+      "example": {
+        "control_s": [
+          128.334534,
+          128.558411,
+          128.782272,
+          129.006134
+        ],
+        "active_s": [
+          128.334534,
+          128.558411,
+          128.782272,
+          129.006134
+        ],
+        "hands": [
+          "JFFJ",
+          "JFJF"
+        ],
+        "spread_ms": 0.015
+      }
+    },
+    "loopster_mp3": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "66978bd06d6a56dec6125663843cf762435bbbf9182cc65653035e24c648667c",
+      "duration": 182.28244897959183,
+      "mix_rate": 44100.0,
+      "bpm": 107.99599999999971,
+      "zero": 0.4748979591836735,
+      "analysis_rate": 44100.0,
+      "timing_version": 1,
+      "confidence": 0.41403174505134005,
+      "mode": "grid",
+      "analysis_ms": 6201.521,
+      "prepare_ms": 82.596,
+      "events": 717,
+      "anchors": 208,
+      "attacks": 780,
+      "pulse_fit": {
+        "applied": false,
+        "anchors": 12,
+        "initial_bpm": 107.99599999999971,
+        "initial_zero": 0.4748979591836735
+      },
+      "example": {
+        "control_s": [
+          128.257416,
+          128.396301,
+          128.535202,
+          128.674088
+        ],
+        "active_s": [
+          128.257416,
+          128.396301,
+          128.535202,
+          128.674088
+        ],
+        "hands": [
+          "FJFJ",
+          "FJFJ"
+        ],
+        "spread_ms": 0.015
+      }
+    },
+    "metal_riff_wav": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "75c2b67a862f26c4e36579f2090814ae40b558ed96872cb4a2c664059df98844",
+      "duration": 12.0,
+      "mix_rate": 44100.0,
+      "bpm": 160.00072969123445,
+      "zero": 1.2753406455717635,
+      "analysis_rate": 22050.0,
+      "timing_version": 1,
+      "confidence": 0.8157833968840431,
+      "mode": "grid",
+      "analysis_ms": 265.148,
+      "prepare_ms": 4.531,
+      "events": 56,
+      "anchors": 20,
+      "attacks": 0,
+      "pulse_fit": {
+        "applied": true,
+        "anchors": 25,
+        "initial_bpm": 160.03100000000057,
+        "initial_zero": 1.2861879691648705,
+        "residual_p95_sec": 0.0001969218063697653,
+        "phase_delta_sec": -0.010847323593107028,
+        "period_delta_sec": 7.093196954860437e-05
+      }
+    },
+    "metalmania_mp3": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "fe6298b6f9fed30870d21edd97d9be4f35de271789e648eee14a3e8472b6ee4a",
+      "duration": 190.45877551020408,
+      "mix_rate": 44100.0,
+      "bpm": 149.99800000000064,
+      "zero": 0.039523809523809524,
+      "analysis_rate": 44100.0,
+      "timing_version": 1,
+      "confidence": 0.6863788600981354,
+      "mode": "grid",
+      "analysis_ms": 6862.07,
+      "prepare_ms": 162.514,
+      "events": 1262,
+      "anchors": 440,
+      "attacks": 1200,
+      "pulse_fit": {
+        "applied": false,
+        "anchors": 0,
+        "initial_bpm": 149.99800000000064,
+        "initial_zero": 0.039523809523809524
+      },
+      "example": {
+        "control_s": [
+          128.441238,
+          128.641235,
+          128.841248,
+          129.041245
+        ],
+        "active_s": [
+          128.441238,
+          128.641235,
+          128.841248,
+          129.041245
+        ],
+        "hands": [
+          "JFFJ",
+          "JFFJ"
+        ],
+        "spread_ms": 0.015
+      }
+    },
+    "monkeys_spinning_monkeys_mp3": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "a5bb345c23849ad0786aa0bc5157a9f2d4039660fe00282e55754d475f36dc14",
+      "duration": 125.07428571428571,
+      "mix_rate": 44100.0,
+      "bpm": 143.9990000000008,
+      "zero": 0.07145124716553289,
+      "analysis_rate": 44100.0,
+      "timing_version": 1,
+      "confidence": 0.5947674912357271,
+      "mode": "grid",
+      "analysis_ms": 4519.722,
+      "prepare_ms": 67.012,
+      "events": 540,
+      "anchors": 88,
+      "attacks": 700,
+      "pulse_fit": {
+        "applied": false,
+        "anchors": 0,
+        "initial_bpm": 143.9990000000008,
+        "initial_zero": 0.07145124716553289
+      },
+      "example": {
+        "control_s": [
+          70.488609,
+          70.696945,
+          70.905273,
+          71.113609
+        ],
+        "active_s": [
+          70.488609,
+          70.696945,
+          70.905273,
+          71.113609
+        ],
+        "hands": [
+          "JJFF",
+          "JJFF"
+        ],
+        "spread_ms": 0.008
+      }
+    },
+    "polyrhythm_motif_wav": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "f407f34e455b76a5484234122283a16a5de962077a8459d1c9e0aff9b2c179bc",
+      "duration": 12.0,
+      "mix_rate": 44100.0,
+      "bpm": 119.99991875021371,
+      "zero": 0.2002759499818696,
+      "analysis_rate": 22050.0,
+      "timing_version": 1,
+      "confidence": 1.0,
+      "mode": "grid",
+      "analysis_ms": 236.412,
+      "prepare_ms": 3.971,
+      "events": 48,
+      "anchors": 18,
+      "attacks": 0,
+      "pulse_fit": {
+        "applied": true,
+        "anchors": 17,
+        "initial_bpm": 119.99099999999977,
+        "initial_zero": 0.20784580498866212,
+        "residual_p95_sec": 8.415348147039481e-05,
+        "phase_delta_sec": -0.007569855006792525,
+        "period_delta_sec": -3.7164271706413565e-05
+      }
+    },
+    "pulse_cbr_0": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "3bda0ffcf7b9c9426bd50af535c6dcd1ac848809871255d69cbec3930e182cb5",
+      "duration": 182.90938775510205,
+      "mix_rate": 44100.0,
+      "bpm": 127.37000030388072,
+      "zero": 1.2621023224225496,
+      "analysis_rate": 44100.0,
+      "timing_version": 1,
+      "confidence": 1.0,
+      "mode": "grid",
+      "analysis_ms": 5562.107,
+      "prepare_ms": 52.847,
+      "events": 385,
+      "anchors": 380,
+      "attacks": 385,
+      "pulse_fit": {
+        "applied": true,
+        "anchors": 384,
+        "initial_bpm": 127.37399999999977,
+        "initial_zero": 1.2689782427644398,
+        "residual_p95_sec": 1.0746644125703142e-05,
+        "phase_delta_sec": -0.006875920341890218,
+        "period_delta_sec": 1.4792116198258931e-05
+      },
+      "timing": {
+        "pcm": {
+          "offset_ms": 25.1023,
+          "period_error_ms": -1e-06,
+          "drift_ms": -0.0004,
+          "residual_p95_ms": 0.0107,
+          "matches": 384,
+          "total": 385,
+          "samples_ms": [
+            25.092,
+            25.096,
+            25.11
+          ]
+        },
+        "events": {
+          "offset_ms": 31.0008,
+          "period_error_ms": 0.000199,
+          "drift_ms": 0.0763,
+          "residual_p95_ms": 2.7245,
+          "matches": 384,
+          "total": 385,
+          "samples_ms": [
+            30.897,
+            32.647,
+            30.076
+          ]
+        },
+        "attack_map": {
+          "offset_ms": 20.0692,
+          "period_error_ms": -0.000152,
+          "drift_ms": -0.0583,
+          "residual_p95_ms": 2.3644,
+          "matches": 384,
+          "total": 385,
+          "samples_ms": [
+            22.299,
+            19.43,
+            20.849
+          ]
+        },
+        "chart": {
+          "offset_ms": 25.1024,
+          "period_error_ms": -2e-06,
+          "drift_ms": -0.0006,
+          "residual_p95_ms": 0.0064,
+          "matches": 378,
+          "total": 378,
+          "samples_ms": [
+            25.102,
+            25.1,
+            25.1
+          ]
+        },
+        "grid": {
+          "offset_ms": 25.1023,
+          "period_error_ms": -1e-06,
+          "drift_ms": -0.0004,
+          "residual_p95_ms": 0.0
+        },
+        "bpm": 127.37,
+        "injected": {
+          "reference": {
+            "offset_ms": 0.0,
+            "period_error_ms": -0.0,
+            "drift_ms": -0.0,
+            "residual_p95_ms": 0.0,
+            "mode": "grid",
+            "groups": 378,
+            "within50": 378
+          },
+          "phase": {
+            "offset_ms": 37.0,
+            "period_error_ms": -0.0,
+            "drift_ms": -0.0,
+            "residual_p95_ms": 0.0,
+            "mode": "grid",
+            "groups": 376,
+            "within50": 375
+          },
+          "tempo": {
+            "offset_ms": -0.0,
+            "period_error_ms": -0.369552,
+            "drift_ms": -141.5386,
+            "residual_p95_ms": 0.0,
+            "mode": "grid",
+            "groups": 262,
+            "within50": 185
+          }
+        },
+        "pickup": 1.0265759637188208,
+        "playback": {
+          "driver": "Dummy",
+          "latency": 0.0,
+          "pause_delta": 0.0,
+          "rate": 44100.0,
+          "resume": {
+            "backwards": 0,
+            "crossings": [
+              1.7375282518123014,
+              2.2085940114494895
+            ],
+            "discarded": 0,
+            "end": 2.2815630250549317,
+            "position": 2.2436280250549316,
+            "start": 1.4256528058319091,
+            "vs_pcm_ms": [
+              4.354,
+              4.354
+            ]
+          },
+          "windows": [
+            {
+              "backwards": 0,
+              "crossings": [
+                1.0309297378046982,
+                1.2664626176232925
+              ],
+              "discarded": 0,
+              "end": 1.4256528058319091,
+              "position": 1.3960998058319092,
+              "start": 0.0,
+              "vs_pcm_ms": [
+                4.354,
+                4.354
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                91.71160878845353,
+                92.18267454809072
+              ],
+              "discarded": 0,
+              "end": 92.21296999707032,
+              "position": 92.18879699707031,
+              "start": 91.35,
+              "vs_pcm_ms": [
+                4.353,
+                4.353
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                180.27250098403618,
+                180.74356674367337
+              ],
+              "discarded": 0,
+              "end": 180.96171351464844,
+              "position": 180.93882751464844,
+              "start": 180.1,
+              "vs_pcm_ms": [
+                4.36,
+                4.36
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                1.0309297378046982,
+                1.2664626176232925
+              ],
+              "discarded": 0,
+              "end": 1.4249128058319092,
+              "position": 1.3960998058319092,
+              "start": 0.0,
+              "vs_pcm_ms": [
+                4.354,
+                4.354
+              ]
+            }
+          ]
+        }
+      },
+      "wasapi": {
+        "pcm": {
+          "offset_ms": 25.1023,
+          "period_error_ms": -1e-06,
+          "drift_ms": -0.0004,
+          "residual_p95_ms": 0.0107,
+          "matches": 384,
+          "total": 385,
+          "samples_ms": [
+            25.092,
+            25.096,
+            25.11
+          ]
+        },
+        "playback": {
+          "driver": "WASAPI",
+          "latency": 0.009999999776482582,
+          "pause_delta": 0.0,
+          "rate": 48000.0,
+          "resume": {
+            "backwards": 0,
+            "crossings": [
+              1.7361173006693522,
+              2.207179800669352
+            ],
+            "discarded": 0,
+            "end": 2.282745134226203,
+            "position": 2.2842631340026855,
+            "start": 1.4259316610206365,
+            "vs_pcm_ms": [
+              2.943,
+              2.939
+            ]
+          },
+          "windows": [
+            {
+              "backwards": 0,
+              "crossings": [
+                1.0295129941304526,
+                1.2650338274637858
+              ],
+              "discarded": 0,
+              "end": 1.4259316610206365,
+              "position": 1.4309296607971191,
+              "start": 0.0,
+              "vs_pcm_ms": [
+                2.937,
+                2.925
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                91.70952421061197,
+                92.18060754394531
+              ],
+              "discarded": 0,
+              "end": 92.21357704416883,
+              "position": 92.21492004394531,
+              "start": 91.35,
+              "vs_pcm_ms": [
+                2.268,
+                2.286
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                180.27040889485676,
+                180.7414922281901
+              ],
+              "discarded": 0,
+              "end": 180.96445256174695,
+              "position": 180.96495056152344,
+              "start": 180.1,
+              "vs_pcm_ms": [
+                2.268,
+                2.286
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                1.0295129941304526,
+                1.2650338274637858
+              ],
+              "discarded": 0,
+              "end": 1.4272796610206366,
+              "position": 1.4309296607971191,
+              "start": 0.0,
+              "vs_pcm_ms": [
+                2.937,
+                2.925
+              ]
+            }
+          ]
+        }
+      },
+      "example": {
+        "control_s": [
+          150.119766,
+          150.590836,
+          151.061905,
+          151.532959
+        ],
+        "active_s": [
+          150.119766,
+          150.590836,
+          151.061905,
+          151.532959
+        ],
+        "hands": [
+          "JFJF",
+          "JFJF"
+        ],
+        "spread_ms": 0.015
+      }
+    },
+    "pulse_cbr_1": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "1c072b23510a0af02bd804ea0e2b7555e7078c1bf8d7e502512482f3e1a24c04",
+      "duration": 182.8772335600907,
+      "mix_rate": 44100.0,
+      "bpm": 127.37000030388072,
+      "zero": 1.2370456330801005,
+      "analysis_rate": 44100.0,
+      "timing_version": 1,
+      "confidence": 1.0,
+      "mode": "grid",
+      "analysis_ms": 5497.654,
+      "prepare_ms": 53.479,
+      "events": 385,
+      "anchors": 380,
+      "attacks": 385,
+      "pulse_fit": {
+        "applied": true,
+        "anchors": 384,
+        "initial_bpm": 127.37899999999972,
+        "initial_zero": 1.2486238019598328,
+        "residual_p95_sec": 1.0746644079517864e-05,
+        "phase_delta_sec": -0.011578168879732287,
+        "period_delta_sec": 3.328235977168026e-05
+      },
+      "timing": {
+        "pcm": {
+          "offset_ms": 0.0456,
+          "period_error_ms": -1e-06,
+          "drift_ms": -0.0004,
+          "residual_p95_ms": 0.0107,
+          "matches": 384,
+          "total": 385,
+          "samples_ms": [
+            0.035,
+            0.04,
+            0.053
+          ]
+        },
+        "events": {
+          "offset_ms": 5.9196,
+          "period_error_ms": 0.000288,
+          "drift_ms": 0.1102,
+          "residual_p95_ms": 2.7362,
+          "matches": 384,
+          "total": 385,
+          "samples_ms": [
+            7.677,
+            3.623,
+            6.856
+          ]
+        },
+        "attack_map": {
+          "offset_ms": -5.0534,
+          "period_error_ms": 0.000173,
+          "drift_ms": 0.0661,
+          "residual_p95_ms": 2.3613,
+          "matches": 384,
+          "total": 385,
+          "samples_ms": [
+            -2.641,
+            -5.52,
+            -4.101
+          ]
+        },
+        "chart": {
+          "offset_ms": 0.0458,
+          "period_error_ms": -2e-06,
+          "drift_ms": -0.0008,
+          "residual_p95_ms": 0.0062,
+          "matches": 378,
+          "total": 378,
+          "samples_ms": [
+            0.046,
+            0.045,
+            0.045
+          ]
+        },
+        "grid": {
+          "offset_ms": 0.0456,
+          "period_error_ms": -1e-06,
+          "drift_ms": -0.0004,
+          "residual_p95_ms": 0.0
+        },
+        "bpm": 127.37,
+        "injected": {
+          "reference": {
+            "offset_ms": 0.0,
+            "period_error_ms": -0.0,
+            "drift_ms": -0.0,
+            "residual_p95_ms": 0.0,
+            "mode": "grid",
+            "groups": 378,
+            "within50": 378
+          },
+          "phase": {
+            "offset_ms": 37.0,
+            "period_error_ms": -0.0,
+            "drift_ms": -0.0,
+            "residual_p95_ms": 0.0,
+            "mode": "grid",
+            "groups": 376,
+            "within50": 375
+          },
+          "tempo": {
+            "offset_ms": -0.0,
+            "period_error_ms": -0.369552,
+            "drift_ms": -141.5386,
+            "residual_p95_ms": 0.0,
+            "mode": "grid",
+            "groups": 307,
+            "within50": 293
+          }
+        },
+        "pickup": 1.0015192743764172,
+        "playback": {
+          "driver": "Dummy",
+          "latency": 0.0,
+          "pause_delta": 0.0,
+          "rate": 44100.0,
+          "resume": {
+            "backwards": 0,
+            "crossings": [
+              1.7124715624698976,
+              2.1835373221070857
+            ],
+            "discarded": 0,
+            "end": 2.2757170250549317,
+            "position": 2.2436280250549316,
+            "start": 1.4236348058319093,
+            "vs_pcm_ms": [
+              4.354,
+              4.354
+            ]
+          },
+          "windows": [
+            {
+              "backwards": 0,
+              "crossings": [
+                1.0058730484622946,
+                1.2414059282808887
+              ],
+              "discarded": 0,
+              "end": 1.4236348058319093,
+              "position": 1.3960998058319092,
+              "start": 0.0,
+              "vs_pcm_ms": [
+                4.354,
+                4.354
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                91.68655209911113,
+                92.15761785874832
+              ],
+              "discarded": 0,
+              "end": 92.21342699707031,
+              "position": 92.18879699707031,
+              "start": 91.35,
+              "vs_pcm_ms": [
+                4.353,
+                4.353
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                180.2474442946938,
+                180.71851005433098
+              ],
+              "discarded": 0,
+              "end": 180.96068651464844,
+              "position": 180.93882751464844,
+              "start": 180.1,
+              "vs_pcm_ms": [
+                4.36,
+                4.36
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                1.0058730484622946,
+                1.2414059282808887
+              ],
+              "discarded": 0,
+              "end": 1.4237218058319092,
+              "position": 1.3960998058319092,
+              "start": 0.0,
+              "vs_pcm_ms": [
+                4.354,
+                4.354
+              ]
+            }
+          ]
+        }
+      },
+      "wasapi": {
+        "pcm": {
+          "offset_ms": 0.0456,
+          "period_error_ms": -1e-06,
+          "drift_ms": -0.0004,
+          "residual_p95_ms": 0.0107,
+          "matches": 384,
+          "total": 385,
+          "samples_ms": [
+            0.035,
+            0.04,
+            0.053
+          ]
+        },
+        "playback": {
+          "driver": "WASAPI",
+          "latency": 0.009999999776482582,
+          "pause_delta": 0.0,
+          "rate": 48000.0,
+          "resume": {
+            "backwards": 0,
+            "crossings": [
+              1.7110548006693522,
+              2.1821173006693524
+            ],
+            "discarded": 0,
+            "end": 2.276774134226203,
+            "position": 2.2842631340026855,
+            "start": 1.4245996610206366,
+            "vs_pcm_ms": [
+              2.937,
+              2.934
+            ]
+          },
+          "windows": [
+            {
+              "backwards": 0,
+              "crossings": [
+                1.0044504941304524,
+                1.2399713274637858
+              ],
+              "discarded": 0,
+              "end": 1.4245996610206366,
+              "position": 1.4309296607971191,
+              "start": 0.0,
+              "vs_pcm_ms": [
+                2.931,
+                2.919
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                91.68446171061198,
+                92.15554504394531
+              ],
+              "discarded": 0,
+              "end": 92.21209004416883,
+              "position": 92.21492004394531,
+              "start": 91.35,
+              "vs_pcm_ms": [
+                2.262,
+                2.28
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                180.2453672281901,
+                180.7164297281901
+              ],
+              "discarded": 0,
+              "end": 180.96455056174696,
+              "position": 180.96495056152344,
+              "start": 180.1,
+              "vs_pcm_ms": [
+                2.283,
+                2.28
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                1.0044504941304524,
+                1.2399713274637858
+              ],
+              "discarded": 0,
+              "end": 1.4267716610206365,
+              "position": 1.4309296607971191,
+              "start": 0.0,
+              "vs_pcm_ms": [
+                2.931,
+                2.919
+              ]
+            }
+          ]
+        }
+      },
+      "example": {
+        "control_s": [
+          131.251968,
+          131.723038,
+          132.194107,
+          132.665161
+        ],
+        "active_s": [
+          131.251968,
+          131.723038,
+          132.194107,
+          132.665161
+        ],
+        "hands": [
+          "JFJF",
+          "JFJF"
+        ],
+        "spread_ms": 0.015
+      }
+    },
+    "pulse_ogg": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "8a7187f0663a63bc1f5cbd7e3d03e9d751f93a871eb25ea1ffa7090e14705247",
+      "duration": 182.8772335600907,
+      "mix_rate": 44100.0,
+      "bpm": 127.37000030388072,
+      "zero": 1.2370456330801005,
+      "analysis_rate": 44100.0,
+      "timing_version": 1,
+      "confidence": 1.0,
+      "mode": "grid",
+      "analysis_ms": 5431.371,
+      "prepare_ms": 53.179,
+      "events": 385,
+      "anchors": 380,
+      "attacks": 385,
+      "pulse_fit": {
+        "applied": true,
+        "anchors": 384,
+        "initial_bpm": 127.37899999999972,
+        "initial_zero": 1.2486238019598328,
+        "residual_p95_sec": 1.0746644079517864e-05,
+        "phase_delta_sec": -0.011578168879732287,
+        "period_delta_sec": 3.328235977168026e-05
+      },
+      "timing": {
+        "pcm": {
+          "offset_ms": 0.0456,
+          "period_error_ms": -1e-06,
+          "drift_ms": -0.0004,
+          "residual_p95_ms": 0.0107,
+          "matches": 384,
+          "total": 385,
+          "samples_ms": [
+            0.035,
+            0.04,
+            0.053
+          ]
+        },
+        "events": {
+          "offset_ms": 6.0556,
+          "period_error_ms": -2.8e-05,
+          "drift_ms": -0.0107,
+          "residual_p95_ms": 2.7646,
+          "matches": 384,
+          "total": 385,
+          "samples_ms": [
+            7.677,
+            3.623,
+            6.856
+          ]
+        },
+        "attack_map": {
+          "offset_ms": -5.0534,
+          "period_error_ms": 0.000173,
+          "drift_ms": 0.0661,
+          "residual_p95_ms": 2.3613,
+          "matches": 384,
+          "total": 385,
+          "samples_ms": [
+            -2.641,
+            -5.52,
+            -4.101
+          ]
+        },
+        "chart": {
+          "offset_ms": 0.0458,
+          "period_error_ms": -2e-06,
+          "drift_ms": -0.0008,
+          "residual_p95_ms": 0.0062,
+          "matches": 378,
+          "total": 378,
+          "samples_ms": [
+            0.046,
+            0.045,
+            0.045
+          ]
+        },
+        "grid": {
+          "offset_ms": 0.0456,
+          "period_error_ms": -1e-06,
+          "drift_ms": -0.0004,
+          "residual_p95_ms": 0.0
+        },
+        "bpm": 127.37,
+        "injected": {
+          "reference": {
+            "offset_ms": 0.0,
+            "period_error_ms": -0.0,
+            "drift_ms": -0.0,
+            "residual_p95_ms": 0.0,
+            "mode": "grid",
+            "groups": 378,
+            "within50": 378
+          },
+          "phase": {
+            "offset_ms": 37.0,
+            "period_error_ms": -0.0,
+            "drift_ms": -0.0,
+            "residual_p95_ms": 0.0,
+            "mode": "grid",
+            "groups": 376,
+            "within50": 375
+          },
+          "tempo": {
+            "offset_ms": -0.0,
+            "period_error_ms": -0.369552,
+            "drift_ms": -141.5386,
+            "residual_p95_ms": 0.0,
+            "mode": "grid",
+            "groups": 307,
+            "within50": 293
+          }
+        },
+        "pickup": 1.0015192743764172,
+        "playback": {
+          "driver": "Dummy",
+          "latency": 0.0,
+          "pause_delta": 0.0,
+          "rate": 44100.0,
+          "resume": {
+            "backwards": 0,
+            "crossings": [
+              1.7124715624698976,
+              2.1835373221070857
+            ],
+            "discarded": 0,
+            "end": 2.2735200250549314,
+            "position": 2.2436280250549316,
+            "start": 1.4204568058319091,
+            "vs_pcm_ms": [
+              4.354,
+              4.354
+            ]
+          },
+          "windows": [
+            {
+              "backwards": 0,
+              "crossings": [
+                1.0058730484622946,
+                1.2414059282808887
+              ],
+              "discarded": 0,
+              "end": 1.4204568058319091,
+              "position": 1.3960998058319092,
+              "start": 0.0,
+              "vs_pcm_ms": [
+                4.354,
+                4.354
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                91.68655209911113,
+                92.15761785874832
+              ],
+              "discarded": 0,
+              "end": 92.21569199707031,
+              "position": 92.18879699707031,
+              "start": 91.35,
+              "vs_pcm_ms": [
+                4.353,
+                4.353
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                180.2474442946938,
+                180.71851005433098
+              ],
+              "discarded": 0,
+              "end": 180.96314851464842,
+              "position": 180.93882751464844,
+              "start": 180.1,
+              "vs_pcm_ms": [
+                4.36,
+                4.36
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                1.0058730484622946,
+                1.2414059282808887
+              ],
+              "discarded": 0,
+              "end": 1.4226128058319092,
+              "position": 1.3960998058319092,
+              "start": 0.0,
+              "vs_pcm_ms": [
+                4.354,
+                4.354
+              ]
+            }
+          ]
+        }
+      },
+      "wasapi": {
+        "pcm": {
+          "offset_ms": 0.0456,
+          "period_error_ms": -1e-06,
+          "drift_ms": -0.0004,
+          "residual_p95_ms": 0.0107,
+          "matches": 384,
+          "total": 385,
+          "samples_ms": [
+            0.035,
+            0.04,
+            0.053
+          ]
+        },
+        "playback": {
+          "driver": "WASAPI",
+          "latency": 0.009999999776482582,
+          "pause_delta": 0.0,
+          "rate": 48000.0,
+          "resume": {
+            "backwards": 0,
+            "crossings": [
+              1.7110548006693522,
+              2.1821173006693524
+            ],
+            "discarded": 0,
+            "end": 2.276747134226203,
+            "position": 2.2842631340026855,
+            "start": 1.4236546610206366,
+            "vs_pcm_ms": [
+              2.937,
+              2.934
+            ]
+          },
+          "windows": [
+            {
+              "backwards": 0,
+              "crossings": [
+                1.0044504941304524,
+                1.2399713274637858
+              ],
+              "discarded": 0,
+              "end": 1.4236546610206366,
+              "position": 1.4309296607971191,
+              "start": 0.0,
+              "vs_pcm_ms": [
+                2.931,
+                2.919
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                91.68446171061198,
+                92.15554504394531
+              ],
+              "discarded": 0,
+              "end": 92.21461204416883,
+              "position": 92.21492004394531,
+              "start": 91.35,
+              "vs_pcm_ms": [
+                2.262,
+                2.28
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                180.2453672281901,
+                180.7164297281901
+              ],
+              "discarded": 0,
+              "end": 180.96276756174694,
+              "position": 180.96495056152344,
+              "start": 180.1,
+              "vs_pcm_ms": [
+                2.283,
+                2.28
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                1.0044504941304524,
+                1.2399713274637858
+              ],
+              "discarded": 0,
+              "end": 1.4230446610206366,
+              "position": 1.4309296607971191,
+              "start": 0.0,
+              "vs_pcm_ms": [
+                2.931,
+                2.919
+              ]
+            }
+          ]
+        }
+      },
+      "example": {
+        "control_s": [
+          131.251968,
+          131.723038,
+          132.194107,
+          132.665161
+        ],
+        "active_s": [
+          131.251968,
+          131.723038,
+          132.194107,
+          132.665161
+        ],
+        "hands": [
+          "JFJF",
+          "JFJF"
+        ],
+        "spread_ms": 0.015
+      }
+    },
+    "pulse_vbr_0": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "2befa3f1485211f12ff51bafb34b3c1dfd92d7ab5f64afa5d0ecf00bf8109ca0",
+      "duration": 182.90938775510205,
+      "mix_rate": 44100.0,
+      "bpm": 127.37000030388072,
+      "zero": 1.2621023224225496,
+      "analysis_rate": 44100.0,
+      "timing_version": 1,
+      "confidence": 1.0,
+      "mode": "grid",
+      "analysis_ms": 5473.947,
+      "prepare_ms": 55.15,
+      "events": 385,
+      "anchors": 380,
+      "attacks": 385,
+      "pulse_fit": {
+        "applied": true,
+        "anchors": 384,
+        "initial_bpm": 127.37399999999977,
+        "initial_zero": 1.2689782427644398,
+        "residual_p95_sec": 1.0746644125703142e-05,
+        "phase_delta_sec": -0.006875920341890218,
+        "period_delta_sec": 1.4792116198258931e-05
+      },
+      "timing": {
+        "pcm": {
+          "offset_ms": 25.1023,
+          "period_error_ms": -1e-06,
+          "drift_ms": -0.0004,
+          "residual_p95_ms": 0.0107,
+          "matches": 384,
+          "total": 385,
+          "samples_ms": [
+            25.092,
+            25.096,
+            25.11
+          ]
+        },
+        "events": {
+          "offset_ms": 31.0008,
+          "period_error_ms": 0.000199,
+          "drift_ms": 0.0763,
+          "residual_p95_ms": 2.7245,
+          "matches": 384,
+          "total": 385,
+          "samples_ms": [
+            30.897,
+            32.647,
+            30.076
+          ]
+        },
+        "attack_map": {
+          "offset_ms": 20.0692,
+          "period_error_ms": -0.000152,
+          "drift_ms": -0.0583,
+          "residual_p95_ms": 2.3644,
+          "matches": 384,
+          "total": 385,
+          "samples_ms": [
+            22.299,
+            19.43,
+            20.849
+          ]
+        },
+        "chart": {
+          "offset_ms": 25.1024,
+          "period_error_ms": -2e-06,
+          "drift_ms": -0.0006,
+          "residual_p95_ms": 0.0064,
+          "matches": 378,
+          "total": 378,
+          "samples_ms": [
+            25.102,
+            25.1,
+            25.1
+          ]
+        },
+        "grid": {
+          "offset_ms": 25.1023,
+          "period_error_ms": -1e-06,
+          "drift_ms": -0.0004,
+          "residual_p95_ms": 0.0
+        },
+        "bpm": 127.37,
+        "injected": {
+          "reference": {
+            "offset_ms": 0.0,
+            "period_error_ms": -0.0,
+            "drift_ms": -0.0,
+            "residual_p95_ms": 0.0,
+            "mode": "grid",
+            "groups": 378,
+            "within50": 378
+          },
+          "phase": {
+            "offset_ms": 37.0,
+            "period_error_ms": -0.0,
+            "drift_ms": -0.0,
+            "residual_p95_ms": 0.0,
+            "mode": "grid",
+            "groups": 378,
+            "within50": 378
+          },
+          "tempo": {
+            "offset_ms": -0.0,
+            "period_error_ms": -0.369552,
+            "drift_ms": -141.5386,
+            "residual_p95_ms": 0.0,
+            "mode": "grid",
+            "groups": 262,
+            "within50": 185
+          }
+        },
+        "pickup": 1.0265759637188208,
+        "playback": {
+          "driver": "Dummy",
+          "latency": 0.0,
+          "pause_delta": 0.0,
+          "rate": 44100.0,
+          "resume": {
+            "backwards": 0,
+            "crossings": [
+              1.7375282518123014,
+              2.2085940114494895
+            ],
+            "discarded": 0,
+            "end": 2.2813470250549317,
+            "position": 2.2436280250549316,
+            "start": 1.4253978058319092,
+            "vs_pcm_ms": [
+              4.354,
+              4.354
+            ]
+          },
+          "windows": [
+            {
+              "backwards": 0,
+              "crossings": [
+                1.0309297378046982,
+                1.2664626176232925
+              ],
+              "discarded": 0,
+              "end": 1.4253978058319092,
+              "position": 1.3960998058319092,
+              "start": 0.0,
+              "vs_pcm_ms": [
+                4.354,
+                4.354
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                91.71160878845353,
+                92.18267454809072
+              ],
+              "discarded": 0,
+              "end": 92.21250499707031,
+              "position": 92.18879699707031,
+              "start": 91.35,
+              "vs_pcm_ms": [
+                4.353,
+                4.353
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                180.27250098403618,
+                180.74356674367337
+              ],
+              "discarded": 0,
+              "end": 180.96093251464845,
+              "position": 180.93882751464844,
+              "start": 180.1,
+              "vs_pcm_ms": [
+                4.36,
+                4.36
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                1.0309297378046982,
+                1.2664626176232925
+              ],
+              "discarded": 0,
+              "end": 1.4229548058319093,
+              "position": 1.3960998058319092,
+              "start": 0.0,
+              "vs_pcm_ms": [
+                4.354,
+                4.354
+              ]
+            }
+          ]
+        }
+      },
+      "wasapi": {
+        "pcm": {
+          "offset_ms": 25.1023,
+          "period_error_ms": -1e-06,
+          "drift_ms": -0.0004,
+          "residual_p95_ms": 0.0107,
+          "matches": 384,
+          "total": 385,
+          "samples_ms": [
+            25.092,
+            25.096,
+            25.11
+          ]
+        },
+        "playback": {
+          "driver": "WASAPI",
+          "latency": 0.009999999776482582,
+          "pause_delta": 0.0,
+          "rate": 48000.0,
+          "resume": {
+            "backwards": 0,
+            "crossings": [
+              1.7361173006693522,
+              2.207179800669352
+            ],
+            "discarded": 0,
+            "end": 2.278787134226203,
+            "position": 2.2842631340026855,
+            "start": 1.4267176610206365,
+            "vs_pcm_ms": [
+              2.943,
+              2.939
+            ]
+          },
+          "windows": [
+            {
+              "backwards": 0,
+              "crossings": [
+                1.0295129941304526,
+                1.2650338274637858
+              ],
+              "discarded": 0,
+              "end": 1.4267176610206365,
+              "position": 1.4309296607971191,
+              "start": 0.0,
+              "vs_pcm_ms": [
+                2.937,
+                2.925
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                91.71046948242187,
+                92.18155281575521
+              ],
+              "discarded": 0,
+              "end": 92.21667498264539,
+              "position": 92.22653198242188,
+              "start": 91.35,
+              "vs_pcm_ms": [
+                3.213,
+                3.231
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                180.27040889485676,
+                180.7414922281901
+              ],
+              "discarded": 0,
+              "end": 180.96179956174694,
+              "position": 180.96495056152344,
+              "start": 180.1,
+              "vs_pcm_ms": [
+                2.268,
+                2.286
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                1.0295129941304526,
+                1.2650338274637858
+              ],
+              "discarded": 0,
+              "end": 1.4231536610206366,
+              "position": 1.4309296607971191,
+              "start": 0.0,
+              "vs_pcm_ms": [
+                2.937,
+                2.925
+              ]
+            }
+          ]
+        }
+      },
+      "example": {
+        "control_s": [
+          150.119766,
+          150.590836,
+          151.061905,
+          151.532959
+        ],
+        "active_s": [
+          150.119766,
+          150.590836,
+          151.061905,
+          151.532959
+        ],
+        "hands": [
+          "JFJF",
+          "JFJF"
+        ],
+        "spread_ms": 0.015
+      }
+    },
+    "pulse_vbr_1": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "86fe3b061d8b613f7f9e2425bacdf11fced19b051436ae1d726d44734abf53d4",
+      "duration": 182.8772335600907,
+      "mix_rate": 44100.0,
+      "bpm": 127.37000030388072,
+      "zero": 1.2370456330801005,
+      "analysis_rate": 44100.0,
+      "timing_version": 1,
+      "confidence": 1.0,
+      "mode": "grid",
+      "analysis_ms": 5461.937,
+      "prepare_ms": 52.922,
+      "events": 385,
+      "anchors": 380,
+      "attacks": 385,
+      "pulse_fit": {
+        "applied": true,
+        "anchors": 384,
+        "initial_bpm": 127.37899999999972,
+        "initial_zero": 1.2486238019598328,
+        "residual_p95_sec": 1.0746644079517864e-05,
+        "phase_delta_sec": -0.011578168879732287,
+        "period_delta_sec": 3.328235977168026e-05
+      },
+      "timing": {
+        "pcm": {
+          "offset_ms": 0.0456,
+          "period_error_ms": -1e-06,
+          "drift_ms": -0.0004,
+          "residual_p95_ms": 0.0107,
+          "matches": 384,
+          "total": 385,
+          "samples_ms": [
+            0.035,
+            0.04,
+            0.053
+          ]
+        },
+        "events": {
+          "offset_ms": 5.9196,
+          "period_error_ms": 0.000288,
+          "drift_ms": 0.1102,
+          "residual_p95_ms": 2.7362,
+          "matches": 384,
+          "total": 385,
+          "samples_ms": [
+            7.677,
+            3.623,
+            6.856
+          ]
+        },
+        "attack_map": {
+          "offset_ms": -5.0534,
+          "period_error_ms": 0.000173,
+          "drift_ms": 0.0661,
+          "residual_p95_ms": 2.3613,
+          "matches": 384,
+          "total": 385,
+          "samples_ms": [
+            -2.641,
+            -5.52,
+            -4.101
+          ]
+        },
+        "chart": {
+          "offset_ms": 0.0458,
+          "period_error_ms": -2e-06,
+          "drift_ms": -0.0008,
+          "residual_p95_ms": 0.0062,
+          "matches": 378,
+          "total": 378,
+          "samples_ms": [
+            0.046,
+            0.045,
+            0.045
+          ]
+        },
+        "grid": {
+          "offset_ms": 0.0456,
+          "period_error_ms": -1e-06,
+          "drift_ms": -0.0004,
+          "residual_p95_ms": 0.0
+        },
+        "bpm": 127.37,
+        "injected": {
+          "reference": {
+            "offset_ms": 0.0,
+            "period_error_ms": -0.0,
+            "drift_ms": -0.0,
+            "residual_p95_ms": 0.0,
+            "mode": "grid",
+            "groups": 378,
+            "within50": 378
+          },
+          "phase": {
+            "offset_ms": 37.0,
+            "period_error_ms": -0.0,
+            "drift_ms": -0.0,
+            "residual_p95_ms": 0.0,
+            "mode": "grid",
+            "groups": 376,
+            "within50": 375
+          },
+          "tempo": {
+            "offset_ms": -0.0,
+            "period_error_ms": -0.369552,
+            "drift_ms": -141.5386,
+            "residual_p95_ms": 0.0,
+            "mode": "grid",
+            "groups": 307,
+            "within50": 293
+          }
+        },
+        "pickup": 1.0015192743764172,
+        "playback": {
+          "driver": "Dummy",
+          "latency": 0.0,
+          "pause_delta": 0.0,
+          "rate": 44100.0,
+          "resume": {
+            "backwards": 0,
+            "crossings": [
+              1.7124715624698976,
+              2.1835373221070857
+            ],
+            "discarded": 0,
+            "end": 2.2765860250549315,
+            "position": 2.2436280250549316,
+            "start": 1.4252338058319092,
+            "vs_pcm_ms": [
+              4.354,
+              4.354
+            ]
+          },
+          "windows": [
+            {
+              "backwards": 0,
+              "crossings": [
+                1.0058730484622946,
+                1.2414059282808887
+              ],
+              "discarded": 0,
+              "end": 1.4252338058319092,
+              "position": 1.3960998058319092,
+              "start": 0.0,
+              "vs_pcm_ms": [
+                4.354,
+                4.354
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                91.68655209911113,
+                92.15761785874832
+              ],
+              "discarded": 0,
+              "end": 92.21316799707031,
+              "position": 92.18879699707031,
+              "start": 91.35,
+              "vs_pcm_ms": [
+                4.353,
+                4.353
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                180.2474442946938,
+                180.71851005433098
+              ],
+              "discarded": 0,
+              "end": 180.96132651464845,
+              "position": 180.93882751464844,
+              "start": 180.1,
+              "vs_pcm_ms": [
+                4.36,
+                4.36
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                1.0058730484622946,
+                1.2414059282808887
+              ],
+              "discarded": 0,
+              "end": 1.4235538058319093,
+              "position": 1.3960998058319092,
+              "start": 0.0,
+              "vs_pcm_ms": [
+                4.354,
+                4.354
+              ]
+            }
+          ]
+        }
+      },
+      "wasapi": {
+        "pcm": {
+          "offset_ms": 0.0456,
+          "period_error_ms": -1e-06,
+          "drift_ms": -0.0004,
+          "residual_p95_ms": 0.0107,
+          "matches": 384,
+          "total": 385,
+          "samples_ms": [
+            0.035,
+            0.04,
+            0.053
+          ]
+        },
+        "playback": {
+          "driver": "WASAPI",
+          "latency": 0.009999999776482582,
+          "pause_delta": 0.0,
+          "rate": 48000.0,
+          "resume": {
+            "backwards": 0,
+            "crossings": [
+              1.7110548006693522,
+              2.1821173006693524
+            ],
+            "discarded": 0,
+            "end": 2.277021134226203,
+            "position": 2.2842631340026855,
+            "start": 1.4230856610206366,
+            "vs_pcm_ms": [
+              2.937,
+              2.934
+            ]
+          },
+          "windows": [
+            {
+              "backwards": 0,
+              "crossings": [
+                1.0044504941304524,
+                1.2399713274637858
+              ],
+              "discarded": 0,
+              "end": 1.4230856610206366,
+              "position": 1.4309296607971191,
+              "start": 0.0,
+              "vs_pcm_ms": [
+                2.931,
+                2.919
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                91.68446171061198,
+                92.15554504394531
+              ],
+              "discarded": 0,
+              "end": 92.21171204416883,
+              "position": 92.21492004394531,
+              "start": 91.35,
+              "vs_pcm_ms": [
+                2.262,
+                2.28
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                180.24629724121093,
+                180.71735974121094
+              ],
+              "discarded": 0,
+              "end": 180.96811524143445,
+              "position": 180.97654724121094,
+              "start": 180.1,
+              "vs_pcm_ms": [
+                3.213,
+                3.21
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                1.0044504941304524,
+                1.2399713274637858
+              ],
+              "discarded": 0,
+              "end": 1.4267936610206366,
+              "position": 1.4309296607971191,
+              "start": 0.0,
+              "vs_pcm_ms": [
+                2.931,
+                2.919
+              ]
+            }
+          ]
+        }
+      },
+      "example": {
+        "control_s": [
+          131.251968,
+          131.723038,
+          132.194107,
+          132.665161
+        ],
+        "active_s": [
+          131.251968,
+          131.723038,
+          132.194107,
+          132.665161
+        ],
+        "hands": [
+          "JFJF",
+          "JFJF"
+        ],
+        "spread_ms": 0.015
+      }
+    },
+    "pulse_wav": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "da11e038a9daa1c03093c45648872a50bd93c26e16b9e7f4c00177e67090fb03",
+      "duration": 182.87732426303856,
+      "mix_rate": 44100.0,
+      "bpm": 127.37000023891179,
+      "zero": 1.2370113372549554,
+      "analysis_rate": 22050.0,
+      "timing_version": 1,
+      "confidence": 1.0,
+      "mode": "grid",
+      "analysis_ms": 4476.37,
+      "prepare_ms": 52.129,
+      "events": 385,
+      "anchors": 380,
+      "attacks": 385,
+      "pulse_fit": {
+        "applied": true,
+        "anchors": 384,
+        "initial_bpm": 127.37899999999972,
+        "initial_zero": 1.2486011262228713,
+        "residual_p95_sec": 2.148453390304894e-05,
+        "phase_delta_sec": -0.01158978896791596,
+        "period_delta_sec": 3.328260005447392e-05
+      },
+      "timing": {
+        "pcm": {
+          "offset_ms": 0.0113,
+          "period_error_ms": -1e-06,
+          "drift_ms": -0.0003,
+          "residual_p95_ms": 0.0215,
+          "matches": 384,
+          "total": 385,
+          "samples_ms": [
+            -0.01,
+            0.017,
+            0.03
+          ]
+        },
+        "events": {
+          "offset_ms": 5.9658,
+          "period_error_ms": 0.000243,
+          "drift_ms": 0.0932,
+          "residual_p95_ms": 2.7685,
+          "matches": 384,
+          "total": 385,
+          "samples_ms": [
+            7.655,
+            3.6,
+            6.833
+          ]
+        },
+        "attack_map": {
+          "offset_ms": -5.0534,
+          "period_error_ms": 0.000173,
+          "drift_ms": 0.0661,
+          "residual_p95_ms": 2.3613,
+          "matches": 384,
+          "total": 385,
+          "samples_ms": [
+            -2.641,
+            -5.52,
+            -4.101
+          ]
+        },
+        "chart": {
+          "offset_ms": 0.0112,
+          "period_error_ms": -0.0,
+          "drift_ms": -0.0,
+          "residual_p95_ms": 0.0063,
+          "matches": 378,
+          "total": 378,
+          "samples_ms": [
+            0.011,
+            0.015,
+            0.014
+          ]
+        },
+        "grid": {
+          "offset_ms": 0.0113,
+          "period_error_ms": -1e-06,
+          "drift_ms": -0.0003,
+          "residual_p95_ms": 0.0
+        },
+        "bpm": 127.37,
+        "injected": {
+          "reference": {
+            "offset_ms": 0.0,
+            "period_error_ms": -0.0,
+            "drift_ms": -0.0,
+            "residual_p95_ms": 0.0,
+            "mode": "grid",
+            "groups": 378,
+            "within50": 378
+          },
+          "phase": {
+            "offset_ms": 37.0,
+            "period_error_ms": -0.0,
+            "drift_ms": -0.0,
+            "residual_p95_ms": 0.0,
+            "mode": "grid",
+            "groups": 376,
+            "within50": 375
+          },
+          "tempo": {
+            "offset_ms": -0.0,
+            "period_error_ms": -0.369552,
+            "drift_ms": -141.5386,
+            "residual_p95_ms": 0.0,
+            "mode": "grid",
+            "groups": 307,
+            "within50": 293
+          }
+        },
+        "pickup": 1.0014965986394557,
+        "playback": {
+          "driver": "Dummy",
+          "latency": 0.0,
+          "pause_delta": 0.0,
+          "rate": 44100.0,
+          "resume": {
+            "backwards": 0,
+            "crossings": [
+              1.7124715624698976,
+              2.1835373221070857
+            ],
+            "discarded": 0,
+            "end": 2.2822330250549316,
+            "position": 2.2436280250549316,
+            "start": 1.4264248058319091,
+            "vs_pcm_ms": [
+              4.399,
+              4.399
+            ]
+          },
+          "windows": [
+            {
+              "backwards": 0,
+              "crossings": [
+                1.0058730484622946,
+                1.2414059282808887
+              ],
+              "discarded": 0,
+              "end": 1.4264248058319091,
+              "position": 1.3960998058319092,
+              "start": 0.0,
+              "vs_pcm_ms": [
+                4.376,
+                4.399
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                91.68655209911113,
+                92.15761785874832
+              ],
+              "discarded": 0,
+              "end": 92.21589099707032,
+              "position": 92.18879699707031,
+              "start": 91.35,
+              "vs_pcm_ms": [
+                4.375,
+                4.375
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                180.2474442946938,
+                180.71851005433098
+              ],
+              "discarded": 0,
+              "end": 180.96565251464844,
+              "position": 180.93882751464844,
+              "start": 180.1,
+              "vs_pcm_ms": [
+                4.406,
+                4.406
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                1.0058730484622946,
+                1.2414059282808887
+              ],
+              "discarded": 0,
+              "end": 1.4215798058319091,
+              "position": 1.3960998058319092,
+              "start": 0.0,
+              "vs_pcm_ms": [
+                4.376,
+                4.399
+              ]
+            }
+          ]
+        }
+      },
+      "wasapi": {
+        "pcm": {
+          "offset_ms": 0.0113,
+          "period_error_ms": -1e-06,
+          "drift_ms": -0.0003,
+          "residual_p95_ms": 0.0215,
+          "matches": 384,
+          "total": 385,
+          "samples_ms": [
+            -0.01,
+            0.017,
+            0.03
+          ]
+        },
+        "playback": {
+          "driver": "WASAPI",
+          "latency": 0.009999999776482582,
+          "pause_delta": 0.0,
+          "rate": 48000.0,
+          "resume": {
+            "backwards": 0,
+            "crossings": [
+              1.7110548006693522,
+              2.1821173006693524
+            ],
+            "discarded": 0,
+            "end": 2.282640134226203,
+            "position": 2.2842631340026855,
+            "start": 1.4271236610206366,
+            "vs_pcm_ms": [
+              2.982,
+              2.979
+            ]
+          },
+          "windows": [
+            {
+              "backwards": 0,
+              "crossings": [
+                1.0044504941304524,
+                1.2399713274637858
+              ],
+              "discarded": 0,
+              "end": 1.4271236610206366,
+              "position": 1.4309296607971191,
+              "start": 0.0,
+              "vs_pcm_ms": [
+                2.954,
+                2.965
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                91.68446171061198,
+                92.15554504394531
+              ],
+              "discarded": 0,
+              "end": 92.21015104416882,
+              "position": 92.21492004394531,
+              "start": 91.35,
+              "vs_pcm_ms": [
+                2.285,
+                2.302
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                180.2453672281901,
+                180.7164297281901
+              ],
+              "discarded": 0,
+              "end": 180.96323056174697,
+              "position": 180.96495056152344,
+              "start": 180.1,
+              "vs_pcm_ms": [
+                2.329,
+                2.325
+              ]
+            },
+            {
+              "backwards": 0,
+              "crossings": [
+                1.0044504941304524,
+                1.2399713274637858
+              ],
+              "discarded": 0,
+              "end": 1.4255466610206367,
+              "position": 1.4309296607971191,
+              "start": 0.0,
+              "vs_pcm_ms": [
+                2.954,
+                2.965
+              ]
+            }
+          ]
+        }
+      },
+      "example": {
+        "control_s": [
+          127.012314,
+          127.483383,
+          127.954445,
+          128.425522
+        ],
+        "active_s": [
+          127.012314,
+          127.483383,
+          127.954445,
+          128.425522
+        ],
+        "hands": [
+          "FJFJ",
+          "FJFJ"
+        ],
+        "spread_ms": 0.015
+      }
+    },
+    "repeat_wav": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "c740d504f781706e7f833e923fabce3db72ae1e5105c9eda0ae1ca10c7155912",
+      "duration": 28.0,
+      "mix_rate": 44100.0,
+      "bpm": 120.0,
+      "zero": 0.0,
+      "analysis_rate": 22050.0,
+      "timing_version": 1,
+      "confidence": 0.5712540535176432,
+      "mode": "grid",
+      "analysis_ms": 1458.183,
+      "prepare_ms": 6.097,
+      "events": 64,
+      "anchors": 54,
+      "attacks": 66,
+      "pulse_fit": {
+        "applied": true,
+        "anchors": 28,
+        "initial_bpm": 120.0559999999998,
+        "initial_zero": 0.012840934245801627,
+        "residual_p95_sec": 0.0,
+        "phase_delta_sec": -0.012840934245801627,
+        "period_delta_sec": 0.00023322449523471844
+      },
+      "example": {
+        "control_s": [
+          4.5,
+          4.75,
+          5.0,
+          5.25
+        ],
+        "active_s": [
+          4.5,
+          4.75,
+          5.0,
+          5.25
+        ],
+        "hands": [
+          "JJFJ",
+          "JJFJ"
+        ],
+        "spread_ms": 0.0
+      }
+    },
+    "rubato_expressivo_wav": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "e3815945e32213badd10a35bc465c9f0f4ea1d8e7742a100309e0d2d51c1bc4b",
+      "duration": 16.0,
+      "mix_rate": 44100.0,
+      "bpm": 92.26599999999964,
+      "zero": 1.398138452398284,
+      "analysis_rate": 22050.0,
+      "timing_version": 1,
+      "confidence": 0.19947755167313452,
+      "mode": "soft",
+      "analysis_ms": 243.298,
+      "prepare_ms": 10.223,
+      "events": 16,
+      "anchors": 10,
+      "attacks": 0,
+      "pulse_fit": {
+        "applied": false,
+        "anchors": 0,
+        "initial_bpm": 92.26599999999964,
+        "initial_zero": 1.398138452398284
+      }
+    },
+    "snake_eyes_mp3": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "b8936fe76f97f38ebb068ccf8f9a93fc27f3660c944f1388b7a80cf66bb822e8",
+      "duration": 264.96290249433105,
+      "mix_rate": 44100.0,
+      "bpm": 87.01799999999972,
+      "zero": 1.8539229884879598,
+      "analysis_rate": 44100.0,
+      "timing_version": 1,
+      "confidence": 0.2552222685570673,
+      "mode": "soft",
+      "analysis_ms": 8419.156,
+      "prepare_ms": 712.674,
+      "events": 957,
+      "anchors": 198,
+      "attacks": 1294,
+      "pulse_fit": {
+        "applied": false,
+        "anchors": 0,
+        "initial_bpm": 87.01799999999972,
+        "initial_zero": 1.8539229884879598
+      },
+      "example": {
+        "control_s": [
+          107.694094,
+          107.866472,
+          108.03885,
+          108.211228
+        ],
+        "active_s": [
+          107.694094,
+          107.866472,
+          108.03885,
+          108.211228
+        ],
+        "hands": [
+          "FJJF",
+          "FJJF"
+        ],
+        "spread_ms": 0.0
+      }
+    },
+    "snake_eyes_ogg": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "3c481efdcffc0d294cf67dad30865ab1995590919740d2a83acdbebadd75d188",
+      "duration": 264.96290249433105,
+      "mix_rate": 44100.0,
+      "bpm": 87.01799999999972,
+      "zero": 1.8539229884879598,
+      "analysis_rate": 44100.0,
+      "timing_version": 1,
+      "confidence": 0.25478401078876,
+      "mode": "soft",
+      "analysis_ms": 8657.341,
+      "prepare_ms": 711.192,
+      "events": 953,
+      "anchors": 183,
+      "attacks": 1268,
+      "pulse_fit": {
+        "applied": false,
+        "anchors": 0,
+        "initial_bpm": 87.01799999999972,
+        "initial_zero": 1.8539229884879598
+      },
+      "example": {
+        "control_s": [
+          107.694094,
+          107.866472,
+          108.03885,
+          108.211228
+        ],
+        "active_s": [
+          107.694094,
+          107.866472,
+          108.03885,
+          108.211228
+        ],
+        "hands": [
+          "FJJF",
+          "FJJF"
+        ],
+        "spread_ms": 0.0
+      }
+    },
+    "sunset_mp3": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "8bcf463c9d2d802388dfcfb30c0dacab2a5d3cf0494b02a3f2c618e89db6dab7",
+      "duration": 156.0,
+      "mix_rate": 44100.0,
+      "bpm": 106.66099999999969,
+      "zero": 0.9532555079828768,
+      "analysis_rate": 44100.0,
+      "timing_version": 1,
+      "confidence": 0.4359786642003307,
+      "mode": "grid",
+      "analysis_ms": 5652.844,
+      "prepare_ms": 86.089,
+      "events": 700,
+      "anchors": 59,
+      "attacks": 1074,
+      "pulse_fit": {
+        "applied": false,
+        "anchors": 0,
+        "initial_bpm": 106.66099999999969,
+        "initial_zero": 0.9532555079828768
+      },
+      "example": {
+        "control_s": [
+          127.897499,
+          128.085007,
+          128.272522,
+          128.460022
+        ],
+        "active_s": [
+          127.897499,
+          128.085007,
+          128.272522,
+          128.460022
+        ],
+        "hands": [
+          "JFJF",
+          "FFJF"
+        ],
+        "spread_ms": 0.015
+      }
+    },
+    "swing_triplets_wav": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "415730e8822686978c972fe371d1305e28326142a82b6787c2c9ef9ac9e4b562",
+      "duration": 12.0,
+      "mix_rate": 44100.0,
+      "bpm": 120.02099999999976,
+      "zero": 0.2165532879818594,
+      "analysis_rate": 22050.0,
+      "timing_version": 1,
+      "confidence": 1.0,
+      "mode": "grid",
+      "analysis_ms": 229.037,
+      "prepare_ms": 3.179,
+      "events": 36,
+      "anchors": 18,
+      "attacks": 0,
+      "pulse_fit": {
+        "applied": false,
+        "anchors": 1,
+        "initial_bpm": 120.02099999999976,
+        "initial_zero": 0.2165532879818594
+      }
+    },
+    "variable_tempo_study_wav": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "a6bbfa8d9cbe3746981d596700d8d5d845852fdb55da35f61861ee60f43126f3",
+      "duration": 16.0,
+      "mix_rate": 44100.0,
+      "bpm": 134.0640000000005,
+      "zero": 1.4663157894736791,
+      "analysis_rate": 22050.0,
+      "timing_version": 1,
+      "confidence": 0.4056640822456876,
+      "mode": "soft",
+      "analysis_ms": 330.623,
+      "prepare_ms": 68.128,
+      "events": 64,
+      "anchors": 16,
+      "attacks": 0,
+      "pulse_fit": {
+        "applied": false,
+        "anchors": 7,
+        "initial_bpm": 134.0640000000005,
+        "initial_zero": 1.4663157894736791
+      }
+    },
+    "voxel_revolution_mp3": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "9977d93c698abacc29e5da7ff0bccee2b8f6de47ed7e567cb0f1ed9b7564f74e",
+      "duration": 129.9069387755102,
+      "mix_rate": 44100.0,
+      "bpm": 121.9979999999997,
+      "zero": 0.039523809523809524,
+      "analysis_rate": 44100.0,
+      "timing_version": 1,
+      "confidence": 0.7265445168672165,
+      "mode": "grid",
+      "analysis_ms": 5348.976,
+      "prepare_ms": 63.849,
+      "events": 570,
+      "anchors": 183,
+      "attacks": 759,
+      "pulse_fit": {
+        "applied": false,
+        "anchors": 4,
+        "initial_bpm": 121.9979999999997,
+        "initial_zero": 0.039523809523809524
+      },
+      "example": {
+        "control_s": [
+          71.106262,
+          71.352165,
+          71.598076,
+          71.843979
+        ],
+        "active_s": [
+          71.106262,
+          71.352165,
+          71.598076,
+          71.843979
+        ],
+        "hands": [
+          "JFFJ",
+          "JFFJ"
+        ],
+        "spread_ms": 0.008
+      }
+    },
+    "voxel_revolution_ogg": {
+      "engine": "4.7.2-stable (official)",
+      "grammar": 8,
+      "backend": "native_gdscript",
+      "sha256": "8afd0db8e16544dccb1cbad18c7a9fe79ee133f22be8ba355345f36842bd8016",
+      "duration": 129.83598639455784,
+      "mix_rate": 44100.0,
+      "bpm": 121.9979999999997,
+      "zero": 0.027913832199546487,
+      "analysis_rate": 44100.0,
+      "timing_version": 1,
+      "confidence": 0.7323918697405276,
+      "mode": "grid",
+      "analysis_ms": 4836.255,
+      "prepare_ms": 63.448,
+      "events": 569,
+      "anchors": 199,
+      "attacks": 755,
+      "pulse_fit": {
+        "applied": false,
+        "anchors": 4,
+        "initial_bpm": 121.9979999999997,
+        "initial_zero": 0.027913832199546487
+      },
+      "example": {
+        "control_s": [
+          71.09465,
+          71.340561,
+          71.586464,
+          71.832367
+        ],
+        "active_s": [
+          71.09465,
+          71.340561,
+          71.586464,
+          71.832367
+        ],
+        "hands": [
+          "FJJF",
+          "FJJF"
+        ],
+        "spread_ms": 0.008
+      }
+    }
+  },
+  "failures": []
+}

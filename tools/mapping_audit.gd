@@ -44,6 +44,8 @@ func _measure(path: String, inject: bool) -> Dictionary:
 		"engine": Engine.get_version_info().string, "grammar": Generator.GRAMMAR_VERSION,
 		"backend": result.backend, "sha256": a.source_sha256, "duration": a.duration_sec,
 		"mix_rate": AudioServer.get_mix_rate(), "bpm": a.bpm, "zero": a.beat_zero_sec,
+		"analysis_rate": a.analysis_rate, "timing_version": a.get("timing_version", 0),
+		"pulse_fit": a.get("pulse_fit", {}),
 		"confidence": a.tempo_confidence, "mode": a.intelligence.timing_mode,
 		"analysis_ms": (analyzed - start) / 1000.0, "prepare_ms": (prepared - analyzed) / 1000.0,
 		"events": [], "attacks": a.get("attacks", []), "anchors": [], "charts": {},

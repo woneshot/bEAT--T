@@ -1,9 +1,14 @@
 class_name AudioAnalyzer
 extends RefCounted
 
+const PulseClock = preload("res://scripts/audio/pulse_clock.gd")
+
 const MIN_BPM := 60.0
 const MAX_BPM := 190.0
 const TARGET_ANALYSIS_RATE := 22050.0
+# Keep the original 44.1 kHz feature lattice even on 48 kHz output devices.
+const STREAM_ANALYSIS_RATE := 44100.0
+const TIMING_VERSION := 1
 const ANALYSIS_FRAMES_PER_SECOND := 172.0
 const MIN_PEAK_SEPARATION_SEC := 0.060
 const TEMPO_PRIOR_CENTER := 120.0
@@ -88,7 +93,10 @@ static func _decode_godot_stream(path: String, detected_format: String, max_dura
 	var playback := stream.instantiate_playback()
 	if playback == null:
 		return {"ok": false, "error": "Godot could not instantiate offline playback for %s." % detected_format.to_upper()}
-	var target_frames := int(ceil(target_duration * mix_rate))
+	# Godot resamples according to source_rate * rate_scale * playback_speed
+	# / mix_rate. Cancel the device factors only on this offline instance.
+	var rate_scale := mix_rate / (STREAM_ANALYSIS_RATE * AudioServer.playback_speed_scale)
+	var target_frames := int(ceil(target_duration * STREAM_ANALYSIS_RATE))
 	var samples := PackedFloat32Array()
 	samples.resize(target_frames)
 	var written := 0
@@ -96,7 +104,7 @@ static func _decode_godot_stream(path: String, detected_format: String, max_dura
 	playback.start(0.0)
 	while written < target_frames:
 		var wanted := mini(CHUNK_FRAMES, target_frames - written)
-		var block: PackedVector2Array = playback.mix_audio(1.0, wanted)
+		var block: PackedVector2Array = playback.mix_audio(rate_scale, wanted)
 		if block.is_empty():
 			break
 		for frame: Vector2 in block:
@@ -113,9 +121,9 @@ static func _decode_godot_stream(path: String, detected_format: String, max_dura
 	return {
 		"ok": true,
 		"samples": samples,
-		"analysis_rate": mix_rate,
-		"duration_sec": float(written) / mix_rate,
-		"sample_rate": int(round(mix_rate)),
+		"analysis_rate": STREAM_ANALYSIS_RATE,
+		"duration_sec": float(written) / STREAM_ANALYSIS_RATE,
+		"sample_rate": int(STREAM_ANALYSIS_RATE),
 	}
 
 
@@ -144,6 +152,7 @@ static func _analyze_samples(
 	var high_peaks := _detect_peaks(features["flux_high_norm"], frame_rate)
 	var peaks := _merge_secondary_peaks(primary_peaks, high_peaks, frame_rate)
 	var events := _build_events(peaks, features, duration_sec, samples, analysis_rate)
+	var pulse_fit := PulseClock.refine(tempo, events, samples, analysis_rate)
 	var source_sha256 := ""
 	if FileAccess.file_exists(path):
 		source_sha256 = FileAccess.get_sha256(path)
@@ -152,6 +161,8 @@ static func _analyze_samples(
 		"ok": true,
 		"error": "",
 		"analysis_version": ANALYSIS_VERSION,
+		"timing_version": TIMING_VERSION,
+		"pulse_fit": pulse_fit,
 		"source_sha256": source_sha256,
 		"path": path,
 		"format": format,

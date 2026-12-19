@@ -155,7 +155,7 @@ static func validate(raw: Variant) -> Dictionary:
 		}
 		for metadata_key in [
 			"strength", "energy", "low_ratio", "high_ratio", "raw_flux", "source_event_index",
-			"sustain_score", "role_confidence", "pitch", "quantization_error_sec",
+			"sustain_score", "role_confidence", "pitch", "quantization_error_sec", "timing_correction_sec",
 		]:
 			if input_note.has(metadata_key):
 				var metadata_value: Variant = _as_float(input_note[metadata_key])

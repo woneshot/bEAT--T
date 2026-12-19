@@ -397,13 +397,15 @@ func _cycle_track(direction: int) -> void:
 
 
 func _selection_key() -> String:
-	return "%s|%s|%s|s%d|g%d|i%d|%s|%s" % [
+	return "%s|%s|%s|s%d|g%d|i%d|t%d.%d|%s|%s" % [
 		_loaded_track_path,
 		_difficulty,
 		_speed,
 		_seed,
 		Generator.GENERATOR_VERSION,
 		Intelligence.VERSION,
+		Analyzer.TIMING_VERSION,
+		Generator.TapTiming.VERSION,
 		_track_title,
 		_track_artist,
 	]
@@ -462,6 +464,9 @@ func _analysis_cache_compatible(analysis: Dictionary) -> bool:
 	if not bool(analysis.get("ok", false)):
 		return false
 	if int(analysis.get("analysis_version", 0)) != Analyzer.ANALYSIS_VERSION:
+		return false
+	if analysis.get("analyzer_backend", "native_gdscript") == "native_gdscript" \
+			and int(analysis.get("timing_version", 0)) != Analyzer.TIMING_VERSION:
 		return false
 	var intelligence: Variant = analysis.get("intelligence", {})
 	if typeof(intelligence) != TYPE_DICTIONARY:
