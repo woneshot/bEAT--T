@@ -10,7 +10,8 @@ extends RefCounted
 #
 # Everything here is deterministic and purely local.
 
-const VERSION := 3
+const VERSION := 4
+const BeatTracker = preload("res://scripts/audio/beat_tracker.gd")
 const ENGINE_NAME := "musical_intelligence_v2"
 const GRID_DIVISIONS_STRAIGHT := 4
 const GRID_DIVISIONS_TRIPLET := 3
@@ -75,7 +76,7 @@ static func prepare(analysis: Dictionary) -> Dictionary:
 		if typeof(raw_v) == TYPE_DICTIONARY:
 			events.append((raw_v as Dictionary).duplicate(true))
 	var duration_sec := maxf(float(analysis.get("duration_sec", 0.0)), 0.1)
-	var global_bpm := clampf(float(analysis.get("bpm", 120.0)), 40.0, 220.0)
+	var global_bpm := clampf(float(analysis.get("bpm", 120.0)), 40.0, 240.0)
 	var beat_zero_sec := float(analysis.get("beat_zero_sec", 0.0))
 	# Compare like with like. Only a waveform-refined clock is already
 	# referenced to attack edges. The coarse BPM uses trailing flux frames.
@@ -96,11 +97,17 @@ static func prepare(analysis: Dictionary) -> Dictionary:
 		global_bpm,
 		beat_zero_sec
 	)
+	var model := BeatTracker.infer(events, duration_sec, global_bpm)
+	BeatTracker.apply(timing, model, duration_sec)
+	prepared.bpm = timing.bpm
+	prepared.beat_zero_sec = timing.beat_zero_sec
 	_apply_timing_to_events(events, timing)
+	timing["restored_onsets"] = BeatTracker.quantize(events)
 
 	# 2) Bar scaffold. Steady tracks preserve the exact global beat_zero grid,
 	# while variable/rubato tracks use local segment periods.
 	var bars := _build_bars(timing, duration_sec)
+	BeatTracker.describe(timing, bars)
 	_assign_events_to_bars(events, bars)
 
 	# 3) Role classification, then structure and phrases. Classifying roles first
@@ -754,13 +761,15 @@ static func _merge_local_windows(
 
 static func _segment_for_time(timing: Dictionary, time_sec: float) -> Dictionary:
 	var segments: Array = timing.get("segments", [])
-	for segment_v: Variant in segments:
-		var segment: Dictionary = segment_v
-		if time_sec < float(segment["end_sec"]) - 0.0001:
-			return segment
-	if not segments.is_empty():
-		return segments[segments.size() - 1]
-	return {}
+	var lo := 0
+	var hi := segments.size() - 1
+	while lo < hi:
+		var mid := (lo + hi) / 2
+		if time_sec < float(segments[mid].end_sec) - 0.0001:
+			hi = mid
+		else:
+			lo = mid + 1
+	return segments[lo] if not segments.is_empty() else {}
 
 
 static func _apply_timing_to_events(events: Array[Dictionary], timing: Dictionary) -> void:
@@ -784,6 +793,8 @@ static func _apply_timing_to_events(events: Array[Dictionary], timing: Dictionar
 		var slot_float := (time_sec - beat_zero) / step_sec
 		var nearest_slot: float = round(slot_float)
 		var snapped_time: float = beat_zero + nearest_slot * step_sec
+		if divisions == 3 and posmod(int(nearest_slot), 3) == 2:
+			snapped_time += (float(timing.swing_ratio) - 2.0 / 3.0) * beat_period
 		var error := absf(time_sec - snapped_time)
 		var mode := String(segment.get("mode", "grid"))
 		# Soft quantization only moves an attack when the grid point is a clear
@@ -801,11 +812,15 @@ static func _apply_timing_to_events(events: Array[Dictionary], timing: Dictionar
 		event["quantization_error_sec"] = error if use_snapped else 0.0
 		event["metric_position"] = nearest_slot
 		var beat_float := fposmod((time_sec - beat_zero) / beat_period, 4.0)
+		if timing.has("pulse_times"):
+			beat_float = fposmod(beat_float + int(segment.segment_index) - int(timing.first_downbeat), 4.0)
 		event["beat_position"] = beat_float
 		event["beat_fraction"] = fposmod(beat_float, 1.0)
 
 
 static func _build_bars(timing: Dictionary, duration_sec: float) -> Array[Dictionary]:
+	if timing.has("pulse_times"):
+		return BeatTracker.bars(timing, duration_sec)
 	var bars: Array[Dictionary] = []
 	var segments: Array = timing.get("segments", [])
 	var grid_divisions := int(timing.get("grid_divisions", 4))
@@ -847,7 +862,7 @@ static func _build_bars(timing: Dictionary, duration_sec: float) -> Array[Dictio
 				"slots": slots,
 				"beat_times": _build_beat_times(bar_start, raw_end, beat_period),
 			})
-			cursor += bar_sec
+			cursor = float(segment.beat_zero_sec) + bars.size() * bar_sec
 	else:
 		var segment_index := 0
 		for segment_v: Variant in segments:

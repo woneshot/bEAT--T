@@ -243,18 +243,22 @@ static func build_passes(duration_sec: float, bpm: float, beat_zero_sec: float, 
 			"end_sec": minf(phase, duration_sec),
 			"kind": "pre_roll",
 		})
-	var cursor := phase if phase > 0.0005 else 0.0
-	while cursor < duration_sec - 0.015:
-		var end_sec := minf(duration_sec, cursor + pass_length)
+	var origin := phase if phase > 0.0005 else 0.0
+	var index := 0
+	while origin + index * pass_length < duration_sec - 0.015:
+		var cursor := origin + index * pass_length
+		var end_sec := minf(duration_sec, origin + (index + 1) * pass_length)
 		if end_sec - cursor > 0.015:
 			passes.append({
 				"start_sec": cursor,
 				"end_sec": end_sec,
 				"kind": "scan",
 			})
-		cursor = end_sec
+		index += 1
 	if passes.is_empty():
 		passes.append({"start_sec": 0.0, "end_sec": duration_sec, "kind": "scan"})
+	# Absorb a sub-frame tail. Dropping it can leave 10–15 ms uncovered.
+	passes[-1].end_sec = duration_sec
 	return passes
 
 

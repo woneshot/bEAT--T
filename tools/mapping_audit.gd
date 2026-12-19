@@ -33,7 +33,17 @@ func _measure(path: String, inject: bool, snapshot: String) -> Dictionary:
 	# Grammar 7 in Git predates the optional attack map in the working copy.
 	var bridge: Script = Bridge
 	var method := "analyze_for_chart" if bridge.has_method("analyze_for_chart") else "analyze_or_native"
-	var result: Dictionary = bridge.call(method, path)
+	var replay := path.ends_with(".bin")
+	var result: Dictionary
+	if replay:
+		var handle := FileAccess.open(path, FileAccess.READ)
+		if handle == null:
+			return {}
+		var analysis: Dictionary = handle.get_var(false)
+		path = analysis.path
+		result = {"ok": analysis.ok, "analysis": analysis, "backend": analysis.analyzer_backend}
+	else:
+		result = bridge.call(method, path)
 	if not result.ok:
 		printerr(result.error)
 		return {}
@@ -49,6 +59,7 @@ func _measure(path: String, inject: bool, snapshot: String) -> Dictionary:
 		handle.store_var(result.analysis)
 		handle.close()
 	var data := {
+		"snapshot_replay": replay,
 		"engine": Engine.get_version_info().string, "grammar": Generator.GRAMMAR_VERSION,
 		"backend": result.backend, "sha256": a.source_sha256, "duration": a.duration_sec,
 		"mix_rate": AudioServer.get_mix_rate(), "bpm": a.bpm, "zero": a.beat_zero_sec,
@@ -59,6 +70,9 @@ func _measure(path: String, inject: bool, snapshot: String) -> Dictionary:
 		"analysis_ms": (analyzed - start) / 1000.0, "prepare_ms": (prepared - analyzed) / 1000.0,
 		"events": [], "attacks": a.get("attacks", []), "anchors": [], "charts": {},
 	}
+	data["tempo_source"] = a.tempo_map.get("source", "native")
+	data["restored_onsets"] = a.tempo_map.get("restored_onsets", 0)
+	data["variable"] = a.tempo_map.variable_tempo
 	for event: Dictionary in a.events:
 		data.events.append(event.time_sec)
 	if inject:
@@ -106,6 +120,10 @@ func _measure(path: String, inject: bool, snapshot: String) -> Dictionary:
 						return {}
 					row.control = _notes(control.chart)
 				if key == "extra/extra/101":
+					row["passes"] = chart.scan.passes.map(func(p: Dictionary): return p.start_sec)
+					row["structure"] = chart.notes.map(func(n: Dictionary):
+						return [n.get("phrase_id", -1), n.get("skeleton_tier", 9),
+							n.get("mapping_reason", ""), n.x_offset, n.get("accent", false)])
 					var session := GameSession.new(chart)
 					var keys: Array[bool] = [false, false]
 					Autoplay.new(session).advance(session, a.duration_sec + 1.0, keys)

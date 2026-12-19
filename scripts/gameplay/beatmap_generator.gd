@@ -2947,6 +2947,14 @@ static func _build_adaptive_passes(
 	var structure: Dictionary = prepared.get("musical_structure", {})
 	var bars: Array = structure.get("bars", [])
 	var beat_times: Array[float] = []
+	var exact: PackedFloat64Array = prepared.get("tempo_map", {}).get("pulse_times", PackedFloat64Array())
+	if not exact.is_empty():
+		# The pulse tracker supplies actual beat boundaries inside the bar.
+		# Averaging those intervals would turn accelerando into a stair step.
+		for t in exact:
+			if t >= 0.0 and t < duration_sec - 0.015:
+				beat_times.append(t)
+		bars = []
 	for bar_v: Variant in bars:
 		var bar: Dictionary = bar_v
 		var bar_start := float(bar.get("start_sec", 0.0))
