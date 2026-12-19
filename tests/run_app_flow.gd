@@ -26,6 +26,32 @@ func _wait_for_calculation(main: Node, timeout_sec: float = 15.0) -> bool:
 	return not bool(main.get("_is_analyzing"))
 
 
+func _window_click(main: Node, point: Vector2) -> void:
+	for down in [true, false]:
+		var mouse := InputEventMouseButton.new()
+		mouse.button_index = MOUSE_BUTTON_LEFT
+		mouse.position = point
+		mouse.pressed = down
+		main.call("_input", mouse)
+
+
+func _test_studio(main: Node, stage: Node2D) -> void:
+	var remaining: float = main._countdown_remaining
+	_window_click(main, Vector2(1505, 50))
+	_check(stage.minimized and main._screen == 2, "minimize pauses the countdown")
+	_window_click(main, Vector2(400, 1050))
+	_check(not stage.minimized and main._screen == 2, "taskbar restore stays paused")
+	_window_click(main, Vector2(1534, 51))
+	_check(stage.maximized and stage.window_transform * Vector2(960, 514) == Vector2(960, 514),
+		"maximized window centers the play space")
+	_window_click(main, Vector2(1866, 18))
+	_check(not stage.maximized and stage.window_transform == Transform2D.IDENTITY, "restore window geometry")
+	_window_click(main, Vector2(1565, 50))
+	_check(main._closing_studio and main._session != null, "close requests confirmation")
+	_window_click(main, Vector2(777, 657))
+	_check(main._screen == 4 and main._countdown_remaining == remaining, "cancel close restores countdown")
+
+
 func _test_performance_layers(stage: Node2D) -> void:
 	var alloy := stage.get_node("Alloy") as Sprite2D
 	stage.present(0.0, false)
@@ -264,6 +290,7 @@ func _run() -> void:
 	_check(not backdrop.visible and not backdrop.is_processing(), "menu artwork sleeps during gameplay")
 	_check(stage.visible, "live stage appears at countdown")
 	_test_performance_layers(stage)
+	_test_studio(main, stage)
 	var heads_inside := true
 	var scan_aligned := true
 	for note: Dictionary in active_session.notes:

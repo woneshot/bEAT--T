@@ -1,7 +1,12 @@
-[gd_scene load_steps=3 format=3]
+[gd_scene load_steps=6 format=3]
 
 [ext_resource type="Script" path="res://scripts/ui/live_stage.gd" id="1_stage"]
 [ext_resource type="Texture2D" path="res://assets/stage/liquid_alloy.png" id="2_alloy"]
+[ext_resource type="Script" path="res://scripts/ui/beatdesk_surface.gd" id="3_desk"]
+[ext_resource type="Shader" path="res://scripts/ui/scan_glass.gdshader" id="4_glass"]
+
+[sub_resource type="ShaderMaterial" id="Glass"]
+shader = ExtResource("4_glass")
 
 [node name="LiveStage" type="Node2D"]
 z_index = -1
@@ -11,3 +16,12 @@ script = ExtResource("1_stage")
 show_behind_parent = true
 texture = ExtResource("2_alloy")
 position = Vector2(960, 540)
+
+[node name="Desktop" type="Node2D" parent="."]
+show_behind_parent = true
+script = ExtResource("3_desk")
+
+[node name="Glass" type="ColorRect" parent="."]
+show_behind_parent = true
+material = SubResource("Glass")
+mouse_filter = 2

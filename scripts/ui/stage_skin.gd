@@ -1,6 +1,10 @@
 extends RefCounted
 
 ## Immediate gameplay graphics in Main's logical 1920 × 1080 space.
+const ICONS := preload("res://assets/stage/beatdesk_icons.png")
+const MUTED := Color("#354d69")
+const RESUME := Rect2(652, 638, 268, 46)
+const EXIT := Rect2(1000, 638, 268, 46)
 const INK := Color("#081626")
 const LIGHT := Color("#f2f9ff")
 const BLUE := Color("#60c9ff")
@@ -8,6 +12,7 @@ const GOLD := Color("#ffa148")
 const CHANNELS := [Color("#47b9ff"), Color("#61d4ef")]
 
 var _canvas: CanvasItem
+var _regular := SystemFont.new()
 var _face := SystemFont.new()
 var _digits := SystemFont.new()
 
@@ -15,6 +20,7 @@ var _digits := SystemFont.new()
 func _init(canvas: CanvasItem) -> void:
 	_canvas = canvas
 	_face.font_names = PackedStringArray(["Tahoma", "Arial", "DejaVu Sans"])
+	_regular.font_names = _face.font_names
 	_face.font_weight = 700
 	_digits.font_names = PackedStringArray(["Consolas", "DejaVu Sans Mono"])
 	_digits.font_weight = 700
@@ -39,83 +45,90 @@ func _strip(rect: Rect2, top: Color, bottom: Color) -> void:
 
 
 func draw_stage() -> void:
-	var disc := Vector2(340, 35)
-	_canvas.draw_circle(disc, 14, INK, true, -1, true)
-	_canvas.draw_circle(disc, 12, LIGHT, true, -1, true)
-	for i in 4:
-		_canvas.draw_arc(disc, 8, i * PI / 2, i * PI / 2 + 0.93, 10, BLUE if i % 2 else Color("#8c9ebc"), 7, true)
-	_canvas.draw_circle(disc, 4, INK, true, -1, true)
-	_label(522, 43, "bEAT-!T Studio   —   Active Scan", 21, Color.WHITE, 326)
-	_label(1503, 42, "Esc  /  P     Пауза", 18, LIGHT, 167)
-	_canvas.draw_rect(Rect2(789, 883, 342, 76), LIGHT)
-	_canvas.draw_rect(Rect2(790, 884, 340, 74), INK)
-	_strip(Rect2(793, 887, 334, 68), Color("#132c46"), INK)
+	_canvas.draw_texture_rect_region(ICONS, Rect2(351, 86, 62, 62), Rect2(384, 0, 96, 96))
+	_lcd(Rect2(765, 80, 390, 72))
+	_lcd(Rect2(788, 876, 344, 68))
+	for x in [1357, 1497]:
+		_canvas.draw_line(Vector2(x, 88), Vector2(x, 144), Color("#a5b2c2"), 1.5)
+		_canvas.draw_line(Vector2(x+2, 88), Vector2(x+2, 144), LIGHT, 1.5)
+
+
+func _lcd(rect: Rect2) -> void:
+	_canvas.draw_rect(rect.grow(2), LIGHT)
+	_canvas.draw_rect(rect.grow(1), Color("#697789"))
+	_strip(rect, Color("#040e1a"), Color("#162e46"))
 
 
 func draw_header(title: String, details: String, score: int, accuracy: float, combo: int, bounce: float) -> void:
-	_label(547, 103, title, 30, LIGHT, 390)
-	_label(547, 133, details, 20, BLUE, 390, true)
-	_label(1262, 93, "СЧЁТ", 17, BLUE, 180)
-	_label(1262, 135, "%07d" % score, 42, LIGHT, 184, true)
-	_label(1429, 93, "ТОЧНОСТЬ", 17, BLUE, 130)
-	_label(1429, 130, "%.2f%%" % accuracy, 29, LIGHT, 129, true)
-	_label(1540, 93, "РАНГ", 17, BLUE, 76)
-	_label(1548, 134, GameRules.rank_for_accuracy(accuracy), 37, GOLD, 57)
-	for i in 12:
-		var lit := accuracy >= (i + 1) * 100.0 / 12.0
-		_canvas.draw_rect(Rect2(1508, 136 - 3.3 * i, 10, 2.4), BLUE if lit else Color("#344962"))
-	_label(960, 915, "COMBO   %d" % combo, 26 + roundi(bounce * 3), LIGHT, 310, true)
+	_label(585, 112, title, 27, INK, 328)
+	_label(585, 140, details, 18, Color("#354f6c"), 330, true)
+	_label(1256, 102, "Счёт", 18, MUTED, 180)
+	_label(1256, 140, "%07d" % score, 40, INK, 184, true)
+	_label(1427, 102, "Точность", 18, MUTED, 130)
+	_label(1427, 137, "%.2f%%" % accuracy, 28, INK, 130, true)
+	_label(1540, 102, "Ранг", 18, MUTED, 76)
+	_label(1551, 140, GameRules.rank_for_accuracy(accuracy), 34, INK, 56)
+	for i in 11:
+		var lit := accuracy >= (i + 1) * 100.0 / 11.0
+		_canvas.draw_rect(Rect2(1510, 141 - 3.1 * i, 11, 2.5), Color("#157b87") if lit else Color("#bbc5d0"))
+	_label(960, 905, "COMBO   %d" % combo, 25 + roundi(bounce * 2), LIGHT, 320, true)
 
 
 func draw_queue(action: String, following: Array[String], special: bool) -> void:
-	_label(960, 104, action, 33, GOLD if special else LIGHT, 382)
-	_label(960, 134, " / ".join(following), 22, BLUE, 386, true)
+	_label(960, 114, action, 29, GOLD if special else LIGHT, 366)
+	_label(960, 141, " / ".join(following), 21, BLUE, 367, true)
 
 
 func draw_judgment(grade: String, hint: String, color: Color, age: float) -> void:
 	var fade := clampf((0.38 - age) / 0.14, 0, 1)
-	_label(960, 946, grade + hint, 27, Color(color, fade), 320, true)
+	_label(960, 934, grade + hint, 26, Color(color, fade), 320, true)
 
 
 func _clock(t: float) -> String:
 	return "%02d:%02d" % [floori(t / 60.0), int(t) % 60]
 
 
-func draw_transport(seconds: float, length: float, offset: int, seed: String) -> void:
+func draw_transport(seconds: float, length: float, offset: int, seed: String, paused: bool) -> void:
 	var progress := clampf(seconds / maxf(length, 0.1), 0, 1)
-	for x in [395, 1525]:
-		_canvas.draw_rect(Rect2(x - 50, 998, 100, 34), INK)
-		_label(x, 1024, _clock(seconds if x == 395 else length), 28, GOLD if x == 395 else LIGHT, 94, true)
-	_canvas.draw_rect(Rect2(462, 1009, 996, 13), INK)
-	_canvas.draw_rect(Rect2(464, 1011, 992 * progress, 9), BLUE)
-	_canvas.draw_rect(Rect2(459 + 992 * progress, 1005, 10, 21), INK)
-	_canvas.draw_rect(Rect2(461 + 992 * progress, 1007, 6, 17), GOLD)
-	_label(960, 1053, "%s      /      OFFSET  %+d ms" % [seed, offset], 19, INK, 640, true)
+	_lcd(Rect2(348, 961, 180, 27))
+	_label(393, 982, _clock(seconds), 23, GOLD, 86, true)
+	_label(479, 982, "/ " + _clock(length), 19, LIGHT, 92, true)
+	_canvas.draw_rect(Rect2(545, 969, 540, 11), LIGHT)
+	_canvas.draw_rect(Rect2(545, 969, 540, 9), MUTED)
+	_canvas.draw_rect(Rect2(546, 970, 538 * progress, 7), Color("#2883c1"))
+	_canvas.draw_rect(Rect2(540 + 538 * progress, 964, 12, 20), INK)
+	_strip(Rect2(541.5 + 538 * progress, 965.5, 9, 17), Color.WHITE, Color("#98aac3"))
+	_label(1269, 981, "%s   /   OFFSET %+d ms" % [seed, offset], 18, MUTED, 340, true)
+	_label(1473, 981, "Esc / P", 16, MUTED, 64)
+	_strip(Rect2(1510, 960, 70, 28), Color.WHITE, Color("#b4c3d6"))
+	_canvas.draw_rect(Rect2(1510, 960, 70, 28), Color("#778ba2"), false, 1.5)
+	_label(1545, 981, "Пуск" if paused else "Пауза", 17, INK, 68)
 
 
 func draw_pad(lane: int, key: String, tag: String, glow: float, pressed: bool, lock_left: float = -1.0) -> void:
 	var accent: Color = GOLD if tag in ["HOLD", "SWITCH", "LOCK"] else CHANNELS[lane]
-	_canvas.draw_set_transform(Vector2(630 + 660 * lane, 927))
-	_canvas.draw_rect(Rect2(-154, -40, 308, 84), INK)
-	_canvas.draw_rect(Rect2(-153, -39, 306, 82), Color("#4c6177"))
-	_canvas.draw_set_transform(Vector2(630 + 660 * lane, 927 + (5 if pressed else 0)))
-	_strip(Rect2(-150, -37, 300, 73), LIGHT, Color("#64768e"))
-	_strip(Rect2(-147, -34, 294, 65), Color.WHITE, Color("#abbad0").lerp(accent, glow))
-	_strip(Rect2(-144, 0, 288, 29), Color("#a4b3c9").lerp(accent, glow), LIGHT)
-	_canvas.draw_rect(Rect2(-132, -21, 82, 40), INK)
-	for i in 8:
-		_canvas.draw_rect(Rect2(-126 + i * 9, -15, 7, 28), accent if i < glow * 8 else Color("#23405c"))
-	_label(0, 15, key, 46, INK, 60)
-	_label(91, 5, tag, 19, INK, 97)
+	var x := 650 + 620 * lane
+	var top := Color("#94afd0") if pressed else Color.WHITE
+	var bottom := Color("#daeaff") if pressed else Color("#b9c7d9")
+	var cap := Rect2(x - 40, 884, 80, 52)
+	_canvas.draw_rect(cap.grow(2), MUTED)
+	_strip(cap, top, bottom.lerp(accent, glow * 0.65))
+	_canvas.draw_rect(cap.grow(-2), Color(LIGHT, 0.75), false, 1.5)
+	_label(x, 921 + (2 if pressed else 0), key, 33, INK, 66)
+	var direction := -1 if lane == 0 else 1
+	_label(x + direction * 100, 916, tag, 18, MUTED, 102)
 	if lock_left >= 0.0:
-		_canvas.draw_rect(Rect2(-144, 22, 288, 7), INK)
-		_canvas.draw_rect(Rect2(-144, 23, 288 * lock_left, 5), GOLD)
-	_canvas.draw_set_transform(Vector2.ZERO)
+		_canvas.draw_rect(Rect2(x - 37, 926, 74, 6), INK)
+		_canvas.draw_rect(Rect2(x - 37, 927, 74 * lock_left, 4), GOLD)
+	var a := Vector2(x + direction * 48, 930)
+	_canvas.draw_line(a, a + Vector2(direction * 98, 0), Color("#adbccc"), 3)
+	if glow > 0.0:
+		_canvas.draw_line(a, a + Vector2(direction * 98 * glow, 0), accent.darkened(0.25), 4)
 
 
 func draw_scan(field: Rect2, y: float, down: bool) -> void:
-	var a := Vector2(field.position.x - 22, y)
-	var b := Vector2(field.end.x + 22, y)
+	var a := Vector2(field.position.x - 12, y)
+	var b := Vector2(field.end.x + 12, y)
 	var accent := BLUE if down else Color("#57ffcb")
 	var d := 1.0 if down else -1.0
 	for i in 6:
@@ -124,11 +137,9 @@ func draw_scan(field: Rect2, y: float, down: bool) -> void:
 	_canvas.draw_line(a, b, Color(accent, 0.66), 7, true)
 	_canvas.draw_line(a, b, Color.WHITE, 3, true)
 	for p: Vector2 in [a, b]:
-		_canvas.draw_rect(Rect2(p - Vector2(17, 19), Vector2(34, 38)), INK)
-		_strip(Rect2(p - Vector2(15, 17), Vector2(30, 34)), LIGHT, Color("#7287a1"))
-		_canvas.draw_rect(Rect2(p - Vector2(12, 13), Vector2(24, 26)), INK)
-		_canvas.draw_colored_polygon(PackedVector2Array([p + Vector2(-10, -d*6),
-			p + Vector2(10, -d*6), p + Vector2(0, d*9)]), accent)
+		_canvas.draw_rect(Rect2(p - Vector2(12, 14), Vector2(24, 28)), INK)
+		_canvas.draw_colored_polygon(PackedVector2Array([p + Vector2(-9, -d*6),
+			p + Vector2(9, -d*6), p + Vector2(0, d*8)]), accent)
 
 
 func draw_gem(pos: Vector2, radius: float, base: Color, light: Color, alpha: float, vivid: float, delta_ms: float) -> void:
@@ -198,3 +209,60 @@ func draw_countdown(remaining: float, motion: bool) -> void:
 		_label(x, 545, "F" if side < 0 else "J", 91, BLUE, 150)
 		_label(x, 596, "СЛЕВА" if side < 0 else "СПРАВА", 22, LIGHT, 180)
 	_label(960, 727, "Нажимайте, когда линия проходит через центр ноты", 26, LIGHT, 940)
+
+
+
+func draw_inspectors(chart: Dictionary, session, offset: int) -> void:
+	var gen: Dictionary = chart.get("generation", {})
+	var panels := [
+		["Параметры трека", [
+			["Темп", "%.1f BPM" % float(chart.scan.bpm)],
+			["Длительность", _clock(chart.duration_sec)],
+			["Сложность", String(gen.get("difficulty", "mid")).to_upper()],
+			["Скорость", String(gen.get("speed", "mid")).to_upper()],
+			["Смещение", "%+d мс" % offset],
+			["Всего нот", str(session.total_notes)]]],
+		["Исполнение", [
+			["Perfect", str(session.perfect_count)], ["Good", str(session.good_count)],
+			["Hit", str(session.hit_count)], ["Miss", str(session.miss_count)],
+			["Макс. комбо", str(session.max_combo)], ["Сыграно нот", str(session.judged_notes)]]]
+	]
+	for i in 2:
+		var x := 73 if i == 0 else 1595
+		_canvas.draw_rect(Rect2(x, 166, 252, 700), Color("#e7e9ec"))
+		_strip(Rect2(x, 166, 252, 43), Color("#dce5f0"), Color("#b0bfd2"))
+		_label(x + 126, 194, panels[i][0], 19, INK, 235)
+		for j in 6:
+			var row: Array = panels[i][1][j]
+			var y := 209 + j * 55
+			_canvas.draw_line(Vector2(x, y), Vector2(x + 252, y), Color("#b7c1ce"), 1.4)
+			_canvas.draw_string(_regular, Vector2(x+10, y+34), row[0], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, INK)
+			_canvas.draw_string(_digits, Vector2(x+130, y+34), row[1], HORIZONTAL_ALIGNMENT_RIGHT, 110, 19, MUTED)
+		_canvas.draw_line(Vector2(x, 539), Vector2(x+252, 539), Color("#b7c1ce"), 1.4)
+
+
+func draw_pause(closing: bool, score: int, combo: int, accuracy: float, dual: bool) -> void:
+	var dialog := Rect2(583, 324, 754, 392)
+	_canvas.draw_rect(Rect2(dialog.position + Vector2(4, 7), dialog.size), Color(INK, 0.45))
+	_canvas.draw_rect(dialog.grow(2), MUTED)
+	_canvas.draw_rect(dialog.grow(1), LIGHT)
+	_canvas.draw_rect(dialog, Color("#e7e9ec"))
+	_strip(Rect2(583, 324, 754, 37), Color("#547fbb"), Color("#12386c"))
+	_canvas.draw_texture_rect_region(ICONS, Rect2(590, 329, 26, 26), Rect2(288, 0, 96, 96))
+	_canvas.draw_string(_face, Vector2(625, 350), "bEAT-!T Studio", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, LIGHT)
+	_label(960, 411, "Закрыть студию?" if closing else "Пауза", 31, INK, 716)
+	_label(960, 450, "Счёт %07d     Комбо %d     Точность %.2f%%" % [score, combo, accuracy], 22, MUTED, 704)
+	if closing:
+		_label(960, 536, "Текущая попытка будет прервана.", 23, INK, 710)
+	else:
+		_label(960, 496, "F слева, J справа. Связанные ноты нажимайте вместе.", 20, INK, 712)
+		_label(960, 526, "Голубые ноты играйте на спуске, мятные на подъёме.", 19, INK, 712)
+		_label(960, 555, "HOLD отпустите у цели. LOCK держите до конца.", 19, INK, 712)
+		_label(960, 582, "При переходе отпустите одну клавишу и нажмите другую." if dual else "ROLL — чередуйте F и J.", 18, MUTED, 714)
+		_label(960, 615, "R  Сначала      T  Тренировка      Backspace  Повторить 10 с", 18, MUTED, 716)
+	for box in [RESUME, EXIT]:
+		_strip(box, Color.WHITE, Color("#c8d3e3"))
+		_canvas.draw_rect(box, MUTED, false, 1.5)
+	_canvas.draw_rect(RESUME.grow(-3), Color("#7eaada"), false, 2)
+	_label(786, 668, "Продолжить   Esc", 20, INK, 256)
+	_label(1134, 668, "В меню   Q", 20, INK, 256)

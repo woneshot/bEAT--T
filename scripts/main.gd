@@ -69,6 +69,7 @@ enum ScreenState { MENU, PLAYING, PAUSED, RESULT, COUNTDOWN }
 var _skin := StageSkin.new(self)
 
 @onready var _backdrop: ParallaxBackdrop = $ParallaxBackdrop
+var _closing_studio := false
 @onready var _stage: Node2D = $LiveStage
 @onready var _hub: HubScript = $Hub
 
@@ -708,6 +709,8 @@ func _start_section() -> void:
 
 
 func _prepare_play(source: Dictionary, start_time: float) -> void:
+	_stage.restore()
+	_closing_studio = false
 	if _is_analyzing or _chart.is_empty():
 		return
 	if _audio.stream == null and not _ensure_audio_stream():
@@ -763,6 +766,7 @@ func _pause_game() -> void:
 
 
 func _resume_game() -> void:
+	_closing_studio = false
 	if _screen != ScreenState.PAUSED:
 		return
 	for lane in Rules.LANE_COUNT:
@@ -848,8 +852,39 @@ func _sync_song_clock() -> float:
 	return _song_time_sec
 
 
+func _studio_pointer(event: InputEventMouse) -> void:
+	if _screen == ScreenState.PAUSED and not _stage.minimized and not _stage.launcher and not _practice.editing:
+		if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+			var p: Vector2 = _stage.window_transform.affine_inverse() * event.position
+			if StageSkin.RESUME.has_point(p):
+				_resume_game()
+				return
+			if StageSkin.EXIT.has_point(p):
+				_go_to_menu()
+				return
+	var action: String = _stage.pointer(event)
+	match action:
+		"minimize", "start", "close":
+			_closing_studio = action == "close"
+			if _closing_studio:
+				_practice.editing = false
+			_pause_game()
+		"pause":
+			if _screen == ScreenState.PAUSED:
+				_practice.editing = false
+				_resume_game()
+			else:
+				_pause_game()
+		"fullscreen":
+			_toggle_fullscreen()
+	queue_redraw()
+
+
 func _input(event: InputEvent) -> void:
 	if _file_dialog != null and _file_dialog.visible:
+		return
+	if _screen in [ScreenState.PLAYING, ScreenState.COUNTDOWN, ScreenState.PAUSED] and event is InputEventMouse:
+		_studio_pointer(event)
 		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if not event.pressed or _is_analyzing:
@@ -930,6 +965,10 @@ func _input(event: InputEvent) -> void:
 		elif _key_matches(key, KEY_BRACKETRIGHT) or _key_matches(key, KEY_EQUAL):
 			_adjust_offset(Settings.AUDIO_OFFSET_STEP_MS)
 	elif _screen == ScreenState.PAUSED:
+		if _stage.minimized or _stage.launcher:
+			_stage.restore()
+			if _key_matches(key, KEY_ESCAPE):
+				return
 		if _practice_input(key):
 			get_viewport().set_input_as_handled()
 			return
@@ -1079,6 +1118,13 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
+	if _screen == ScreenState.MENU:
+		return
+	if _stage.minimized:
+		if _stage.launcher:
+			_stage.draw_launcher(self)
+		return
+	draw_set_transform_matrix(_stage.window_transform)
 	if _screen == ScreenState.COUNTDOWN:
 		_draw_gameplay()
 		_draw_countdown_overlay()
@@ -1088,7 +1134,11 @@ func _draw() -> void:
 			_draw_pause_overlay()
 	elif _screen == ScreenState.RESULT:
 		_draw_gameplay()
+		draw_set_transform(Vector2.ZERO)
 		_draw_result_overlay()
+	draw_set_transform(Vector2.ZERO)
+	if _stage.launcher:
+		_stage.draw_launcher(self)
 	if _debug_overlay_enabled:
 		_draw_debug_overlay()
 
@@ -1102,6 +1152,8 @@ func _draw_gameplay() -> void:
 	var hit := pulse if _backdrop.enabled else 0.0
 	_stage.present(_song_time_sec, _backdrop.enabled)
 	_skin.draw_stage()
+	if _stage.maximized:
+		_skin.draw_inspectors(_chart, _session, roundi(_offset_ms))
 	_draw_field()
 	_draw_hud(hit)
 
@@ -2063,13 +2115,14 @@ func _draw_hud(pulse: float) -> void:
 		var grade := String(last["grade"])
 		_skin.draw_judgment(grade.to_upper(), _timing_hint(last), _grade_color(grade), age)
 	if _video != null and _screen == ScreenState.PLAYING:
-		_draw_text(Vector2(458, 1054), _video.status, 16, COLOR_MISS)
+		_draw_text(Vector2(354, 917), _video.status, 16, StageSkin.MUTED)
 	_skin.draw_transport(_song_time_sec, float(_chart["duration_sec"]), roundi(_offset_ms),
-		"AUTOPLAY" if _autoplay != null else Settings.chart_seed_label(int(gen.get("seed", _seed))))
+		"AUTOPLAY" if _autoplay != null else Settings.chart_seed_label(int(gen.get("seed", _seed))),
+		_screen == ScreenState.PAUSED)
 
 
 	if _practice.active:
-		_draw_centered_text("PRACTICE   %d%%    %.0f - %.0f s" % [roundi(_audio.pitch_scale * 100), _practice.start, _practice.end], 975, 17, StageSkin.INK)
+		_draw_centered_text("PRACTICE   %d%%    %.0f - %.0f s" % [roundi(_audio.pitch_scale * 100), _practice.start, _practice.end], 917, 16, StageSkin.INK, Vector2(482, 0))
 		if _screen == ScreenState.COUNTDOWN:
 			_draw_centered_text(_practice.previous, 760, 22, COLOR_GOLD)
 
@@ -2079,23 +2132,12 @@ func _draw_countdown_overlay() -> void:
 
 
 func _draw_pause_overlay() -> void:
-	draw_rect(Rect2(0.0, 0.0, 1920.0, 1080.0), Color(0.025, 0.01, 0.05, 0.78), true)
-	_draw_panel(Rect2(535.0, 260.0, 850.0, 520.0), StageSkin.INK, StageSkin.LIGHT, 5)
 	if _practice.editing:
+		_draw_panel(Rect2(535, 260, 850, 520), StageSkin.INK, StageSkin.LIGHT, 5)
 		_draw_practice_panel()
 		return
-	_draw_centered_text("ПАУЗА", 380.0, 64, StageSkin.LIGHT)
-	_draw_centered_text("ESC / P  RESUME       R  RESTART       Q  MENU (DIFFICULTY & SPEED)", 458.0, 24, COLOR_GOLD)
-	_draw_centered_text("F = LEFT HALF     J = RIGHT HALF     /     TAP BALLS ON THE SCAN LINE", 512.0, 20, Color(1.0, 0.9, 0.95, 0.78))
-	_draw_centered_text("MINT = LINE UP     BLUE = LINE DOWN     /     LINKED BALLS = CHORD", 544.0, 20, Color(1.0, 0.9, 0.95, 0.78))
-	_draw_centered_text("HOLD   RELEASE ON TAIL       /       LOCK   KEEP HELD UNTIL CLEAR", 576.0, 20, Color(1.0, 0.9, 0.95, 0.78))
-	if String(_session.roll_input_mode) == "hold_both":
-		_draw_centered_text("DOUBLE HOLD   RELEASE BOTH KEYS AT THE TWO TARGETS", 608.0, 20, Color(1.0, 0.9, 0.95, 0.78))
-	else:
-		_draw_centered_text("ROLL: ALTERNATE F-J-F-J", 608.0, 20, Color(1.0, 0.9, 0.95, 0.78))
-	_draw_centered_text("TRANSFER: GOLD FLOW — RELEASE SOURCE KEY ON TAIL + PRESS TARGET KEY", 636.0, 20, Color(1.0, 0.9, 0.95, 0.78))
-	_draw_centered_text("T   PRACTICE SETTINGS          BACKSPACE   REPLAY LAST 10 SECONDS", 672.0, 18, Color(1.0, 0.86, 0.93, 0.6))
-	_draw_centered_text("Score %07d    Combo %d    %.2f%%" % [int(_session.million_score()), int(_session.combo), float(_session.accuracy())], 720.0, 26, COLOR_CYAN)
+	_skin.draw_pause(_closing_studio, _session.million_score(), _session.combo,
+		_session.accuracy(), _session.roll_input_mode == "hold_both")
 
 
 func _draw_practice_panel() -> void:
