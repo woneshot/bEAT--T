@@ -88,3 +88,10 @@ For large reworks, deliver in short vertical stages rather than changing the who
 ## Commit & Pull Request Guidelines
 
 Use short imperative commit subjects such as `Add title screen scene`. Pull requests should summarize the change, list manual test results, and include screenshots or a short clip for visual, UI, or timing changes. Link related issues.
+
+<!-- t3:project-intelligence:agents:begin -->
+## Project Intelligence
+
+Before making changes, read `.ai/START_HERE.md`, `.ai/PROJECT_STATE.md`, `.ai/ARCHITECTURE.md`, and `.ai/HANDOFF.md`.
+Check `.ai/ACTIVE_WORK.json` for in-flight work and `.ai/BLOCKERS.json` for active blockers. Record durable architectural decisions in `.ai/DECISIONS.jsonl` instead of keeping them only in chat.
+<!-- t3:project-intelligence:agents:end -->

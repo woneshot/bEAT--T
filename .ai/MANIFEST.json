@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "generator": "t3-code/project-intelligence",
+  "updatedAt": "2026-12-16T09:56:26.232Z",
+  "source": "t3-code",
+  "git": {
+    "available": true,
+    "branch": "main",
+    "headSha": "d141a14e4b2778e8d7b0814bab30f5370c862f5bb8f33b5493bacfe81874bed5",
+    "headSubject": "Add layered anime parallax backdrop template",
+    "dirty": true,
+    "changedFileCount": 3,
+    "changedFiles": [
+      {
+        "path": "AGENTS.md",
+        "insertions": 7,
+        "deletions": 0
+      },
+      {
+        "path": "project.godot",
+        "insertions": 0,
+        "deletions": 1
+      },
+      {
+        "path": "scripts/ui/",
+        "insertions": 0,
+        "deletions": 0
+      }
+    ],
+    "insertions": 7,
+    "deletions": 1,
+    "fingerprint": "28c3e0a495d01f8f28284f9a089f1eca68b80cdbfe6a4496fff58bf14a9e2c46",
+    "capturedAt": "2026-12-16T09:56:26.235Z"
+  },
+  "files": {
+    ".ai/START_HERE.md": {
+      "sha256": "66106d151e79b656ae46c31b216f21f3766eca6035a97b337947acd1715f70e7",
+      "updatedAt": "2026-12-16T09:56:26.232Z",
+      "generated": true
+    },
+    ".ai/PROJECT_STATE.md": {
+      "sha256": "2cbce3f6c60e212751a2adcc0c3c3a6780270c2d8cce65ed14bd893fdf3b2b00",
+      "updatedAt": "2026-12-16T09:56:26.232Z",
+      "generated": true
+    },
+    ".ai/ARCHITECTURE.md": {
+      "sha256": "b65d5cf9d50208b49007ab8664922bcb1216ada5e6f710a541d9e573a68635f6",
+      "updatedAt": "2026-12-16T09:56:26.232Z",
+      "generated": true
+    },
+    ".ai/DECISIONS.jsonl": {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "updatedAt": "2026-12-16T09:56:26.232Z",
+      "generated": false
+    },
+    ".ai/TASKS.json": {
+      "sha256": "5fea3c132e7880ec9d537924ff37a057bff789e09f3fc3731ac06b5e6648d63c",
+      "updatedAt": "2026-12-16T09:56:26.232Z",
+      "generated": false
+    },
+    ".ai/ACTIVE_WORK.json": {
+      "sha256": "398c57881ecdd8bf74555ccc735c6aeea228ff0f1a4d7c511f7d54e7a30f2608",
+      "updatedAt": "2026-12-16T09:56:26.232Z",
+      "generated": true
+    },
+    ".ai/CHANGELOG.jsonl": {
+      "sha256": "f458250d6bb761fcdd362f245904958ba9c26e40a1b87753435656203d8fba69",
+      "updatedAt": "2026-12-16T09:56:26.232Z",
+      "generated": true
+    },
+    ".ai/BLOCKERS.json": {
+      "sha256": "3a31e1a91ecaf19aac463b1be751a73a62e695c22cd890e069eb5fc8c31b6f76",
+      "updatedAt": "2026-12-16T09:56:26.232Z",
+      "generated": false
+    },
+    ".ai/VALIDATION.json": {
+      "sha256": "33fc0e9b3f6ab09f1b766905d3d9857d1ea13730da97ab7a807dff4d07b48dd9",
+      "updatedAt": "2026-12-16T09:56:26.232Z",
+      "generated": false
+    },
+    ".ai/HANDOFF.md": {
+      "sha256": "2f66f93efce37b6e99e95ff08faddc92ca1101c72220228257502c10da7f32a6",
+      "updatedAt": "2026-12-16T09:56:26.232Z",
+      "generated": true
+    }
+  }
+}

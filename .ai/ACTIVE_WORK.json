@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "updatedAt": "2026-12-16T09:56:26.232Z",
+  "source": "t3-code",
+  "workspace": {
+    "root": "C:\\Users\\woneshot\\Documents\\BEat!t",
+    "branch": "main",
+    "headSha": "d141a14e4b2778e8d7b0814bab30f5370c862f5bb8f33b5493bacfe81874bed5",
+    "dirty": true
+  },
+  "modifiedFiles": [
+    "AGENTS.md",
+    "project.godot",
+    "scripts/ui/"
+  ],
+  "t3Sessions": []
+}
