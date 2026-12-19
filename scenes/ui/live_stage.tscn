@@ -1,27 +1,27 @@
-[gd_scene load_steps=6 format=3]
+[gd_scene format=3 uid="uid://cewfaj23mjsn3"]
 
-[ext_resource type="Script" path="res://scripts/ui/live_stage.gd" id="1_stage"]
-[ext_resource type="Texture2D" path="res://assets/stage/liquid_alloy.png" id="2_alloy"]
-[ext_resource type="Script" path="res://scripts/ui/beatdesk_surface.gd" id="3_desk"]
-[ext_resource type="Shader" path="res://scripts/ui/scan_glass.gdshader" id="4_glass"]
+[ext_resource type="Script" uid="uid://bb4xhbad8ltnc" path="res://scripts/ui/live_stage.gd" id="1_stage"]
+[ext_resource type="Texture2D" uid="uid://ky35cubitdrg" path="res://assets/stage/liquid_alloy.png" id="2_alloy"]
+[ext_resource type="Script" uid="uid://b326qlo6wy6nj" path="res://scripts/ui/beatdesk_surface.gd" id="3_desk"]
+[ext_resource type="Shader" uid="uid://b6mj7wwjmxf6a" path="res://scripts/ui/scan_glass.gdshader" id="4_glass"]
 
 [sub_resource type="ShaderMaterial" id="Glass"]
 shader = ExtResource("4_glass")
 
-[node name="LiveStage" type="Node2D"]
+[node name="LiveStage" type="Node2D" unique_id=1509514039]
 z_index = -1
 script = ExtResource("1_stage")
 
-[node name="Alloy" type="Sprite2D" parent="."]
+[node name="Alloy" type="Sprite2D" parent="." unique_id=1493347717]
 show_behind_parent = true
-texture = ExtResource("2_alloy")
 position = Vector2(960, 540)
+texture = ExtResource("2_alloy")
 
-[node name="Desktop" type="Node2D" parent="."]
+[node name="Desktop" type="Node2D" parent="." unique_id=1574669106]
 show_behind_parent = true
 script = ExtResource("3_desk")
 
-[node name="Glass" type="ColorRect" parent="."]
+[node name="Glass" type="ColorRect" parent="." unique_id=628169980]
 show_behind_parent = true
 material = SubResource("Glass")
 mouse_filter = 2

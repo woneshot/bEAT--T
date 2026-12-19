@@ -260,8 +260,9 @@ func render_state(state: Dictionary) -> void:
 		var duration := maxf(float(chart.get("duration_sec", 0.1)), 0.1)
 		var source_format := String(generation.get("source_format", String(chart.get("audio", "")).get_extension())).to_upper()
 		var density_class := String(generation.get("density_class", "standard")).to_upper()
-		_chart_meta_label.text = "AUTO %s   /   %s DENSITY   /   %.2f NOTES/SEC   /   %d DUAL HOLDS   /   %d TRANSFERS" % [
-			source_format,
+		var auto := "AUTO+" if generation.get("rhythm", {}).get("matches", 0) > 0 else "AUTO"
+		_chart_meta_label.text = "%s %s   /   %s DENSITY   /   %.2f NOTES/SEC   /   %d DUAL HOLDS   /   %d TRANSFERS" % [
+			auto, source_format,
 			density_class,
 			float(stats.get("note_count", 0)) / duration,
 			int(generation.get("dual_hold_count", generation.get("roll_run_count", 0))),

@@ -1,4 +1,4 @@
-[gd_resource type="Theme" format=3]
+[gd_resource type="Theme" format=3 uid="uid://od6j6sa73fs6"]
 
 [sub_resource type="StyleBoxFlat" id="StyleBoxFlat_q2cax"]
 content_margin_left = 14.0
@@ -55,7 +55,7 @@ content_margin_left = 14.0
 content_margin_top = 10.0
 content_margin_right = 14.0
 content_margin_bottom = 10.0
-bg_color = Color(0.40, 0.13, 0.255, 1)
+bg_color = Color(0.4, 0.13, 0.255, 1)
 border_width_left = 3
 border_width_top = 3
 border_width_right = 3
@@ -119,7 +119,7 @@ content_margin_left = 8.0
 content_margin_top = 6.0
 content_margin_right = 8.0
 content_margin_bottom = 6.0
-bg_color = Color(0.40, 0.13, 0.255, 1)
+bg_color = Color(0.4, 0.13, 0.255, 1)
 border_width_left = 1
 border_width_top = 1
 border_width_right = 1
@@ -215,7 +215,7 @@ content_margin_left = 14.0
 content_margin_top = 10.0
 content_margin_right = 14.0
 content_margin_bottom = 10.0
-bg_color = Color(0.40, 0.13, 0.255, 1)
+bg_color = Color(0.4, 0.13, 0.255, 1)
 border_width_left = 3
 border_width_top = 3
 border_width_right = 3
