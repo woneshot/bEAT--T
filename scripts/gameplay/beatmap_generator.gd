@@ -11,7 +11,8 @@ const LEVEL_GROOVE := 1
 const LEVEL_PEAK := 2
 const ENGINE_NAME := "musical_intelligence_chart_v2"
 const GENERATOR_VERSION := 2
-const GRAMMAR_VERSION := 10
+const GRAMMAR_VERSION := 11
+const HandPlanner = preload("res://scripts/gameplay/hand_planner.gd")
 const Arrangement = preload("res://scripts/audio/arrangement.gd")
 const PerformanceMemory = preload("res://scripts/gameplay/performance_memory.gd")
 const USER_SEEDS := [101, 202, 303]
@@ -1973,6 +1974,7 @@ static func _refine_rhythm(notes: Array, attacks: Array, passes: Array[Dictionar
 	if stats.matches > 0 and options.roll_input_mode == "hold_both" and int(options.max_chord_size) >= 2:
 		stats.pairs = _pair_accents(notes, options, beat)
 	stats.phrases = _shape_hand_phrases(notes, options, beat)
+	stats.hands = HandPlanner.optimize(notes, options, beat)
 	if stats.matches > 0:
 		stats.merge(TapTiming.align(notes, passes, options, duration - END_GUARD_SEC), true)
 	return stats
