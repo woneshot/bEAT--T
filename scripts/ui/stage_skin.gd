@@ -88,7 +88,7 @@ func _clock(t: float) -> String:
 	return "%02d:%02d" % [floori(t / 60.0), int(t) % 60]
 
 
-func draw_transport(seconds: float, length: float, offset: int, seed: String, paused: bool) -> void:
+func draw_transport(seconds: float, length: float, offset: int, mode_label: String, paused: bool) -> void:
 	var progress := clampf(seconds / maxf(length, 0.1), 0, 1)
 	_lcd(Rect2(348, 961, 180, 27))
 	_label(393, 982, _clock(seconds), 23, GOLD, 86, true)
@@ -98,7 +98,7 @@ func draw_transport(seconds: float, length: float, offset: int, seed: String, pa
 	_canvas.draw_rect(Rect2(546, 970, 538 * progress, 7), Color("#2883c1"))
 	_canvas.draw_rect(Rect2(540 + 538 * progress, 964, 12, 20), INK)
 	_strip(Rect2(541.5 + 538 * progress, 965.5, 9, 17), Color.WHITE, Color("#98aac3"))
-	_label(1269, 981, "%s   /   OFFSET %+d ms" % [seed, offset], 18, MUTED, 340, true)
+	_label(1269, 981, "%s   /   OFFSET %+d ms" % [mode_label, offset], 18, MUTED, 340, true)
 	_label(1473, 981, "Esc / P", 16, MUTED, 64)
 	_strip(Rect2(1510, 960, 70, 28), Color.WHITE, Color("#b4c3d6"))
 	_canvas.draw_rect(Rect2(1510, 960, 70, 28), Color("#778ba2"), false, 1.5)

@@ -11,15 +11,13 @@ const LEVEL_GROOVE := 1
 const LEVEL_PEAK := 2
 const ENGINE_NAME := "musical_intelligence_chart_v2"
 const GENERATOR_VERSION := 2
-const GRAMMAR_VERSION := 12
+const GRAMMAR_VERSION := 13
 const COMPOSITION_BEATS := {"low": 4.0, "mid": 4.0, "high": 4.0, "extra": 2.0}
 const Strain = preload("res://scripts/gameplay/strain_profile.gd")
 const HandRuns = preload("res://scripts/gameplay/hand_runs.gd")
 const HandPlanner = preload("res://scripts/gameplay/hand_planner.gd")
 const Arrangement = preload("res://scripts/audio/arrangement.gd")
 const PerformanceMemory = preload("res://scripts/gameplay/performance_memory.gd")
-const USER_SEEDS := [101, 202, 303]
-const SEED_PROFILE_NAMES := ["melodic_arc", "groove_pulse", "ensemble_weave"]
 
 const SAMPLE_RADIUS_SEC := 0.030
 const MIN_NOTE_TIME_SEC := 0.20
@@ -41,7 +39,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 
 	var options := Settings.PATTERN_OPTIONS.duplicate(true)
 	for key: Variant in overrides.keys():
-		if options.has(key):
+		if options.has(key) and key != "seed":
 			options[key] = overrides[key]
 	var difficulty := Settings.normalize_difficulty(String(options["difficulty"]))
 	var speed := Settings.normalize_speed(difficulty, String(options["speed"]))
@@ -49,7 +47,8 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	# Compose on a musical clock and project the same notes onto every scan.
 	var beats_per_pass := float(COMPOSITION_BEATS[difficulty])
 	if not overrides.has("transfer_segment_screen_ratio"):
-		options.transfer_segment_screen_ratio = 0.5
+		# One musical beat per transfer, independent of the displayed pass.
+		options.transfer_segment_screen_ratio = 1.0 / beats_per_pass
 	var roll_input_mode := String(options.get("roll_input_mode", Settings.ROLL_INPUT_MODE))
 	if roll_input_mode not in Settings.ROLL_INPUT_MODES:
 		roll_input_mode = Settings.ROLL_INPUT_MODE
@@ -89,7 +88,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		passes = Loader.build_passes(duration_sec, bpm, beat_zero_sec, beats_per_pass)
 	if passes.is_empty():
 		return _failure("Could not construct scan passes for this track.")
-	var seed_profile := _seed_profile(int(options["seed"]))
+	var seed_profile := _composition_profile()
 	var drumless := _is_drumless(analysis)
 	if timing_mode in ["onset_anchored", "soft"] or bool(timing.get("ambient_like", false)) or drumless:
 		var mapping_override := timing_mode
@@ -3013,94 +3012,33 @@ static func _stable_hash(a: int, b: int) -> int:
 	return (x ^ (x >> 16)) & 0x7fffffff
 
 
-static func _seed_profile(seed_value: int) -> Dictionary:
-	var profile_index := USER_SEEDS.find(seed_value)
-	if profile_index < 0:
-		profile_index = posmod(_stable_hash(seed_value, 41), 3)
-	var role_bias := {}
-	var chord_offset := 0
-	var hold_scale := 1.0
-	var motif_transform := 0
-	var lane_bias := 0.0
-	match profile_index:
-		0:
-			role_bias = {
-				"MELODY": 0.22,
-				"LEAD": 0.22,
-				"BASS": 0.12,
-				"HARMONY": 0.12,
-				"PAD": 0.10,
-				"RIFF": 0.08,
-				"KICK": 0.01,
-				"SNARE": 0.01,
-				"HI_HAT": -0.02,
-				"CYMBAL": -0.02,
-				"DRUM": 0.02,
-				"PERCUSSION_ACCENT": 0.04,
-				"ENSEMBLE_ACCENT": 0.06,
-				"VOCAL": 0.06,
-				"MUSICAL_PULSE": 0.0,
-				"UNKNOWN": -0.10,
-			}
-			chord_offset = 2
-			hold_scale = 1.0
-			motif_transform = 0
-			lane_bias = 0.0
-		1:
-			role_bias = {
-				"MELODY": 0.03,
-				"LEAD": 0.03,
-				"BASS": 0.14,
-				"HARMONY": 0.02,
-				"PAD": 0.0,
-				"RIFF": 0.08,
-				"KICK": 0.20,
-				"SNARE": 0.18,
-				"HI_HAT": 0.15,
-				"CYMBAL": 0.12,
-				"DRUM": 0.14,
-				"PERCUSSION_ACCENT": 0.14,
-				"ENSEMBLE_ACCENT": 0.08,
-				"VOCAL": 0.0,
-				"MUSICAL_PULSE": 0.10,
-				"UNKNOWN": -0.10,
-			}
-			chord_offset = 1
-			hold_scale = 1.0
-			motif_transform = 1
-			lane_bias = 0.02
-		2:
-			role_bias = {
-				"MELODY": 0.10,
-				"LEAD": 0.08,
-				"BASS": 0.10,
-				"HARMONY": 0.12,
-				"PAD": 0.12,
-				"RIFF": 0.18,
-				"KICK": 0.10,
-				"SNARE": 0.10,
-				"HI_HAT": 0.06,
-				"CYMBAL": 0.06,
-				"DRUM": 0.08,
-				"PERCUSSION_ACCENT": 0.14,
-				"ENSEMBLE_ACCENT": 0.16,
-				"VOCAL": 0.04,
-				"MUSICAL_PULSE": 0.04,
-				"UNKNOWN": -0.10,
-			}
-			chord_offset = 0
-			hold_scale = 1.12
-			motif_transform = 2
-			lane_bias = -0.02
+static func _composition_profile() -> Dictionary:
 	return {
-		"index": profile_index,
-		"name": String(SEED_PROFILE_NAMES[profile_index]),
-		"user_seed": USER_SEEDS.find(seed_value) >= 0,
-		"role_bias": role_bias,
-		"chord_offset": chord_offset,
-		"hold_scale": hold_scale,
-		"motif_transform": motif_transform,
-		"lane_bias": lane_bias,
+		"index": 0,
+		"name": "melodic_arc",
+		"user_seed": false,
+		"role_bias": {
+			"MELODY": 0.22,
+			"LEAD": 0.22,
+			"BASS": 0.12,
+			"HARMONY": 0.12,
+			"PAD": 0.10,
+			"RIFF": 0.08,
+			"KICK": 0.01,
+			"SNARE": 0.01,
+			"HI_HAT": -0.02,
+			"CYMBAL": -0.02,
+			"DRUM": 0.02,
+			"PERCUSSION_ACCENT": 0.04,
+			"ENSEMBLE_ACCENT": 0.06,
+			"VOCAL": 0.06,
+			"MUSICAL_PULSE": 0.0,
+			"UNKNOWN": -0.10,
+		},
+		"chord_offset": 2,
+		"hold_scale": 1.0,
+		"motif_transform": 0,
+		"lane_bias": 0.0,
 	}
 
 

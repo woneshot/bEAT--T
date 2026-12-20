@@ -16,7 +16,7 @@ const Generator = preload("res://scripts/gameplay/beatmap_generator.gd")
 const Settings = preload("res://scripts/gameplay/game_settings.gd")
 
 const DIFFICULTIES := ["low", "mid", "high", "extra"]
-const SEEDS := [101, 202, 303]
+const SEEDS := Settings.CHART_SEEDS
 const BENCHMARK_SPEED := "mid"
 const SYNTHETIC_DIR := "res://assets/audio/fixtures/intelligence/"
 const FOCUS_ROLES := {
@@ -156,30 +156,13 @@ func _run() -> void:
 			]
 		)
 
-	var seed_totals := {
-		"avg_lane_diff": 0.0,
-		"avg_timing_diff": 0.0,
-		"avg_pattern_diff": 0.0,
-		"avg_note_diff": 0.0,
-		"avg_type_count_diff": 0.0,
-		"avg_non_mirror_diff": 0.0,
-	}
-	var seed_tracks := 0
 	var deterministic_tracks := 0
 	for summary in track_summaries:
 		if bool(summary.get("determinism_ok", false)):
 			deterministic_tracks += 1
-		if summary.has("seed_diversity"):
-			var div: Dictionary = summary["seed_diversity"]
-			for key_v: Variant in seed_totals.keys():
-				seed_totals[key_v] = float(seed_totals[key_v]) + float(div.get(key_v, 0.0))
-			seed_tracks += 1
-	if seed_tracks > 0:
-		for key_v: Variant in seed_totals.keys():
-			seed_totals[key_v] = float(seed_totals[key_v]) / float(seed_tracks)
 	var report := {
 		"tool": "benchmark_musical_engine",
-		"tool_version": 2,
+		"tool_version": 3,
 		"label": label,
 		"engine": "musical_intelligence_chart_v2",
 		"speed": BENCHMARK_SPEED,
@@ -188,10 +171,9 @@ func _run() -> void:
 		"track_count": track_summaries.size(),
 		"chart_count": results.size(),
 		"overall": _summarize_overall(results),
-		"overall_seed_diversity": seed_totals,
 		"deterministic_tracks": deterministic_tracks,
 		"tracks": track_summaries,
-		"charts": _strip_internal_signatures(results),
+		"charts": results,
 	}
 	_write_json_report(output_path, report)
 	print("BENCHMARK SAVED: %s (%d charts, %d tracks)" % [output_path, results.size(), track_summaries.size()])
@@ -328,25 +310,6 @@ func _measure_chart(
 			String(note.get("pattern", "")),
 		])
 	var chart_hash := JSON.stringify(note_payload).sha256_text()
-	var signature_items: Array[Dictionary] = []
-	for note_v: Variant in notes:
-		var note: Dictionary = note_v
-		var token := String(note["type"])
-		var pattern := String(note.get("pattern", ""))
-		if not pattern.is_empty():
-			token += ":" + pattern
-		signature_items.append({
-			"bucket": int(round(float(note["time_sec"]) / 0.020)),
-			"lane": int(note["lane"]),
-			"token": token + ":" + str(int(round(float(note.get("duration_sec", 0.0)) * 100.0))),
-		})
-	signature_items.sort_custom(func(left: Dictionary, right: Dictionary) -> bool:
-		if int(left["bucket"]) != int(right["bucket"]):
-			return int(left["bucket"]) < int(right["bucket"])
-		if String(left["token"]) != String(right["token"]):
-			return String(left["token"]) < String(right["token"])
-		return int(left["lane"]) < int(right["lane"])
-	)
 	var generation: Dictionary = chart.get("generation", {})
 	var structural_metrics := _structural_metrics(notes, analysis, duration)
 	var ergonomics := _ergonomics_metrics(notes, duration)
@@ -403,7 +366,6 @@ func _measure_chart(
 		"chart_focus": String(generation.get("chart_focus", "AUTO")),
 		"analyzer_backend": String(generation.get("analyzer_backend", "native_gdscript")),
 		"ergonomics": ergonomics,
-		"_signature": {"count": signature_items.size(), "items": signature_items},
 	}
 
 
@@ -661,7 +623,6 @@ func _summarize_track(
 		"avg_onset_median_ms": 0.0,
 		"avg_generation_ms": 0.0,
 		"by_difficulty": {},
-		"seed_diversity": _seed_diversity(valid),
 		"determinism_ok": determinism_ok,
 	}
 	if valid.is_empty():
@@ -718,58 +679,7 @@ func _summarize_track(
 	summary["avg_explained_note_ratio"] = explained_sum / count
 	summary["avg_motif_consistency"] = motif_sum / float(motif_count) if motif_count > 0 else -1.0
 	summary["difficulty_progression"] = _difficulty_progression(valid)
-	summary["seed_difficulty_parity"] = _seed_difficulty_parity(valid)
 	return summary
-
-
-func _seed_diversity(charts: Array[Dictionary]) -> Dictionary:
-	# Pair charts of the same track+difficulty across seeds and measure whether
-	# they differ in timing, lanes, types and patterns (not just F<->J mirror).
-	var buckets: Dictionary = {}
-	for chart: Dictionary in charts:
-		var key := String(chart["difficulty"])
-		if not buckets.has(key):
-			buckets[key] = []
-		(buckets[key] as Array).append(chart)
-	var lane_diffs: Array[float] = []
-	var timing_diffs: Array[float] = []
-	var pattern_diffs: Array[float] = []
-	var mirror_ratios: Array[float] = []
-	var note_diffs: Array[float] = []
-	var type_diffs: Array[float] = []
-	var non_mirror_diffs: Array[float] = []
-	for key_v: Variant in buckets.keys():
-		var items: Array = buckets[key_v]
-		for i in items.size():
-			for j in range(i + 1, items.size()):
-				var ca: Dictionary = items[i]
-				var cb: Dictionary = items[j]
-				var cmp := _compare_two_charts(ca, cb)
-				lane_diffs.append(float(cmp["lane_diff_ratio"]))
-				timing_diffs.append(float(cmp["timing_diff_ratio"]))
-				pattern_diffs.append(float(cmp["pattern_diff_ratio"]))
-				mirror_ratios.append(float(cmp["mirror_ratio_of_lane_diffs"]))
-				note_diffs.append(
-					absf(float(ca["note_count"]) - float(cb["note_count"]))
-					/ float(maxi(maxi(int(ca["note_count"]), int(cb["note_count"])), 1))
-				)
-				var type_delta := (
-					absf(float(ca["chord_count"]) - float(cb["chord_count"]))
-					+ absf(float(ca["hold_count"]) - float(cb["hold_count"]))
-					+ absf(float(ca["roll_note_count"]) - float(cb["roll_note_count"]))
-				) / float(maxi(maxi(int(ca["note_count"]), int(cb["note_count"])), 1))
-				type_diffs.append(type_delta)
-				non_mirror_diffs.append(float(cmp["timing_diff_ratio"]) + float(cmp["pattern_diff_ratio"]))
-	return {
-		"pairs": lane_diffs.size(),
-		"avg_lane_diff": _average(lane_diffs),
-		"avg_timing_diff": _average(timing_diffs),
-		"avg_pattern_diff": _average(pattern_diffs),
-		"avg_note_diff": _average(note_diffs),
-		"avg_type_count_diff": _average(type_diffs),
-		"avg_non_mirror_diff": _average(non_mirror_diffs),
-		"avg_mirror_ratio_of_lane_diffs": _average(mirror_ratios),
-	}
 
 
 func _difficulty_progression(charts: Array[Dictionary]) -> Dictionary:
@@ -808,89 +718,6 @@ func _difficulty_progression(charts: Array[Dictionary]) -> Dictionary:
 		"monotonic_pair_ratio": float(monotonic) / float(maxi(pairs, 1)),
 		"extra_to_low_nps_ratio": extra_nps / maxf(low_nps, 0.01),
 	}
-
-
-func _seed_difficulty_parity(charts: Array[Dictionary]) -> Dictionary:
-	var by_diff := {}
-	for chart: Dictionary in charts:
-		var diff := String(chart["difficulty"])
-		if not by_diff.has(diff):
-			by_diff[diff] = {}
-		var by_seed: Dictionary = by_diff[diff]
-		var seed_key := int(chart["seed"])
-		if not by_seed.has(seed_key):
-			by_seed[seed_key] = []
-		(by_seed[seed_key] as Array).append(float(chart["notes_per_second"]))
-	var spreads: Array[float] = []
-	var per_diff := {}
-	for diff_v: Variant in by_diff.keys():
-		var by_seed: Dictionary = by_diff[diff_v]
-		var means: Array[float] = []
-		for seed_v: Variant in by_seed.keys():
-			means.append(_average(by_seed[seed_v]))
-		if means.is_empty():
-			continue
-		var mean_all := _average(means)
-		var minimum := float(means.min())
-		var maximum := float(means.max())
-		var spread := (maximum - minimum) / maxf(mean_all, 0.01)
-		spreads.append(spread)
-		per_diff[String(diff_v)] = spread
-	return {
-		"avg_nps_spread_ratio": _average(spreads),
-		"by_difficulty": per_diff,
-	}
-
-
-func _compare_two_charts(a: Dictionary, b: Dictionary) -> Dictionary:
-	# Compare compact note signatures (time quantized to 20 ms + type/pattern).
-	var sig_a := _chart_signature(a)
-	var sig_b := _chart_signature(b)
-	var count_a := int(sig_a["count"])
-	var count_b := int(sig_b["count"])
-	var matched := 0
-	var lane_diff := 0
-	var pattern_diff := 0
-	var mirror_matches := 0
-	var i := 0
-	var j := 0
-	var lanes_a: Array = sig_a["items"]
-	var lanes_b: Array = sig_b["items"]
-	while i < count_a and j < count_b:
-		var a_item: Dictionary = lanes_a[i]
-		var b_item: Dictionary = lanes_b[j]
-		var ta := int(a_item["bucket"])
-		var tb := int(b_item["bucket"])
-		if ta < tb:
-			i += 1
-		elif tb < ta:
-			j += 1
-		else:
-			matched += 1
-			if int(a_item["lane"]) != int(b_item["lane"]):
-				lane_diff += 1
-				if int(a_item["lane"]) == 1 - int(b_item["lane"]):
-					mirror_matches += 1
-			if String(a_item["token"]) != String(b_item["token"]):
-				pattern_diff += 1
-			i += 1
-			j += 1
-	var denom := float(maxi(maxi(count_a, count_b), 1))
-	return {
-		"matched_ratio": float(matched) / denom,
-		"lane_diff_ratio": float(lane_diff) / float(maxi(matched, 1)),
-		"pattern_diff_ratio": float(pattern_diff) / float(maxi(matched, 1)),
-		"timing_diff_ratio": 1.0 - float(matched) / denom,
-		"mirror_ratio_of_lane_diffs": float(mirror_matches) / float(maxi(lane_diff, 1)),
-	}
-
-
-func _chart_signature(chart: Dictionary) -> Dictionary:
-	# Note: chart is the benchmark metrics record; payload is reconstructed from
-	# chart_hash? No: benchmark stores raw payload separately only internally.
-	if chart.has("_signature"):
-		return chart["_signature"]
-	return {"count": 0, "items": []}
 
 
 func _summarize_overall(charts: Array[Dictionary]) -> Dictionary:
@@ -1032,12 +859,3 @@ func _write_json_report(path: String, report: Dictionary) -> void:
 		return
 	file.store_string(JSON.stringify(report, "  "))
 	file.close()
-
-
-func _strip_internal_signatures(charts: Array[Dictionary]) -> Array[Dictionary]:
-	var clean: Array[Dictionary] = []
-	for chart_v: Variant in charts:
-		var chart: Dictionary = (chart_v as Dictionary).duplicate(true)
-		chart.erase("_signature")
-		clean.append(chart)
-	return clean

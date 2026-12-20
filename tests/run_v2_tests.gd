@@ -13,7 +13,6 @@ const FIXTURE_DIR := "res://assets/audio/fixtures/intelligence/"
 
 var _passed := 0
 var _failed := 0
-var _hub_seed_emitted := 0
 var _prepared_cache: Dictionary = {}
 
 
@@ -214,50 +213,22 @@ func _test_loader_metadata() -> void:
 
 
 func _test_seed_system() -> void:
-	_check(Settings.CHART_SEEDS == [101, 202, 303], "three user seeds are exposed")
-	_check(Settings.chart_seed_label(101) == "SEED 01" and Settings.chart_seed_label(202) == "SEED 02" and Settings.chart_seed_label(303) == "SEED 03", "seed labels are user facing")
-	_check(Settings.normalize_chart_seed(999) == Settings.DEFAULT_CHART_SEED, "unknown seed falls back safely")
+	_check(Settings.CHART_SEEDS == [101], "one internal chart variant")
 	var prepared := _prepare("variable_tempo_study.wav")
 	if not bool(prepared.get("ok", false)):
 		return
 	var path := FIXTURE_DIR + "variable_tempo_study.wav"
-	var charts: Dictionary = {}
-	for seed_value in [101, 202, 303]:
-		var generated := Generator.generate(prepared, path, {"title": "seed", "difficulty": "high", "speed": "mid", "seed": seed_value})
-		_check(bool(generated.get("ok", false)), "seed %d chart generates" % seed_value)
-		if bool(generated.get("ok", false)):
-			charts[seed_value] = generated["chart"]
-	var repeated := Generator.generate(prepared, path, {"title": "seed", "difficulty": "high", "speed": "mid", "seed": 101})
-	_check(bool(repeated.get("ok", false)), "repeat seed 101 generation succeeds")
-	if bool(repeated.get("ok", false)) and charts.has(101):
-		_check(JSON.stringify(repeated["chart"]["notes"]) == JSON.stringify(charts[101]["notes"]), "same input and seed reproduce identical notes")
-		_check(String(repeated["chart"]["chart_id"]) == String(charts[101]["chart_id"]), "same input and seed reproduce identical chart_id")
-	if charts.size() == 3:
-		var ids := {}
-		var counts: Array[int] = []
-		var signatures := {}
-		for seed_value in [101, 202, 303]:
-			var chart: Dictionary = charts[seed_value]
-			ids[String(chart["chart_id"])] = true
-			counts.append(int(chart["stats"]["note_count"]))
-			var sig: Array = []
-			for note_v: Variant in chart["notes"]:
-				var note: Dictionary = note_v
-				sig.append("%.3f:%d:%s:%.3f:%s" % [
-					float(note["time_sec"]),
-					int(note["lane"]),
-					String(note["type"]),
-					float(note.get("duration_sec", 0.0)),
-					String(note.get("pattern", "")),
-				])
-			signatures[JSON.stringify(sig)] = true
-		_check(ids.size() == 3, "three seeds produce distinct chart identities")
-		_check(signatures.size() == 3, "three seeds produce distinct note timing/type patterns")
-		var min_count := int(counts.min())
-		var max_count := int(counts.max())
-		_check(float(max_count - min_count) / float(maxi(max_count, 1)) <= 0.20, "seed note-count parity stays within 20%% (%s)" % str(counts))
+	var baseline := Generator.generate(prepared, path, {"difficulty": "high", "speed": "mid"})
+	_check(bool(baseline.get("ok", false)), "canonical chart generates")
+	if not baseline.ok:
+		return
+	for legacy: int in [101, 202, 303, 999]:
+		var generated := Generator.generate(prepared, path, {"difficulty": "high", "speed": "mid", "seed": legacy})
+		_check(bool(generated.get("ok", false)), "legacy call generates")
+		if generated.ok:
+			_check(generated.chart.chart_id == baseline.chart.chart_id, "legacy variant keeps chart_id")
+			_check(generated.chart.notes == baseline.chart.notes, "legacy variant keeps every note")
 
-	# Progressive difficulty: easier anchors remain represented at higher difficulty.
 	var low := Generator.generate(prepared, path, {"title": "seed", "difficulty": "low", "speed": "mid", "seed": 101})
 	var extra := Generator.generate(prepared, path, {"title": "seed", "difficulty": "extra", "speed": "mid", "seed": 101})
 	if bool(low.get("ok", false)) and bool(extra.get("ok", false)):
@@ -323,7 +294,7 @@ func _test_result_store() -> void:
 	_check(bool(recorded.get("ok", false)) and bool(recorded.get("full_combo", false)), "full combo result is stored")
 	var progress := ResultStore.progress_for(String(chart["audio"]), "mid", path)
 	_check(int(progress["mastery"]) == 1, "progress counts one mastered seed")
-	_check(not (progress["records"][202] as Dictionary).size() > 0, "SEED 02 result is kept separate from SEED 01")
+	_check(progress["total"] == 1, "progress tracks a single variant")
 	# Create a different chart (seed 202) and a missed run.
 	var chart_202: Dictionary = chart.duplicate(true)
 	chart_202["chart_id"] = "test-chart-seed-202"
@@ -335,37 +306,24 @@ func _test_result_store() -> void:
 	ResultStore.record_result(chart_202, miss_session, 202, path)
 	var progress_two := ResultStore.progress_for(String(chart["audio"]), "mid", path)
 	_check(int(progress_two["mastery"]) == 1, "missed seed does not count as full-combo mastery")
-	_check(not (progress_two["records"][202] as Dictionary).is_empty(), "missed seed result is stored separately")
+	_check(ResultStore.load_data(path)["records"].size() == 2, "older results remain on disk")
 	if FileAccess.file_exists(path):
 		DirAccess.remove_absolute(abs_path)
 
 
-func _on_hub_seed_emitted(seed_value: int) -> void:
-	_hub_seed_emitted = seed_value
-
-
 func _test_hub_seed_controls() -> void:
 	var hub_scene := load("res://scenes/ui/hub.tscn") as PackedScene
-	_check(hub_scene != null, "Hub scene loads with seed controls")
+	_check(hub_scene != null, "Hub scene loads")
 	if hub_scene == null:
 		return
 	var hub := hub_scene.instantiate()
 	root.add_child(hub)
 	await process_frame
-	var seed_01 := hub.get_node_or_null("%Seed01Button") as Button
-	var seed_02 := hub.get_node_or_null("%Seed02Button") as Button
-	var seed_03 := hub.get_node_or_null("%Seed03Button") as Button
-	_check(seed_01 != null and seed_02 != null and seed_03 != null, "Hub exposes SEED 01/02/03 buttons")
-	_check(
-		seed_01 != null and seed_01.text.contains("SEED 01")
-		and seed_02 != null and seed_02.text.contains("SEED 02")
-		and seed_03 != null and seed_03.text.contains("SEED 03"),
-		"Hub seed buttons display user-facing labels"
-	)
-	if seed_02 != null:
-		hub.connect("seed_selected", _on_hub_seed_emitted)
-		seed_02.pressed.emit()
-		_check(_hub_seed_emitted == 202, "Hub seed button emits selected seed")
+	_check(not hub.has_signal("seed_selected"), "Hub has no variant selector")
+	for old_name: String in ["Seed01Button", "Seed02Button", "Seed03Button", "SpeedSlowButton"]:
+		_check(hub.find_child(old_name) == null, "%s is retired" % old_name)
+	for speed: String in Settings.SPEEDS:
+		_check(hub.get_node_or_null("%Speed" + speed.capitalize() + "Button") is Button, "available speed " + speed)
 	hub.queue_free()
 	await process_frame
 

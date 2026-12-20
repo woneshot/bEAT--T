@@ -51,20 +51,14 @@ const SETTINGS_PATH := "user://beat_settings.cfg"
 
 # Difficulty and scan-line speed for generated charts.
 const DIFFICULTIES := ["low", "mid", "high", "extra"]
-const SPEEDS := ["slow", "mid", "fast", "extra"]
+const SPEEDS := ["mid", "fast", "extra"]
 const DIFFICULTY_LABELS := {"low": "LOW", "mid": "MID", "high": "HIGH", "extra": "EXTRA"}
-const SPEED_LABELS := {"slow": "SLOW", "mid": "MID", "fast": "FAST", "extra": "EXTRA"}
-const CHART_SEEDS := [101, 202, 303]
+const SPEED_LABELS := {"mid": "MID", "fast": "FAST", "extra": "EXTRA"}
+# Keep one stable internal identifier for deterministic charts and old records.
 const DEFAULT_CHART_SEED := 101
-const CHART_SEED_LABELS := {101: "SEED 01", 202: "SEED 02", 303: "SEED 03"}
+const CHART_SEEDS := [DEFAULT_CHART_SEED]
 # One scan pass spans this many beats; fewer beats = faster scan line.
-const SPEED_BEATS_PER_PASS := {"slow": 8.0, "mid": 4.0, "fast": 2.0, "extra": 1.0}
-const DIFFICULTY_ALLOWED_SPEEDS := {
-	"low": ["slow", "mid"],
-	"mid": ["slow", "mid", "fast"],
-	"high": ["slow", "mid", "fast", "extra"],
-	"extra": ["slow", "mid", "fast", "extra"],
-}
+const SPEED_BEATS_PER_PASS := {"mid": 4.0, "fast": 2.0, "extra": 1.0}
 
 # Per-difficulty generator tuning: density caps, onset thresholds and the
 # phrase focus cycles (4-bar phrases, cyclic and deterministic).
@@ -138,7 +132,7 @@ const DIFFICULTY_CONFIG := {
 # Pattern-generation guardrails for the standard prototype difficulty.
 # Determinism depends on seed + analysis + these options.
 const PATTERN_OPTIONS := {
-	"seed": 20261215,
+	"seed": DEFAULT_CHART_SEED,
 	"difficulty": "mid",
 	"speed": "mid",
 	"beats_per_pass": SCAN_BEATS_PER_PASS,
@@ -199,12 +193,9 @@ static func normalize_difficulty(value: String) -> String:
 	return value if value in DIFFICULTIES else "mid"
 
 
-static func allowed_speeds(difficulty: String) -> Array[String]:
-	var dif := normalize_difficulty(difficulty)
-	var raw: Array = DIFFICULTY_ALLOWED_SPEEDS[dif]
+static func allowed_speeds(_difficulty: String) -> Array[String]:
 	var result: Array[String] = []
-	for speed_v: Variant in raw:
-		result.append(String(speed_v))
+	result.assign(SPEEDS)
 	return result
 
 
@@ -212,18 +203,9 @@ static func is_speed_allowed(difficulty: String, speed: String) -> bool:
 	return speed in allowed_speeds(difficulty)
 
 
-static func normalize_speed(difficulty: String, speed: String) -> String:
-	var allowed := allowed_speeds(difficulty)
-	if speed in allowed:
-		return speed
-	var target: String = allowed[allowed.size() - 1]
-	var requested_index := SPEEDS.find(speed)
-	if requested_index < 0:
-		return "mid" if "mid" in allowed else allowed[0]
-	for candidate: String in allowed:
-		if SPEEDS.find(candidate) <= requested_index:
-			target = candidate
-	return target
+static func normalize_speed(_difficulty: String, speed: String) -> String:
+	# Migrate old Slow selections without modifying the user's other options.
+	return speed if speed in SPEEDS else "mid"
 
 
 static func speed_beats_per_pass(speed: String) -> float:
@@ -258,27 +240,3 @@ static func save_play_options(difficulty: String, speed: String) -> void:
 
 static func normalize_chart_seed(value: int) -> int:
 	return value if value in CHART_SEEDS else DEFAULT_CHART_SEED
-
-
-static func chart_seed_label(seed_value: int) -> String:
-	var normalized := normalize_chart_seed(seed_value)
-	return String(CHART_SEED_LABELS.get(normalized, "SEED 01"))
-
-
-static func chart_seed_index(seed_value: int) -> int:
-	var index := CHART_SEEDS.find(normalize_chart_seed(seed_value))
-	return index if index >= 0 else 0
-
-
-static func load_chart_seed() -> int:
-	var config := ConfigFile.new()
-	if config.load(SETTINGS_PATH) != OK:
-		return DEFAULT_CHART_SEED
-	return normalize_chart_seed(int(config.get_value("gameplay", "chart_seed", DEFAULT_CHART_SEED)))
-
-
-static func save_chart_seed(seed_value: int) -> void:
-	var config := ConfigFile.new()
-	config.load(SETTINGS_PATH)
-	config.set_value("gameplay", "chart_seed", normalize_chart_seed(seed_value))
-	config.save(SETTINGS_PATH)

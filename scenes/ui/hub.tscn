@@ -12,8 +12,6 @@
 
 [sub_resource type="ButtonGroup" id="ButtonGroup_2kuh5"]
 
-[sub_resource type="ButtonGroup" id="ButtonGroup_seed"]
-
 [node name="Hub" type="Control" unique_id=1635596095]
 layout_mode = 3
 anchors_preset = 0
@@ -341,16 +339,6 @@ theme_override_font_sizes/font_size = 16
 theme_override_colors/font_color = Color(0.96, 0.88, 0.94, 0.72)
 text = "SCAN SPEED"
 
-[node name="SpeedSlowButton" type="Button" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/OptionsPanel/OptionsBox/SpeedRow" unique_id=1157661045]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 40)
-layout_mode = 2
-size_flags_horizontal = 3
-focus_mode = 0
-toggle_mode = true
-button_group = SubResource("ButtonGroup_2kuh5")
-text = "SLOW"
-
 [node name="SpeedMidButton" type="Button" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/OptionsPanel/OptionsBox/SpeedRow" unique_id=712875634]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 40)
@@ -380,47 +368,6 @@ focus_mode = 0
 toggle_mode = true
 button_group = SubResource("ButtonGroup_2kuh5")
 text = "EXTRA"
-
-[node name="SeedRow" type="HBoxContainer" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/OptionsPanel/OptionsBox" unique_id=910000001]
-layout_mode = 2
-theme_override_constants/separation = 8
-
-[node name="SeedRowLabel" type="Label" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/OptionsPanel/OptionsBox/SeedRow" unique_id=910000002]
-custom_minimum_size = Vector2(150, 0)
-layout_mode = 2
-theme_override_font_sizes/font_size = 16
-theme_override_colors/font_color = Color(0.96, 0.88, 0.94, 0.72)
-text = "CHART SEED"
-
-[node name="Seed01Button" type="Button" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/OptionsPanel/OptionsBox/SeedRow" unique_id=910000003]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 40)
-layout_mode = 2
-size_flags_horizontal = 3
-focus_mode = 0
-toggle_mode = true
-button_group = SubResource("ButtonGroup_seed")
-text = "SEED 01"
-
-[node name="Seed02Button" type="Button" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/OptionsPanel/OptionsBox/SeedRow" unique_id=910000004]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 40)
-layout_mode = 2
-size_flags_horizontal = 3
-focus_mode = 0
-toggle_mode = true
-button_group = SubResource("ButtonGroup_seed")
-text = "SEED 02"
-
-[node name="Seed03Button" type="Button" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/OptionsPanel/OptionsBox/SeedRow" unique_id=910000005]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 40)
-layout_mode = 2
-size_flags_horizontal = 3
-focus_mode = 0
-toggle_mode = true
-button_group = SubResource("ButtonGroup_seed")
-text = "SEED 03"
 
 [node name="OffsetRow" type="HBoxContainer" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/OptionsPanel/OptionsBox" unique_id=1780717303]
 layout_mode = 2
@@ -522,13 +469,6 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 16
 theme_override_colors/font_color = Color(1, 0.81960785, 0.4, 1)
-autowrap_mode = 3
-
-[node name="SeedProgressLabel" type="Label" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/ChartCard/ChartBox" unique_id=910000007]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 14
-theme_override_colors/font_color = Color(0.96, 0.9, 0.97, 0.72)
 autowrap_mode = 3
 
 [node name="ChartSpacer" type="Control" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/ChartCard/ChartBox" unique_id=137000678]

@@ -309,7 +309,8 @@ def report(work, output):
             if (work / "wasapi/playback.json").exists():
                 hardware = timing_summary(raw, read("wasapi/playback")[label])
                 track["wasapi"] = {k: hardware[k] for k in ("pcm", "playback")}
-        if len(raw["charts"]) != 39:
+        if set(raw["charts"]) != {f"{level}/{speed}/101" for level in ("low", "mid", "high", "extra")
+                                      for speed in ("mid", "fast", "extra")}:
             failures.append((label, "incomplete matrix"))
         for key, c in raw["charts"].items():
             if "error" in c:

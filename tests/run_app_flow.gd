@@ -469,8 +469,8 @@ func _run() -> void:
 	var cache_size_before_low: int = (main.get("_chart_cache") as Dictionary).size()
 	main.call("_apply_play_options", "low", "extra", false)
 	_check(
-		String(main.get("_difficulty")) == "low" and String(main.get("_speed")) == "mid",
-		"menu options clamp an unavailable speed for low difficulty"
+		String(main.get("_difficulty")) == "low" and String(main.get("_speed")) == "extra",
+		"the fastest scan remains available on Low"
 	)
 	_check(
 		(main.get("_chart") as Dictionary).is_empty() and not bool(main.get("_is_analyzing")),

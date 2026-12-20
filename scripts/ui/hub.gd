@@ -14,7 +14,6 @@ signal track_next_requested
 signal track_selected(index: int)
 signal difficulty_selected(value: String)
 signal speed_selected(value: String)
-signal seed_selected(seed_value: int)
 signal offset_changed(delta_ms: float)
 signal parallax_toggle_requested
 signal fullscreen_toggle_requested
@@ -40,13 +39,9 @@ signal fullscreen_toggle_requested
 @onready var _difficulty_mid_button: Button = %DifficultyMidButton
 @onready var _difficulty_high_button: Button = %DifficultyHighButton
 @onready var _difficulty_extra_button: Button = %DifficultyExtraButton
-@onready var _speed_slow_button: Button = %SpeedSlowButton
 @onready var _speed_mid_button: Button = %SpeedMidButton
 @onready var _speed_fast_button: Button = %SpeedFastButton
 @onready var _speed_extra_button: Button = %SpeedExtraButton
-@onready var _seed_01_button: Button = %Seed01Button
-@onready var _seed_02_button: Button = %Seed02Button
-@onready var _seed_03_button: Button = %Seed03Button
 @onready var _offset_minus_button: Button = %OffsetMinusButton
 @onready var _offset_value_label: Label = %OffsetValueLabel
 @onready var _offset_plus_button: Button = %OffsetPlusButton
@@ -56,7 +51,6 @@ signal fullscreen_toggle_requested
 @onready var _chart_stats_label: Label = %ChartStatsLabel
 @onready var _chart_meta_label: Label = %ChartMetaLabel
 @onready var _chart_focus_label: Label = %ChartFocusLabel
-@onready var _seed_progress_label: Label = %SeedProgressLabel
 @onready var _error_label: Label = %ErrorLabel
 @onready var _calculate_button: Button = %CalculateButton
 @onready var _play_button: Button = %PlayButton
@@ -110,13 +104,9 @@ func _connect_signals() -> void:
 	_difficulty_mid_button.pressed.connect(_on_difficulty_pressed.bind("mid"))
 	_difficulty_high_button.pressed.connect(_on_difficulty_pressed.bind("high"))
 	_difficulty_extra_button.pressed.connect(_on_difficulty_pressed.bind("extra"))
-	_speed_slow_button.pressed.connect(_on_speed_pressed.bind("slow"))
 	_speed_mid_button.pressed.connect(_on_speed_pressed.bind("mid"))
 	_speed_fast_button.pressed.connect(_on_speed_pressed.bind("fast"))
 	_speed_extra_button.pressed.connect(_on_speed_pressed.bind("extra"))
-	_seed_01_button.pressed.connect(_on_seed_pressed.bind(101))
-	_seed_02_button.pressed.connect(_on_seed_pressed.bind(202))
-	_seed_03_button.pressed.connect(_on_seed_pressed.bind(303))
 	_offset_minus_button.pressed.connect(_on_offset_pressed.bind(-GameSettings.AUDIO_OFFSET_STEP_MS))
 	_offset_plus_button.pressed.connect(_on_offset_pressed.bind(GameSettings.AUDIO_OFFSET_STEP_MS))
 	_settings_offset_minus_button.pressed.connect(_on_offset_pressed.bind(-GameSettings.AUDIO_OFFSET_STEP_MS))
@@ -163,7 +153,6 @@ func render_state(state: Dictionary) -> void:
 	_offset_ms = float(state.get("offset_ms", 0.0))
 	var difficulty := String(state.get("difficulty", "mid"))
 	var speed := String(state.get("speed", "mid"))
-	var selected_seed := GameSettings.normalize_chart_seed(int(state.get("seed", GameSettings.DEFAULT_CHART_SEED)))
 	var allowed_speeds: Array = state.get("allowed_speeds", GameSettings.allowed_speeds(difficulty))
 	var has_chart := bool(state.get("has_chart", false))
 	var chart: Dictionary = state.get("chart", {})
@@ -197,7 +186,6 @@ func render_state(state: Dictionary) -> void:
 		button.set_pressed_no_signal(String(value_v) == difficulty)
 		button.disabled = _is_analyzing
 	var speed_buttons := {
-		"slow": _speed_slow_button,
 		"mid": _speed_mid_button,
 		"fast": _speed_fast_button,
 		"extra": _speed_extra_button,
@@ -206,19 +194,6 @@ func render_state(state: Dictionary) -> void:
 		var button: Button = speed_buttons[value_v]
 		button.set_pressed_no_signal(String(value_v) == speed)
 		button.disabled = _is_analyzing or not allowed_speeds.has(String(value_v))
-	var seed_buttons := {
-		101: _seed_01_button,
-		202: _seed_02_button,
-		303: _seed_03_button,
-	}
-	var seed_progress: Dictionary = state.get("seed_progress", {})
-	for seed_v: Variant in seed_buttons.keys():
-		var button: Button = seed_buttons[seed_v]
-		var seed_value := int(seed_v)
-		button.set_pressed_no_signal(seed_value == selected_seed)
-		button.disabled = _is_analyzing
-		button.text = _seed_button_text(seed_value, seed_progress)
-
 	var offset_text := "%+d ms" % int(round(_offset_ms))
 	_offset_value_label.text = offset_text
 	_settings_offset_value_label.text = offset_text
@@ -268,14 +243,11 @@ func render_state(state: Dictionary) -> void:
 			int(generation.get("dual_hold_count", generation.get("roll_run_count", 0))),
 			int(generation.get("transfer_pair_count", 0)),
 		]
-		_chart_focus_label.text = "CHART FOCUS: %s   /   %s   /   %s" % [
+		_chart_focus_label.text = "CHART FOCUS: %s   /   %s" % [
 			String(generation.get("chart_focus", "AUTO")),
 			String(generation.get("timing_mode", "grid")).to_upper(),
-			GameSettings.chart_seed_label(selected_seed),
 		]
-		_seed_progress_label.text = _format_seed_progress(seed_progress, selected_seed)
 		_chart_focus_label.visible = true
-		_seed_progress_label.visible = true
 		_chart_stats_label.visible = true
 		_chart_meta_label.visible = true
 	else:
@@ -284,10 +256,8 @@ func render_state(state: Dictionary) -> void:
 		_chart_hint_label.text = "Choose a track, difficulty and speed, then press CALCULATE (C)."
 		_chart_stats_label.text = ""
 		_chart_meta_label.text = ""
-		_chart_focus_label.text = "CHART FOCUS: AUTO   /   %s" % GameSettings.chart_seed_label(selected_seed)
-		_seed_progress_label.text = _format_seed_progress(seed_progress, selected_seed)
+		_chart_focus_label.text = "CHART FOCUS: AUTO"
 		_chart_focus_label.visible = true
-		_seed_progress_label.visible = true
 		_chart_stats_label.visible = false
 		_chart_meta_label.visible = false
 
@@ -309,7 +279,7 @@ func render_state(state: Dictionary) -> void:
 	_parallax_toggle_button.set_pressed_no_signal(_parallax_enabled)
 	_parallax_toggle_button.text = "PARALLAX: ON" if _parallax_enabled else "PARALLAX: OFF"
 	_parallax_status_label.text = "PARALLAX: ON" if _parallax_enabled else "PARALLAX: OFF"
-	_footer_hint_label.text = "C  CALCULATE   /   ENTER  PLAY   /   TAB + LEFT/RIGHT  OPTIONS   /   S  SEED   /   O  LOAD TRACK   /   [ / ]  OFFSET   /   F2  PARALLAX   /   F11  WINDOW"
+	_footer_hint_label.text = "C  CALCULATE   /   ENTER  PLAY   /   TAB + LEFT/RIGHT  OPTIONS   /   O  LOAD TRACK   /   [ / ]  OFFSET   /   F2  PARALLAX   /   F11  WINDOW"
 
 	var calc_elapsed := float(state.get("calc_elapsed_sec", 0.0))
 	_calc_track_label.text = title.to_upper()
@@ -411,44 +381,6 @@ func _on_difficulty_pressed(value: String) -> void:
 
 func _on_speed_pressed(value: String) -> void:
 	speed_selected.emit(value)
-
-
-func _on_seed_pressed(seed_value: int) -> void:
-	seed_selected.emit(seed_value)
-
-
-func _seed_button_text(seed_value: int, progress: Dictionary) -> String:
-	var label := GameSettings.chart_seed_label(seed_value)
-	var records: Dictionary = progress.get("records", {})
-	var record: Variant = records.get(seed_value, records.get(str(seed_value), {}))
-	if typeof(record) != TYPE_DICTIONARY or (record as Dictionary).is_empty():
-		return label
-	var rec: Dictionary = record
-	if bool(rec.get("full_combo", false)):
-		return label + "  FC"
-	if bool(rec.get("cleared", false)):
-		return label + "  %.0f%%" % float(rec.get("best_accuracy", 0.0))
-	return label
-
-
-func _format_seed_progress(progress: Dictionary, selected_seed: int) -> String:
-	var records: Dictionary = progress.get("records", {})
-	var lines: Array[String] = []
-	for seed_value in GameSettings.CHART_SEEDS:
-		var record: Variant = records.get(seed_value, records.get(str(seed_value), {}))
-		var status := "NOT CLEARED"
-		if typeof(record) == TYPE_DICTIONARY and not (record as Dictionary).is_empty():
-			var rec: Dictionary = record
-			if bool(rec.get("full_combo", false)):
-				status = "FULL COMBO"
-			elif bool(rec.get("cleared", false)):
-				status = "%.2f%%" % float(rec.get("best_accuracy", 0.0))
-		var marker := ">" if seed_value == selected_seed else " "
-		lines.append("%s %s — %s" % [marker, GameSettings.chart_seed_label(seed_value), status])
-	var mastery := int(progress.get("mastery", 0))
-	var total := int(progress.get("total", GameSettings.CHART_SEEDS.size()))
-	lines.append("FULL COMBO MASTERY: %d/%d" % [mastery, total])
-	return "\n".join(lines)
 
 
 func _on_offset_pressed(delta_ms: float) -> void:

@@ -794,7 +794,7 @@ func _test_generator_determinism() -> void:
 		var alternate := Generator.generate(_regular_analysis, path, {"title": "regular", "seed": base_seed + 1})
 		_check(bool(alternate["ok"]), "alternate seed generation succeeds")
 		if bool(alternate["ok"]):
-			_check(JSON.stringify(alternate["chart"]["notes"]) != JSON.stringify(first["chart"]["notes"]), "different seed changes lane phrasing")
+			_check(JSON.stringify(alternate["chart"]["notes"]) == JSON.stringify(first["chart"]["notes"]), "legacy seed cannot change lane phrasing")
 			_check(int(alternate["chart"]["stats"]["note_count"]) == int(first["chart"]["stats"]["note_count"]), "seed changes phrasing without changing musical density")
 
 
@@ -984,15 +984,14 @@ func _test_attack_alignment() -> void:
 
 
 func _test_generator_difficulty_speed() -> void:
-	_check(Settings.allowed_speeds("low") == ["slow", "mid"], "low difficulty allows slow and mid speed")
-	_check(Settings.allowed_speeds("mid") == ["slow", "mid", "fast"], "mid difficulty allows slow, mid and fast speed")
-	_check(Settings.allowed_speeds("high") == ["slow", "mid", "fast", "extra"], "high difficulty allows every speed")
-	_check(Settings.allowed_speeds("extra") == ["slow", "mid", "fast", "extra"], "extra difficulty allows every speed")
-	_check(Settings.normalize_speed("low", "extra") == "mid", "low difficulty clamps an unavailable speed down")
-	_check(Settings.normalize_speed("mid", "extra") == "fast", "mid difficulty clamps extra speed to fast")
+	for level: String in Settings.DIFFICULTIES:
+		_check(Settings.allowed_speeds(level) == ["mid", "fast", "extra"], "%s has three speeds" % level)
+		_check(Settings.normalize_speed(level, "slow") == "mid", "migrate obsolete Slow to Mid")
+		for speed: String in Settings.SPEEDS:
+			_check(Settings.normalize_speed(level, speed) == speed, "%s keeps %s" % [level, speed])
 	_check(not bool(Settings.DIFFICULTY_CONFIG["low"]["transfer_enabled"]), "low difficulty disables transfers")
 	_check(bool(Settings.DIFFICULTY_CONFIG["high"]["transfer_enabled"]), "high difficulty enables structural transfers")
-	_check(is_equal_approx(Settings.speed_beats_per_pass("slow"), 8.0), "slow scan pass spans 8 beats")
+	_check(is_equal_approx(Settings.speed_beats_per_pass("slow"), 4.0), "legacy Slow uses Mid timing")
 	_check(is_equal_approx(Settings.speed_beats_per_pass("mid"), 4.0), "mid scan pass spans 4 beats")
 	_check(is_equal_approx(Settings.speed_beats_per_pass("fast"), 2.0), "fast scan pass spans 2 beats")
 	_check(is_equal_approx(Settings.speed_beats_per_pass("extra"), 1.0), "extra scan pass spans 1 beat")
@@ -1070,7 +1069,7 @@ func _test_generator_difficulty_speed() -> void:
 
 	var pass_counts: Array[int] = []
 	var has_quarter_hold := false
-	for speed: String in ["slow", "mid", "fast", "extra"]:
+	for speed: String in Settings.SPEEDS:
 		var result := Generator.generate(dense_analysis, dense_path, {"title": "dense", "difficulty": "high", "speed": speed})
 		_check(bool(result["ok"]), "dense high/%s generates: %s" % [speed, result["error"]])
 		if not bool(result["ok"]):
@@ -1104,10 +1103,9 @@ func _test_generator_difficulty_speed() -> void:
 		options["speed"] = speed
 		_check_pattern_constraints(chart, "dense high/%s" % speed, options)
 	_check(
-		pass_counts.size() == 4
+		pass_counts.size() == 3
 		and pass_counts[0] < pass_counts[1]
-		and pass_counts[1] < pass_counts[2]
-		and pass_counts[2] < pass_counts[3],
+		and pass_counts[1] < pass_counts[2],
 		"faster scan speeds create more passes"
 	)
 	_check(has_quarter_hold, "generator places quarter-field hold segments")

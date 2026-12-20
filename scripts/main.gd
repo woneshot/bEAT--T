@@ -91,7 +91,6 @@ var _menu_tracks: Array[Dictionary] = []
 var _track_index := -1
 var _difficulty := "mid"
 var _speed := "mid"
-var _seed := Settings.DEFAULT_CHART_SEED
 var _option_row := OPTION_ROW_DIFFICULTY
 var _song_time_sec := 0.0
 var _paused_song_time_sec := 0.0
@@ -137,7 +136,6 @@ func _ready() -> void:
 	_offset_ms = Settings.load_audio_offset_ms()
 	_difficulty = Settings.load_difficulty()
 	_speed = Settings.load_speed(_difficulty)
-	_seed = Settings.load_chart_seed()
 	_menu_tracks = Library.build_menu_tracks()
 	_local_paths = Library.local_files()
 	_audio = AudioStreamPlayer.new()
@@ -160,7 +158,6 @@ func _connect_hub_signals() -> void:
 	_hub.track_selected.connect(_on_hub_track_selected)
 	_hub.difficulty_selected.connect(_on_hub_difficulty_selected)
 	_hub.speed_selected.connect(_on_hub_speed_selected)
-	_hub.seed_selected.connect(_on_hub_seed_selected)
 	_hub.offset_changed.connect(_adjust_offset)
 	_hub.parallax_toggle_requested.connect(_on_hub_parallax_toggle)
 	_hub.fullscreen_toggle_requested.connect(_toggle_fullscreen)
@@ -188,7 +185,6 @@ func _refresh_hub() -> void:
 		and not _loaded_track_path.is_empty()
 		and FileAccess.file_exists(_loaded_track_path)
 	)
-	var seed_progress: Dictionary = ResultStore.progress_for(_loaded_track_path, _difficulty)
 	_hub.render_state({
 		"tracks": _menu_tracks,
 		"track_index": _track_index,
@@ -198,9 +194,6 @@ func _refresh_hub() -> void:
 		"loaded_track_path": _loaded_track_path,
 		"difficulty": _difficulty,
 		"speed": _speed,
-		"seed": _seed,
-		"seeds": Settings.CHART_SEEDS,
-		"seed_progress": seed_progress,
 		"allowed_speeds": Settings.allowed_speeds(_difficulty),
 		"offset_ms": _offset_ms,
 		"option_row": _option_row,
@@ -227,10 +220,6 @@ func _on_hub_difficulty_selected(value: String) -> void:
 func _on_hub_speed_selected(value: String) -> void:
 	if Settings.is_speed_allowed(_difficulty, value):
 		_apply_play_options(_difficulty, value)
-
-
-func _on_hub_seed_selected(value: int) -> void:
-	_apply_chart_seed(value)
 
 
 func _on_hub_parallax_toggle() -> void:
@@ -399,12 +388,12 @@ func _cycle_track(direction: int) -> void:
 
 
 func _selection_key() -> String:
-	return "%s|%s|%s|s%d|g%d|i%d|t%d.%d|%s|%s" % [
+	return "%s|%s|%s|g%d.%d|i%d|t%d.%d|%s|%s" % [
 		_loaded_track_path,
 		_difficulty,
 		_speed,
-		_seed,
 		Generator.GENERATOR_VERSION,
+		Generator.GRAMMAR_VERSION,
 		Intelligence.VERSION,
 		Analyzer.TIMING_VERSION,
 		Generator.TapTiming.VERSION,
@@ -505,7 +494,6 @@ func _start_calculation() -> bool:
 	var overrides: Dictionary = {
 		"difficulty": _difficulty,
 		"speed": _speed,
-		"seed": _seed,
 	}
 	if not _track_title.is_empty():
 		overrides["title"] = _track_title
@@ -593,31 +581,6 @@ func _apply_play_options(difficulty: String, speed: String, persist: bool = true
 		_chart = {}
 		_analysis = {}
 	_refresh_hub()
-
-
-func _apply_chart_seed(value: int, persist: bool = true) -> void:
-	if _is_analyzing:
-		return
-	var normalized := Settings.normalize_chart_seed(value)
-	if normalized == _seed:
-		return
-	_seed = normalized
-	if persist:
-		Settings.save_chart_seed(_seed)
-	_session = null
-	_clear_session_cache()
-	_screen = ScreenState.MENU
-	_error_message = ""
-	if not _restore_cached_selection():
-		_chart = {}
-		_analysis = {}
-	_refresh_hub()
-
-
-func _cycle_seed(direction: int) -> void:
-	var index := Settings.chart_seed_index(_seed)
-	var next_index := posmod(index + direction, Settings.CHART_SEEDS.size())
-	_apply_chart_seed(int(Settings.CHART_SEEDS[next_index]))
 
 
 func _cycle_option(row: int, direction: int) -> void:
@@ -799,7 +762,7 @@ func _finish_game() -> void:
 	_screen = ScreenState.RESULT
 	if _autoplay == null and not _practice.active and not _result_recorded and _session != null and bool(_session.finished):
 		_result_recorded = true
-		ResultStore.record_result(_chart, _session, _seed)
+		ResultStore.record_result(_chart, _session)
 	for lane in Rules.LANE_COUNT:
 		_lane_down[lane] = false
 		_lane_flash_until[lane] = 0.0
@@ -965,8 +928,6 @@ func _input(event: InputEvent) -> void:
 			_cycle_option(_option_row, 1)
 		elif _key_matches(key, KEY_O):
 			_open_track_dialog()
-		elif _key_matches(key, KEY_S):
-			_cycle_seed(1)
 		elif _key_matches(key, KEY_BRACKETLEFT) or _key_matches(key, KEY_MINUS):
 			_adjust_offset(-Settings.AUDIO_OFFSET_STEP_MS)
 		elif _key_matches(key, KEY_BRACKETRIGHT) or _key_matches(key, KEY_EQUAL):
@@ -2085,7 +2046,7 @@ func _draw_hud(pulse: float) -> void:
 	if _video != null and _screen == ScreenState.PLAYING:
 		_draw_text(Vector2(354, 917), _video.status, 16, StageSkin.MUTED)
 	_skin.draw_transport(_song_time_sec, float(_chart["duration_sec"]), roundi(_offset_ms),
-		"AUTOPLAY" if _autoplay != null else Settings.chart_seed_label(int(gen.get("seed", _seed))),
+		"AUTOPLAY" if _autoplay != null else "F / J",
 		_screen == ScreenState.PAUSED)
 
 
@@ -2137,7 +2098,7 @@ func _draw_result_overlay() -> void:
 	_draw_centered_text(
 		"%s   /   %s   /   CHART FOCUS %s" % [
 			String(result_generation.get("difficulty", "mid")).to_upper(),
-			Settings.chart_seed_label(int(result_generation.get("seed", _seed))),
+			String(result_generation.get("speed", "mid")).to_upper(),
 			String(result_generation.get("chart_focus", "AUTO")),
 		],
 		252.0,
@@ -2195,9 +2156,7 @@ func _draw_debug_overlay() -> void:
 	)
 	_draw_text(
 		Vector2(64.0, 222.0),
-		"SEED %s (%s)   /   %s   /   FOCUS %s   /   %s CONF %.2f" % [
-			Settings.chart_seed_label(int(generation.get("seed", _seed))),
-			String(generation.get("seed_profile", "")),
+		"%s   /   FOCUS %s   /   %s CONF %.2f" % [
 			String(generation.get("difficulty", "mid")).to_upper(),
 			String(generation.get("chart_focus", "AUTO")),
 			String(generation.get("timing_mode", "grid")).to_upper(),
