@@ -11,7 +11,10 @@ const LEVEL_GROOVE := 1
 const LEVEL_PEAK := 2
 const ENGINE_NAME := "musical_intelligence_chart_v2"
 const GENERATOR_VERSION := 2
-const GRAMMAR_VERSION := 11
+const GRAMMAR_VERSION := 12
+const COMPOSITION_BEATS := {"low": 4.0, "mid": 4.0, "high": 4.0, "extra": 2.0}
+const Strain = preload("res://scripts/gameplay/strain_profile.gd")
+const HandRuns = preload("res://scripts/gameplay/hand_runs.gd")
 const HandPlanner = preload("res://scripts/gameplay/hand_planner.gd")
 const Arrangement = preload("res://scripts/audio/arrangement.gd")
 const PerformanceMemory = preload("res://scripts/gameplay/performance_memory.gd")
@@ -43,18 +46,22 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	var difficulty := Settings.normalize_difficulty(String(options["difficulty"]))
 	var speed := Settings.normalize_speed(difficulty, String(options["speed"]))
 	var diff: Dictionary = Settings.DIFFICULTY_CONFIG[difficulty]
-	var beats_per_pass := Settings.speed_beats_per_pass(speed)
-	if overrides.has("beats_per_pass"):
-		beats_per_pass = float(overrides["beats_per_pass"])
+	# Compose on a musical clock and project the same notes onto every scan.
+	var beats_per_pass := float(COMPOSITION_BEATS[difficulty])
+	if not overrides.has("transfer_segment_screen_ratio"):
+		options.transfer_segment_screen_ratio = 0.5
 	var roll_input_mode := String(options.get("roll_input_mode", Settings.ROLL_INPUT_MODE))
 	if roll_input_mode not in Settings.ROLL_INPUT_MODES:
 		roll_input_mode = Settings.ROLL_INPUT_MODE
 	options["difficulty"] = difficulty
 	options["speed"] = speed
-	if difficulty in ["high", "extra"] and speed in ["fast", "extra"]:
+	options.custom_fingers = overrides.has("min_same_lane_interval_ms") or overrides.has("max_consecutive_same_lane")
+	if difficulty in ["high", "extra"]:
 		# Allocate the original rhythm first. Relax spacing only for authored doubles.
 		options["double_interval_ms"] = overrides.get("min_same_lane_interval_ms", 145.0 if difficulty == "extra" else 170.0)
 		options["hand_phrases"] = int(overrides.get("max_consecutive_same_lane", 2)) >= 2
+	analysis = analysis.duplicate()
+	analysis.run_candidates = HandRuns.calls(raw_events, options)
 	options["beats_per_pass"] = beats_per_pass
 	options["roll_input_mode"] = roll_input_mode
 
@@ -921,6 +928,10 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	)
 	_finish_holds(notes, beat_period, options)
 	var memory := PerformanceMemory.apply(notes, analysis, options, beat_period)
+	rhythm.hand_runs = HandRuns.apply(notes, options, beat_period, analysis)
+	passes = _display_passes(analysis, passes, options, overrides)
+	beats_per_pass = options.beats_per_pass
+	_lock_crossings(notes, passes)
 	var dual_hold_count := PerformanceMemory.dual_count(notes)
 	for note_index in notes.size():
 		notes[note_index]["id"] = "n%04d" % (note_index + 1)
@@ -1061,6 +1072,8 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		"chart_hash": chart_hash,
 		"notes": notes,
 	}
+	generation_metadata.strain = Strain.measure(notes, musical_structure.sections, difficulty, beat_period, duration_sec)
+	generation_metadata.composition_beats = COMPOSITION_BEATS[difficulty]
 	var validation: Dictionary = Loader.validate(raw_chart)
 	if not bool(validation["ok"]):
 		return _failure("Generated chart failed validation: %s" % validation["error"])
@@ -1514,6 +1527,10 @@ static func _generate_onset_chart(
 	)
 	_finish_holds(notes, beat_period, options)
 	var memory := PerformanceMemory.apply(notes, analysis, options, beat_period)
+	rhythm.hand_runs = HandRuns.apply(notes, options, beat_period, analysis)
+	passes = _display_passes(analysis, passes, options, overrides)
+	beats_per_pass = options.beats_per_pass
+	_lock_crossings(notes, passes)
 	var dual_hold_count := PerformanceMemory.dual_count(notes)
 	for note_index in notes.size():
 		notes[note_index]["id"] = "n%04d" % (note_index + 1)
@@ -1636,6 +1653,8 @@ static func _generate_onset_chart(
 		"chart_hash": chart_hash,
 		"notes": notes,
 	}
+	generation_metadata.strain = Strain.measure(notes, musical_structure.sections, difficulty, beat_period, duration_sec)
+	generation_metadata.composition_beats = COMPOSITION_BEATS[difficulty]
 	var validation: Dictionary = Loader.validate(raw_chart)
 	if not bool(validation["ok"]):
 		return _failure("Generated chart failed validation: %s" % validation["error"])
@@ -1647,6 +1666,42 @@ static func _generate_onset_chart(
 
 
 # Only shorten the reserved interval. Never extend into the next attack.
+static func _display_passes(analysis: Dictionary, original: Array[Dictionary], options: Dictionary,
+		overrides: Dictionary) -> Array[Dictionary]:
+	var beats := float(overrides.get("beats_per_pass", Settings.speed_beats_per_pass(options.speed)))
+	if is_equal_approx(beats, options.beats_per_pass):
+		return original
+	options.beats_per_pass = beats
+	if beats <= 0.0:
+		return []
+	if analysis.tempo_map.get("variable_tempo", false):
+		return _build_adaptive_passes(analysis, analysis.duration_sec, beats)
+	return Loader.build_passes(analysis.duration_sec, analysis.bpm, analysis.beat_zero_sec, beats)
+
+
+# Only a lock can turn the corner. Run on the actual display passes after
+# all edits, including conversions of rolls and replay of phrase templates.
+static func _lock_crossings(notes: Array, passes: Array) -> void:
+	var index := 0
+	var prior: Dictionary = {}
+	for note: Dictionary in notes:
+		if note.type != "hold" or passes.is_empty():
+			continue
+		while index + 1 < passes.size() and note.time_sec >= passes[index].end_sec - 0.0005:
+			index += 1
+		var transfer: bool = note.pattern == "transfer"
+		if note.time_sec + note.duration_sec > passes[index].end_sec + 0.000001:
+			note.pattern = "lock"
+		if transfer:
+			if not prior.is_empty() and absf(prior.time_sec + prior.duration_sec - note.time_sec) < 0.002:
+				if prior.pattern == "lock" or note.pattern == "lock":
+					prior.pattern = "lock"
+					note.pattern = "lock"
+				prior = {}
+			else:
+				prior = note
+
+
 static func _shape_holds(notes: Array, passes: Array, options: Dictionary) -> void:
 	for note: Dictionary in notes:
 		if note.type != "hold" or note.get("pattern", "") == "transfer":
@@ -1675,6 +1730,9 @@ static func _shape_holds(notes: Array, passes: Array, options: Dictionary) -> vo
 		# Shorter tails on weak sustains, longer arcs on sustained accents.
 		var weight := clampf(float(note.get("sustain_score", 0.6)) * 0.65 + float(note.get("strength", 0.6)) * 0.35, 0.0, 1.0)
 		note.duration = lerpf(minimum, limit, weight)
+		if note.get("pattern", "") == "independent" and limit >= span * 0.5 - 0.001:
+			# Two beats stay readable at the slowest scan without moving the head.
+			note.duration = maxf(note.duration, span * 0.5)
 
 
 # Follow the analyzer's own section boundaries. A repeated section reuses its

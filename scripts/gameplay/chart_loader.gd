@@ -161,13 +161,13 @@ static func validate(raw: Variant) -> Dictionary:
 				var metadata_value: Variant = _as_float(input_note[metadata_key])
 				if metadata_value != null:
 					clean_note[metadata_key] = float(metadata_value)
-		for integer_key in ["pitch_class", "skeleton_tier", "layer", "focus_match_tier", "motif_id", "seed", "bar_index", "phrase_id"]:
+		for integer_key in ["pitch_class", "skeleton_tier", "layer", "run_index", "run_length", "focus_match_tier", "motif_id", "seed", "bar_index", "phrase_id"]:
 			if input_note.has(integer_key):
 				var integer_value: Variant = _as_int(input_note[integer_key])
 				if integer_value != null:
 					clean_note[integer_key] = int(integer_value)
 		for string_key in [
-			"role", "register", "focus", "seed_profile", "timing_mode", "mapping_reason",
+			"role", "register", "figure", "focus", "seed_profile", "timing_mode", "mapping_reason",
 		]:
 			if input_note.has(string_key):
 				clean_note[string_key] = String(input_note[string_key])

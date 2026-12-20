@@ -107,6 +107,15 @@ func _measure(path: String, inject: bool, snapshot: String) -> Dictionary:
 					data.charts[key] = {"error": generated.error}
 					continue
 				var chart: Dictionary = generated.chart
+				var pass_id := 0
+				for note: Dictionary in chart.notes:
+					if note.type != "hold" or note.pattern == "lock":
+						continue
+					while pass_id + 1 < chart.scan.passes.size() and note.time_sec >= chart.scan.passes[pass_id].end_sec - 0.0005:
+						pass_id += 1
+					if note.time_sec + note.duration_sec > chart.scan.passes[pass_id].end_sec + 0.000001:
+						printerr("Timed release crosses scan turn at ", note.time_sec)
+						return {}
 				var repeat := Generator.generate(a, path, options)
 				var row := {
 					"ms": elapsed, "hash": chart.chart_hash, "id": chart.chart_id,
@@ -114,6 +123,9 @@ func _measure(path: String, inject: bool, snapshot: String) -> Dictionary:
 					"notes": _notes(chart), "rhythm": chart.generation.get("rhythm", {}),
 				"memory": chart.generation.get("performance_memory", {}),
 				"layers": chart.generation.get("layers", {}),
+				"strain": chart.generation.strain.short_term_fatigue,
+				"impossible": chart.generation.strain.impossible,
+				"figures": chart.notes.map(func(n: Dictionary): return n.get("figure", "")),
 				}
 				if difficulty in ["high", "extra"] and speed in ["fast", "extra"] and not data.attacks.is_empty():
 					var control := Generator.generate(without, path, options)

@@ -27,6 +27,8 @@ const OPTION_ROW_COUNT := 3
 const COLOR_PINK := Color("#ff4fa3")
 const COLOR_PINK_LIGHT := Color("#ffd0e8")
 const COLOR_GOLD := Color("#ffd166")
+const LOCK_BODY := Color("#ffb119")
+const LOCK_LIGHT := Color("#fff1a1")
 const COLOR_CYAN := Color("#75e6ff")
 const COLOR_MISS := Color("#ff667d")
 const COLOR_GOOD := Color("#fff0b8")
@@ -1255,10 +1257,6 @@ func _draw_field() -> void:
 	# Connections always sit behind heads, including earlier and later passes.
 	for entry in visible_notes:
 		var head: Dictionary = entry.note
-		if head.get("pattern", "") == "lock":
-			var grow := clampf(1.0 - float(entry.remaining) / appear_window, 0.0, 1.0)
-			_draw_lock_rail(head, timeline, _note_appear_alpha(grow))
-			continue
 		if head.lane != 0 or head.type != "tap" or entry.state != "pending":
 			continue
 		var partner := _chord_partner(head)
@@ -1278,6 +1276,9 @@ func _draw_field() -> void:
 		var note_pos := _note_screen_position(note, timeline)
 		var is_hold := String(note["type"]) == "hold"
 		var pattern := String(note.get("pattern", ""))
+		if pattern == "lock":
+			tone = LOCK_BODY
+			tone_light = LOCK_LIGHT
 		var grow := 1.0
 		if note_state == "pending":
 			grow = clampf(1.0 - remaining / maxf(float(Settings.NOTE_LEAD[_difficulty]), 0.001), 0.0, 1.0)
@@ -1288,9 +1289,6 @@ func _draw_field() -> void:
 		var tone_light_now := _note_tone(tone_light, vivid, true)
 		var radius := NOTE_RADIUS * scale
 		var delta_sec := _song_time_sec - note_time
-		if pattern == "lock":
-			_draw_lock(note, note_pos, radius, appear_alpha)
-			continue
 		if is_hold:
 			_draw_hold_rail(note, timeline, tone, tone_light, note_state, appear_alpha, scale, vivid)
 			if pattern == "transfer":
@@ -1558,42 +1556,6 @@ func _hold_position_at_time(note: Dictionary, timeline: ScanTimeline, time_sec: 
 	return Vector2(_note_x_for(note), y)
 
 
-func _draw_lock_rail(note: Dictionary, timeline: ScanTimeline, alpha: float) -> void:
-	# Project the remaining path onto the field, including the return sweep.
-	# The same column is reserved for the whole note by _place_note.
-	var finish := float(note.time_sec) + float(note.duration_sec)
-	var active: bool = note.state == "holding"
-	var now := clampf(_song_time_sec, float(note.time_sec), finish) if active else float(note.time_sec)
-	var current := timeline.pass_index_for_time(now)
-	var last := timeline.pass_index_for_time(finish - 0.001)
-	var cursor := Vector2(_note_x_for(note), timeline.line_y(now, SCAN_TOP, SCAN_BOTTOM))
-	var tail := _hold_position_at_time(note, timeline, finish)
-	var low := minf(cursor.y, tail.y)
-	var high := maxf(cursor.y, tail.y)
-	if current < last:
-		if timeline.is_downward(current) or last - current >= 2:
-			high = SCAN_BOTTOM
-		if not timeline.is_downward(current) or last - current >= 2:
-			low = SCAN_TOP
-	_skin.draw_lock_rail(cursor.x, low, high, alpha, _song_time_sec, active)
-	if current == last:
-		draw_circle(tail, 12.0, Color(COLOR_NOTE_EDGE, alpha), true, -1, true)
-		draw_circle(tail, 8.0, Color(COLOR_GOLD, alpha), true, -1, true)
-	if active:
-		_draw_hold_cursor(cursor, COLOR_GOLD, Color("#ffb13b"), 1.0)
-
-
-func _draw_lock(note: Dictionary, pos: Vector2, radius: float, alpha: float) -> void:
-	if note.state == "holding":
-		return
-	var delta := absf(_song_time_sec - float(note.time_sec))
-	_skin.draw_gem(pos, radius, Color("#f79428"), Color("#ffe8aa"), alpha, 1.0, delta * 1000)
-	_skin.draw_armed_hold(pos, radius, alpha)
-	for side: float in [-1.0, 1.0]:
-		var angle := side * PI * 0.5
-		draw_arc(pos, radius * 1.16, angle - 0.66, angle + 0.66, 14, Color(COLOR_GOLD, alpha), 4.0, true)
-
-
 func _draw_hold_rail(
 	note: Dictionary,
 	timeline: ScanTimeline,
@@ -1623,7 +1585,8 @@ func _draw_hold_rail(
 	var segment_start_time := clampf(_song_time_sec, start_time, end_time) if holding else maxf(start_time, pass_start)
 	var segment_end_time := minf(end_time, pass_end)
 	var final_segment := current_pass == end_pass
-	if current_pass != start_pass:
+	var auto_release: bool = note.get("pattern", "") == "lock"
+	if current_pass != start_pass and not auto_release:
 		var line_up := not timeline.is_downward(current_pass)
 		tone = COLOR_NOTE_UP if line_up else COLOR_NOTE_DOWN
 		tone_light = COLOR_NOTE_UP_LIGHT if line_up else COLOR_NOTE_DOWN_LIGHT
@@ -1674,7 +1637,7 @@ func _draw_hold_rail(
 	var release_pulse := 0.0
 	var release_urgency := 0.0
 	var in_release_window := false
-	if holding and final_segment:
+	if holding and final_segment and not auto_release:
 		var to_end := end_time - _song_time_sec
 		release_urgency = clampf(1.0 - to_end / 0.45, 0.0, 1.0)
 		var release_hit_sec := GameRules.HOLD_RELEASE_HIT_WINDOW_MS / 1000.0
@@ -2011,7 +1974,7 @@ func _group_lane_flags(group: Dictionary) -> Array[bool]:
 func _format_group_keys(group: Dictionary) -> String:
 	var notes: Array = group.get("notes", [])
 	if notes.size() == 2 and notes[0].type == "hold" and notes[1].type == "hold":
-		return "DOUBLE HOLD"
+		return "DOUBLE LOCK" if notes[0].pattern == "lock" and notes[1].pattern == "lock" else "DOUBLE HOLD"
 	var hold_suffix := ""
 	for note_v: Variant in notes:
 		var note: Dictionary = note_v

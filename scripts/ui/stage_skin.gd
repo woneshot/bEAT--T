@@ -158,29 +158,6 @@ func draw_gem(pos: Vector2, radius: float, base: Color, light: Color, alpha: flo
 	_canvas.draw_arc(pos, band * 0.89, -2.56, -1.19, 18, Color(LIGHT, alpha * 0.75), radius * 0.07, true)
 
 
-func draw_lock_rail(x: float, top: float, bottom: float, alpha: float, time: float, active: bool) -> void:
-	var a := Vector2(x, top)
-	var b := Vector2(x, bottom)
-	if bottom - top < 0.5:
-		return
-	# Polished amber with a continuous highlight along the left bevel.
-	_canvas.draw_line(a, b, Color("#ff9226", alpha * (0.17 if active else 0.06)), 47, true)
-	_canvas.draw_line(a, b, Color(INK, alpha), 31, true)
-	var stops := [-13, -11, -9, -7, -4, 0, 5, 9, 11, 13]
-	var colors := ["#9d4a18", "#ffdc74", "#fffde7", "#ffcd57", "#fa9c15", "#af4514", "#ff9428", "#fff4a4", "#693518", "#ffd983"]
-	for i in range(1, stops.size()):
-		var l := Vector2(stops[i - 1], 0)
-		var r := Vector2(stops[i], 0)
-		var c := Color(colors[i - 1], alpha)
-		var d := Color(colors[i], alpha)
-		_canvas.draw_polygon(PackedVector2Array([a+l, a+r, b+r, b+l]), PackedColorArray([c, d, d, c]))
-	var shine := lerpf(top, bottom, 0.5 + 0.5 * sin(time * 4))
-	for i in 6:
-		var size := 80.0 - 12.0 * i
-		_canvas.draw_line(Vector2(x, maxf(top, shine - size)), Vector2(x, minf(bottom, shine + size)),
-			Color(LIGHT, alpha * 0.09), 19.0)
-
-
 func draw_armed_hold(pos: Vector2, radius: float, alpha: float) -> void:
 	var r := radius * 0.24
 	_canvas.draw_arc(pos + Vector2.UP * r * 0.3, r * 0.68, PI, TAU, 15, Color(INK, alpha), r * 0.36, true)
