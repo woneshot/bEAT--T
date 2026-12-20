@@ -13,7 +13,8 @@ const ENGINE_NAME := "musical_intelligence_chart_v2"
 const GENERATOR_VERSION := 2
 const PerformanceArranger = preload("res://scripts/gameplay/performance_arranger.gd")
 const HoldPhrasing = preload("res://scripts/gameplay/hold_phrasing.gd")
-const GRAMMAR_VERSION := 16
+const PhraseFigures = preload("res://scripts/gameplay/phrase_figures.gd")
+const GRAMMAR_VERSION := 17
 const COMPOSITION_BEATS := {"low": 4.0, "mid": 4.0, "high": 4.0, "extra": 2.0}
 const Strain = preload("res://scripts/gameplay/strain_profile.gd")
 const HandRuns = preload("res://scripts/gameplay/hand_runs.gd")
@@ -933,6 +934,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	_finish_holds(notes, beat_period, options)
 	var memory := PerformanceMemory.apply(notes, analysis, options, beat_period)
 	rhythm.hand_runs = HandRuns.apply(notes, options, beat_period, analysis)
+	rhythm.figures = PhraseFigures.apply(notes, analysis, options, beat_period)
 	rhythm.holds = HoldPhrasing.apply(notes, analysis, options, beat_period, arrangement)
 	passes = _display_passes(analysis, passes, options, overrides)
 	beats_per_pass = options.beats_per_pass
@@ -1019,6 +1021,8 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		"section_counts": {"quiet": section_counts[0], "groove": section_counts[1], "peak": section_counts[2]},
 		"section_plan": section_plan.get("sections", []),
 		"arrangement": arrangement,
+		"groove_style": analysis.get("groove", {}).get("style", "free"),
+		"groove_returns": analysis.get("groove", {}).get("returns", 0),
 		"rhythm": rhythm,
 		"performance_memory": memory,
 		"layers": layers,
@@ -1544,6 +1548,7 @@ static func _generate_onset_chart(
 	_finish_holds(notes, beat_period, options)
 	var memory := PerformanceMemory.apply(notes, analysis, options, beat_period)
 	rhythm.hand_runs = HandRuns.apply(notes, options, beat_period, analysis)
+	rhythm.figures = PhraseFigures.apply(notes, analysis, options, beat_period)
 	rhythm.holds = HoldPhrasing.apply(notes, analysis, options, beat_period, arrangement)
 	passes = _display_passes(analysis, passes, options, overrides)
 	beats_per_pass = options.beats_per_pass
@@ -1625,6 +1630,8 @@ static func _generate_onset_chart(
 		"timing_segments": (timing.get("segments", []) as Array).size(),
 		"section_plan": section_plan.get("sections", []),
 		"arrangement": arrangement,
+		"groove_style": analysis.get("groove", {}).get("style", "free"),
+		"groove_returns": analysis.get("groove", {}).get("returns", 0),
 		"rhythm": rhythm,
 		"performance_memory": memory,
 		"layers": layers,

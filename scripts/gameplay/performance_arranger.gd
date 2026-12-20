@@ -16,6 +16,12 @@ static func _rank(a: Dictionary, focus: String) -> float:
 	var score := 0.45 * float(a.priority) + 0.24 * float(a.support) + 0.18 * float(a.confidence)
 	if a.role in ["KICK", "SNARE", "BASS", "ENSEMBLE_ACCENT"]:
 		score += 0.14
+	if a.get("shared_drum", false):
+		score += 0.22 if focus == "drums" else 0.115
+	if a.get("shared_voice", false) and focus == "mixed":
+		score += 0.08
+	if a.get("bass_pulse", false) and drum:
+		score += 0.12
 	if a.get("on_pulse", true):
 		score += 0.11
 	if focus != "auto":
@@ -104,6 +110,8 @@ static func _candidate(a: Dictionary, part: Dictionary, advanced: bool) -> Dicti
 		return {}
 	var rank := _rank(a, part.focus)
 	var voice: bool = a.role in Plan.VOICES
+	if voice and part.focus == "drums" and not a.get("shared_drum", false) and not (a.on_pulse and a.support >= 0.80):
+		return {}
 	if voice and part.focus != "auto" and not a.on_pulse and a.support < 0.90:
 		return {}
 	if rank < (0.39 if advanced else 0.61):
@@ -167,11 +175,17 @@ static func apply(groups: Array, a: Dictionary, skeleton: Array, opts: Dictionar
 		var existing := 0
 		var hot: bool = p.kind in Plan.HOT
 		var keep_drums: bool = p.active and p.focus != "auto"
+		var groove: Dictionary = a.get("groove", {})
+		var drum_led: bool = keep_drums and groove.get("style") == "drums"
 		while pos < groups.size() and groups[pos].time < p.end:
 			var g: Dictionary = groups[pos]
 			pos += 1
 			var source: Dictionary = by_id.get(g.get("source_event_index", -1), {})
 			var rank := 0.20 + 0.18 * float(g.get("strength", 0.5))
+			if drum_led and g.type == "tap" and g.pattern == "" and g.time > origin:
+				if source.is_empty() or (source.role in Plan.VOICES and not source.get("shared_drum", false)
+						and not (source.on_pulse and source.support >= 0.80)):
+					continue
 			if not source.is_empty():
 				rank = _rank(source, p.focus) + 0.09
 				if keep_drums and source.role in Plan.VOICES and not source.on_pulse and rank < 0.36 and g.type == "tap" and g.pattern == "" and g.time > origin:
@@ -210,7 +224,7 @@ static func apply(groups: Array, a: Dictionary, skeleton: Array, opts: Dictionar
 		while k < peaks.size() and peaks[k][0] < p.end:
 			var t := float(peaks[k][0])
 			k += 1
-			if not advanced or not hot or t < origin or t > a.duration_sec - 0.18:
+			if not advanced or not (hot or drum_led) or t < origin or t > a.duration_sec - 0.18:
 				continue
 			while nearest < skeleton.size() and skeleton[nearest].time_sec < t:
 				nearest += 1
@@ -238,6 +252,9 @@ static func apply(groups: Array, a: Dictionary, skeleton: Array, opts: Dictionar
 			chosen.append(g)
 		chosen.sort_custom(Arrangement._by_time)
 		for g: Dictionary in chosen:
+			var ref: Dictionary = by_id.get(g.get("source_event_index", -1), {})
+			if ref.get("shared_drum", false):
+				g.mapping_reason = "recurring_drums"
 			g.section = sid
 			g.theme = int(p.theme) + floori((g.time - p.start) / (beat * 4.0))
 			g.intensity_stage = p.kind

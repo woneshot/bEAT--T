@@ -163,5 +163,6 @@ static func build(a: Dictionary) -> Array:
 			"rate": snappedf(hits / span, 0.01), "attacks": snappedf(strong / span, 0.01)})
 	if not parts.is_empty():
 		_assign(parts)
-		_voices(parts, anchors, _pulse(anchors, 60.0 / maxf(1.0, a.bpm)))
+		a.drum_pulse = _pulse(anchors, 60.0 / maxf(1.0, a.bpm))
+		_voices(parts, anchors, a.drum_pulse)
 	return parts
