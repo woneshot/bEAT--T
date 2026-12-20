@@ -1227,6 +1227,19 @@ func _draw_field() -> void:
 		return float(a["remaining"]) > float(b["remaining"])
 	)
 	# Connections always sit behind heads, including earlier and later passes.
+	# Draw the next rail softly behind the active one, before either head.
+	var locks := [{}, {}]
+	for item: Dictionary in visible_notes:
+		if item.note.get("pattern") == "lock":
+			var previous: Dictionary = locks[item.lane]
+			if not previous.is_empty():
+				var ready := clampf(1.0 - previous.remaining / appear_window, 0.0, 1.0)
+				_skin.draw_lock_track(FIELD_RECT, _note_x_for(previous.note), ready * 0.35, false)
+			locks[item.lane] = item
+	for item: Dictionary in locks:
+		if not item.is_empty():
+			var alpha := _note_appear_alpha(clampf(1.0 - item.remaining / appear_window, 0.0, 1.0))
+			_skin.draw_lock_track(FIELD_RECT, _note_x_for(item.note), alpha, item.state == "holding")
 	for entry in visible_notes:
 		var head: Dictionary = entry.note
 		if head.lane != 0 or head.type != "tap" or entry.state != "pending":
@@ -1262,7 +1275,8 @@ func _draw_field() -> void:
 		var radius := NOTE_RADIUS * scale
 		var delta_sec := _song_time_sec - note_time
 		if is_hold:
-			_draw_hold_rail(note, timeline, tone, tone_light, note_state, appear_alpha, scale, vivid)
+			if pattern != "lock":
+				_draw_hold_rail(note, timeline, tone, tone_light, note_state, appear_alpha, scale, vivid)
 			if pattern == "transfer":
 				var transfer_target := _transfer_target(note)
 				if not transfer_target.is_empty():
@@ -1271,6 +1285,10 @@ func _draw_field() -> void:
 		# A held note is represented by its rail, cursor and release target; the
 		# original head ball disappears once the scan line has passed it.
 		if note_state == "holding":
+			continue
+		if pattern == "lock":
+			_skin.draw_gem(note_pos, radius, tone_now, tone_light_now, appear_alpha, vivid, absf(delta_sec) * 1000.0)
+			_skin.draw_armed_hold(note_pos, radius, appear_alpha)
 			continue
 		_draw_note_ball(
 			note_pos,
@@ -1327,6 +1345,11 @@ func _draw_field() -> void:
 	# High-contrast scan line across both halves.
 	var line_y: float = timeline.line_y(_song_time_sec, SCAN_TOP, SCAN_BOTTOM)
 	_skin.draw_scan(FIELD_RECT, line_y, timeline.is_downward(current_pass))
+	for item: Dictionary in locks:
+		if item.get("state") == "holding":
+			var pos := Vector2(_note_x_for(item.note), line_y)
+			_skin.draw_gem(pos, NOTE_RADIUS, LOCK_BODY, LOCK_LIGHT, 1.0, 1.0, 0.0)
+			_skin.draw_lock_progress(pos, NOTE_RADIUS, _lock_progress(item.note))
 
 	# Big F / J pads under each half.
 	for lane in Rules.LANE_COUNT:
@@ -1371,6 +1394,10 @@ func _draw_center_glow(top: Vector2, bottom: Vector2, half_width: float) -> void
 	)
 
 
+func _lock_progress(note: Dictionary) -> float:
+	return clampf((_song_time_sec - float(note.time_sec)) / maxf(0.001, note.duration_sec), 0.0, 1.0)
+
+
 func _draw_key_pad(
 	lane: int,
 	next_lane: bool,
@@ -1388,7 +1415,7 @@ func _draw_key_pad(
 	var tag := "HOLD" if hold_roll else ("SWITCH" if switch_target else "NEXT")
 	for note: Dictionary in _hold_notes:
 		if note.lane == lane and note.state == "holding" and note.pattern == "lock":
-			var left := 1.0 - (_song_time_sec - float(note.time_sec)) / float(note.duration_sec)
+			var left := 1.0 - _lock_progress(note)
 			_skin.draw_pad(lane, Rules.LANE_KEYS[lane], "LOCK", glow, held, clampf(left, 0, 1))
 			return
 	_skin.draw_pad(lane, String(Rules.LANE_KEYS[lane]), tag if next_lane else "", glow, held)
@@ -1557,8 +1584,7 @@ func _draw_hold_rail(
 	var segment_start_time := clampf(_song_time_sec, start_time, end_time) if holding else maxf(start_time, pass_start)
 	var segment_end_time := minf(end_time, pass_end)
 	var final_segment := current_pass == end_pass
-	var auto_release: bool = note.get("pattern", "") == "lock"
-	if current_pass != start_pass and not auto_release:
+	if current_pass != start_pass:
 		var line_up := not timeline.is_downward(current_pass)
 		tone = COLOR_NOTE_UP if line_up else COLOR_NOTE_DOWN
 		tone_light = COLOR_NOTE_UP_LIGHT if line_up else COLOR_NOTE_DOWN_LIGHT
@@ -1609,7 +1635,7 @@ func _draw_hold_rail(
 	var release_pulse := 0.0
 	var release_urgency := 0.0
 	var in_release_window := false
-	if holding and final_segment and not auto_release:
+	if holding and final_segment:
 		var to_end := end_time - _song_time_sec
 		release_urgency = clampf(1.0 - to_end / 0.45, 0.0, 1.0)
 		var release_hit_sec := GameRules.HOLD_RELEASE_HIT_WINDOW_MS / 1000.0

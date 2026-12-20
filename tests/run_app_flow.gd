@@ -289,6 +289,12 @@ func _run() -> void:
 	_check(main.call("_timing_hint", {"grade": "good", "delta_ms": -61.0}) == "   EARLY 61 ms", "early feedback")
 	_check(main.call("_timing_hint", {"grade": "hit", "delta_ms": 100.0}) == "   LATE 100 ms", "late feedback")
 	_check(main.call("_timing_hint", {"grade": "good", "delta_ms": 0.0}) == "", "no false timing for automatic judgments")
+	var test_lock := {"time_sec": 0.5, "duration_sec": 2.0, "pattern": "lock"}
+	for t: float in [0.25, 0.5, 1.0, 1.5, 2.5, 2.8]:
+		main._song_time_sec = t
+		_check(is_equal_approx(main._lock_progress(test_lock), clampf((t - 0.5) * 0.5, 0.0, 1.0)),
+			"lock progress follows audio over every reversal")
+	main._update_lead_in()
 	var cached_groups: Array = main.get("_session_groups")
 	var cached_notes: Dictionary = main.get("_note_by_id")
 	var active_session: RefCounted = main.get("_session")

@@ -158,6 +158,38 @@ func draw_gem(pos: Vector2, radius: float, base: Color, light: Color, alpha: flo
 	_canvas.draw_arc(pos, band * 0.89, -2.56, -1.19, 18, Color(LIGHT, alpha * 0.75), radius * 0.07, true)
 
 
+func draw_lock_track(field: Rect2, x: float, amount: float, active: bool) -> void:
+	var a := 0.95 if active else 0.68 * amount
+	var start := Vector2(x, field.position.y + 4)
+	var end := Vector2(x, field.end.y - 4)
+	_canvas.draw_line(start, end, Color("#ffb119", 0.12 * a), 35, true)
+	_canvas.draw_line(start, end, Color(INK, 0.98 * a), 24, true)
+	_canvas.draw_line(start, end, Color("#bc6c06", a), 18, true)
+	_canvas.draw_line(start, end, Color("#ffbc18", a), 13, true)
+	_canvas.draw_line(start, end, Color("#fff3b3", a), 5, true)
+	for side in [-1.0, 1.0]:
+		var dx := Vector2(9 * side, 0)
+		_canvas.draw_line(start + dx, end + dx, Color("#fff5bc", 0.94 * a), 1.7, true)
+	for point in [start, end]:
+		_canvas.draw_line(point - Vector2(18, 0), point + Vector2(18, 0), Color(INK, a), 8)
+		_canvas.draw_line(point - Vector2(16, 0), point + Vector2(16, 0), Color("#ffc94a", a), 4)
+
+
+func draw_lock_progress(pos: Vector2, radius: float, progress: float) -> void:
+	# One clockwise revolution covers the entire lock, including all turns.
+	var fraction := clampf(progress, 0.0, 1.0)
+	var start := -PI / 2.0
+	var angle := start + TAU * fraction
+	var ring := radius + 6.0
+	_canvas.draw_circle(pos, ring, Color(INK, 0.98), false, 14, true)
+	_canvas.draw_circle(pos, ring, Color("#463323"), false, 9, true)
+	if fraction > 0.001:
+		_canvas.draw_arc(pos, ring, start, angle, 80, Color("#ffbf17"), 10, true)
+		_canvas.draw_arc(pos, ring + 1.2, start, angle, 80, Color("#fff7c2"), 4, true)
+	_canvas.draw_circle(pos + Vector2.from_angle(angle) * ring, 5.0, Color.WHITE, true, -1, true)
+	draw_armed_hold(pos, radius, 1.0)
+
+
 func draw_armed_hold(pos: Vector2, radius: float, alpha: float) -> void:
 	var r := radius * 0.24
 	_canvas.draw_arc(pos + Vector2.UP * r * 0.3, r * 0.68, PI, TAU, 15, Color(INK, alpha), r * 0.36, true)
