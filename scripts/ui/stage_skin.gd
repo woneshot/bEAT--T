@@ -174,6 +174,11 @@ func draw_hit(pos: Vector2, color: Color, age: float) -> void:
 
 
 func draw_countdown(remaining: float, motion: bool) -> void:
+	# Keep both halves unobstructed for the entire first-note approach.
+	if remaining <= 1.60:
+		_lcd(Rect2(877, 959, 166, 32))
+		_label(960, 984, "READY  %d" % ceili(remaining), 24, GOLD, 150, true)
+		return
 	var center := Vector2(960, 516)
 	var phase := ceilf(remaining) - remaining if motion else 1.0
 	_canvas.draw_rect(Rect2(360, 166, 1200, 700), Color(INK, 0.76))

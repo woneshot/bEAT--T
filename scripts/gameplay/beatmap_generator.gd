@@ -11,7 +11,7 @@ const LEVEL_GROOVE := 1
 const LEVEL_PEAK := 2
 const ENGINE_NAME := "musical_intelligence_chart_v2"
 const GENERATOR_VERSION := 2
-const GRAMMAR_VERSION := 13
+const GRAMMAR_VERSION := 14
 const COMPOSITION_BEATS := {"low": 4.0, "mid": 4.0, "high": 4.0, "extra": 2.0}
 const Strain = preload("res://scripts/gameplay/strain_profile.gd")
 const HandRuns = preload("res://scripts/gameplay/hand_runs.gd")
@@ -199,8 +199,8 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 					intro_strong_count += 1
 	var intro_average := intro_strength_sum / float(maxi(intro_slot_count, 1))
 	var hot_intro := intro_average >= 0.45 or intro_strong_count >= 4
-	var intro_min_sec := 1.15 if hot_intro else 2.5
-	var intro_simple_until_sec := intro_min_sec + 1.45
+	var intro_min_sec := Settings.INTRO_SECONDS
+	var intro_simple_until_sec := minf(0.45 if hot_intro else 0.75, beat_period)
 
 	var bar_energies: Array[float] = []
 	var grid_onsets := 0
@@ -899,6 +899,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	_shape_holds(groups, passes, options)
 	var layers := Arrangement.weave(groups, skeleton, options, beat_period, duration_sec,
 			grid_step if not variable_tempo else 0.0, beat_zero_sec)
+	Arrangement.opening(groups, skeleton, options, duration_sec)
 	var arrangement := _arrange_sections(groups, musical_structure.get("sections", []), skeleton, options, beat_period)
 	var notes: Array = _assign_lanes_musical(
 		groups,
@@ -910,7 +911,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	)
 
 	if notes.is_empty():
-		return _failure("No playable notes after the three-second intro.")
+		return _failure("No playable musical events.")
 	notes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
 		var at := float(a["time_sec"])
 		var bt := float(b["time_sec"])
@@ -1111,6 +1112,14 @@ static func _generate_onset_chart(
 	var raw_events: Array = analysis.get("events", [])
 	var skeleton: Array = analysis.get("musical_skeleton", [])
 	var musical_structure: Dictionary = analysis.get("musical_structure", {})
+	# In a drumless phrase, a low opening attack can be the first pitched
+	# note. Follow the identified part without mutating shared analysis.
+	if _is_drumless(analysis):
+		skeleton = skeleton.duplicate()
+		for i in skeleton.size():
+			var a: Dictionary = skeleton[i]
+			if a.get("part") in ["MELODY", "HARMONY", "LEAD"] and a.role in ["KICK", "SNARE", "HI_HAT", "CYMBAL"]:
+				skeleton[i] = a.merged({"role": a.part, "mapping_reason": "pitched_attack"}, true)
 	var mapping_mode := mode_override
 	if mapping_mode.is_empty():
 		mapping_mode = String(timing.get("overall_mode", "onset_anchored"))
@@ -1145,7 +1154,7 @@ static func _generate_onset_chart(
 			event = raw_events[event_id]
 		var role := String(anchor.get("role", event.get("role", "UNKNOWN")))
 		var time_sec := float(anchor.get("grid_time_sec", anchor.get("time_sec", 0.0)))
-		if time_sec < 0.30 or time_sec > duration_sec - END_GUARD_SEC:
+		if time_sec < Settings.INTRO_SECONDS or time_sec > duration_sec - END_GUARD_SEC:
 			continue
 		var salience := float(anchor.get("salience", 0.0))
 		if role == "UNKNOWN" and salience < 0.28:
@@ -1506,6 +1515,7 @@ static func _generate_onset_chart(
 	)
 	_shape_holds(groups, passes, options)
 	var layers := Arrangement.weave(groups, skeleton, options, beat_period, duration_sec)
+	Arrangement.opening(groups, skeleton, options, duration_sec)
 	var arrangement := _arrange_sections(groups, musical_structure.get("sections", []), skeleton, options, beat_period)
 	var notes := _assign_lanes_musical(groups, options, seed_profile, int(options["seed"]), beat_period, true)
 	if notes.is_empty():
@@ -2132,7 +2142,7 @@ static func _shape_hand_phrases(notes: Array, options: Dictionary, beat_period: 
 	var voiced := 0
 	var minimum := float(options.double_interval_ms) / 1000.0
 	var intense: bool = options.difficulty == "extra"
-	var free_after := 3.0
+	var free_after := Settings.INTRO_SECONDS
 	var next_start := 0
 	for i in notes.size():
 		var head: Dictionary = notes[i]

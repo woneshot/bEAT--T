@@ -24,7 +24,7 @@ const SCAN_BEATS_PER_PASS := 4.0
 # over this window, reaching full size exactly at the hit moment.
 const NOTE_LEAD := {"low": 1.50, "mid": 1.25, "high": 1.05, "extra": 0.90}
 const NOTE_OPACITY := {"low": 0.15, "mid": 0.10, "high": 0.07, "extra": 0.05}
-const INTRO_SECONDS := 3.0
+const INTRO_SECONDS := 0.0
 const NOTE_START_SCALE := 0.30
 const START_COUNTDOWN_SECONDS := 3.0
 # Rolls are two-hand hold chains. "hold_both" is the active rule; "alternate"

@@ -752,7 +752,7 @@ func _test_generator_contrast() -> void:
 	if _fixture_charts.has("calm"):
 		var calm_count := int(_fixture_charts["calm"]["stats"]["note_count"])
 		calm_count_ok = calm_count >= 8 and calm_count <= 12
-	_check(calm_count_ok, "calm chart keeps sparse event count after intro guard")
+	_check(calm_count_ok, "calm chart keeps sparse event count")
 	if _fixture_charts.has("calm") and _fixture_charts.has("regular") and _fixture_charts.has("dense"):
 		var calm_chart: Dictionary = _fixture_charts["calm"]
 		var regular_chart: Dictionary = _fixture_charts["regular"]
@@ -953,8 +953,8 @@ func _test_attack_alignment() -> void:
 	var peaks := [[2.99, 1, 0, 4], [3.53, 1, 1, 4], [4.22, 1, 0, 2], [5.01, 1, 4, 4],
 		[5.58, 0.2, 4, 1], [6.22, 0.95, 1, 4]]
 	var stats := Generator._refine_rhythm(taps, peaks, passes, options, 0.5, 10.0)
-	_check(stats.aligned == 1 and taps[7].time_sec == 6.22, "only a clear supported tap shifts")
-	_check(taps[0].time_sec == 3.01 and taps[5].time_sec == 4.99, "attacks respect intro and scan boundaries")
+	_check(stats.aligned == 2 and taps[7].time_sec == 6.22, "only clear supported taps shift")
+	_check(taps[0].time_sec == 2.99 and taps[5].time_sec == 4.99, "early attacks align while scan boundaries remain protected")
 	_check(taps[1].time_sec == 3.5 and taps[3].time_sec == taps[4].time_sec, "attacks preserve spacing and chords")
 	var voices := []
 	for i in 6:
@@ -1236,7 +1236,7 @@ func _test_intro_guard() -> void:
 		var intro_min := float(generation.get("intro_min_sec", -1.0))
 		var simple_until := float(generation.get("intro_simple_until_sec", -1.0))
 		_check(
-			intro_min >= 1.0 and simple_until > intro_min,
+			intro_min == 0.0 and simple_until > intro_min,
 			key + ": generation records an intro guard and simple window"
 		)
 		var no_early_notes := true
@@ -1265,20 +1265,12 @@ func _test_intro_guard() -> void:
 			index = group_end
 		_check(no_early_notes, key + ": no notes appear before intro_min_sec (%.2f)" % intro_min)
 		_check(early_notes_simple, key + ": intro notes are simple single balls or holds")
-	if _fixture_charts.has("calm"):
-		var calm_generation: Dictionary = _fixture_charts["calm"]["generation"]
-		_check(
-			not bool(calm_generation.get("hot_intro", true))
-			and float(calm_generation.get("intro_min_sec", 0.0)) >= 2.0,
-			"quiet intro uses the longer no-note guard"
-		)
-	if _fixture_charts.has("dense"):
-		var dense_generation: Dictionary = _fixture_charts["dense"]["generation"]
-		_check(
-			bool(dense_generation.get("hot_intro", false))
-			and float(dense_generation.get("intro_min_sec", 0.0)) >= 1.0,
-			"drop-from-start track uses the shorter guard with simple intro notes"
-		)
+	for sample: String in ["calm", "regular", "dense"]:
+		if not charts.has(sample):
+			continue
+		var first: Dictionary = charts[sample].notes[0]
+		var expected := float({"calm": 0.41, "regular": 0.25, "dense": 0.20}[sample])
+		_check(absf(first.time_sec - expected) < 0.05, sample + ": first audible attack is playable")
 
 
 func _check_pattern_constraints(chart: Dictionary, label: String, options: Dictionary) -> void:
@@ -1412,7 +1404,7 @@ func _check_pattern_constraints(chart: Dictionary, label: String, options: Dicti
 			last_chord_time = group_time
 			previous_single_lane = -1
 		previous_time = group_time
-	_check(not notes.is_empty() and notes[0].time_sec >= 3.0, label + ": three-second intro")
+	_check(not notes.is_empty() and notes[0].time_sec >= 0.0, label + ": chart starts inside audio")
 	_check(ordered, label + ": notes are ordered")
 	_check(unique_ids, label + ": note ids are unique")
 	_check(lanes_valid, label + ": lanes are in range")

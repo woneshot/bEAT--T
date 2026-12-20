@@ -263,7 +263,7 @@ func _run() -> void:
 				intro_notes += 1
 			if note_time >= 108.0 and note_time <= 132.0:
 				breakdown_notes += 1
-		_check(intro_notes == 0, "Snake Eyes starts with three seconds clear (%d)" % intro_notes)
+		_check(intro_notes > 0, "Snake Eyes opens on the audible intro (%d)" % intro_notes)
 		_check(breakdown_notes > 0, "Snake Eyes breakdown has notes (%d)" % breakdown_notes)
 	else:
 		_check(int(chart.get("stats", {}).get("note_count", 0)) > 0, "default calculated chart has notes")
@@ -275,6 +275,11 @@ func _run() -> void:
 	_check(int(main.get("_screen")) == 4, "PLAY starts the 3-second countdown")
 	_check(hub == null or not hub.visible, "Hub hides when gameplay starts")
 	var countdown_initial := float(main.get("_countdown_remaining"))
+	_check(is_equal_approx(float(main.get("_song_time_sec")), -countdown_initial), "pre-roll begins before audio zero")
+	main.call("_pause_game")
+	main.call("_resume_game")
+	_check(int(main.get("_screen")) == 4 and is_equal_approx(float(main.call("_sync_song_clock")), -countdown_initial),
+		"pausing preserves the approach clock")
 	_check(countdown_initial > 2.5 and countdown_initial <= 3.001, "countdown starts at 3 seconds (%.2f)" % countdown_initial)
 	_check(main.get("_session") != null, "game session is created on PLAY")
 	var obstacles: Array[Vector2] = [Vector2(300, 0), Vector2(208, 0)]
@@ -407,8 +412,29 @@ func _run() -> void:
 	var fixture_chart: Dictionary = main.get("_chart")
 	audio = main.get("_audio") as AudioStreamPlayer
 	var fixture_notes := int(fixture_chart.get("stats", {}).get("note_count", 0))
-	_check(fixture_notes >= 24 and fixture_notes <= 44 and fixture_chart.notes[0].time_sec >= 3.0, "loaded MP3 produces its own generated chart (%d notes)" % fixture_notes)
+	_check(fixture_notes >= 24 and fixture_notes <= 44 and absf(fixture_chart.notes[0].time_sec - 0.274) < 0.05, "loaded MP3 produces its own generated chart (%d notes)" % fixture_notes)
 	_check(audio != null and audio.stream != null, "calculated fixture attaches an audio stream")
+	var zero_chart: Dictionary = fixture_chart.duplicate(true)
+	zero_chart.notes[0].time_sec = 0.0
+	zero_chart.notes[0].type = "tap"
+	zero_chart.notes[0].duration_sec = 0.0
+	main._prepare_play(zero_chart, 0.0)
+	var early := InputEventKey.new()
+	early.physical_keycode = KEY_F if zero_chart.notes[0].lane == 0 else KEY_J
+	early.pressed = true
+	main._input(early)
+	_check(main._session.judged_notes == 0, "a premature countdown press scores nothing")
+	early.pressed = false
+	main._input(early)
+	main._countdown_remaining = 0.055
+	main._update_lead_in()
+	early.pressed = true
+	main._input(early)
+	_check(main._session.perfect_count == 1 and not audio.playing, "a time-zero attack accepts the early side of the timing window")
+	early.pressed = false
+	main._input(early)
+	main._begin_playback()
+	_check(main._song_time_sec == 0.0 and main._session.judged_notes == 1, "zero starts without a second judgment or a shifted seek")
 	main.call("_start_game")
 	_check(int(main.get("_screen")) == 4, "calculated fixture starts a countdown before playback")
 	var fixture_guard := 0

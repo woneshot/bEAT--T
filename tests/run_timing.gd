@@ -103,11 +103,11 @@ func _test_isolated() -> void:
 	var notes := _taps([3.01, 3.5, 4.99, 6.2, 7.2, 11.81])
 	var stats := _run(notes, [[2.99, 1, 2, 1], [3.51, 0.2, 2, 1], [5.01, 1, 2, 1],
 		[6.22, 1, 2, 1], [11.83, 1, 2, 1]])
-	_check(stats.aligned == 1 and notes[3].time_sec == 6.22, "Isolated tap can still follow a strong attack")
+	_check(stats.aligned == 2 and notes[3].time_sec == 6.22, "Isolated tap can still follow a strong attack")
 	_check(notes[3].quantization_error_sec == 0.009 and is_equal_approx(notes[3].timing_correction_sec, 0.02),
 		"Keep original error and signed movement")
-	_check(notes[0].time_sec == 3.01 and notes[2].time_sec == 4.99 and notes[5].time_sec == 11.81,
-		"Respect intro, pass and end guards")
+	_check(notes[0].time_sec == 2.99 and notes[2].time_sec == 4.99 and notes[5].time_sec == 11.81,
+		"Respect pass and end guards without losing early attacks")
 	var hold := _taps([3.1, 3.82, 4.18])
 	hold[0].type = "hold"
 	hold[0].duration_sec = 0.92

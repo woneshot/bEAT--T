@@ -93,6 +93,7 @@ var _difficulty := "mid"
 var _speed := "mid"
 var _option_row := OPTION_ROW_DIFFICULTY
 var _song_time_sec := 0.0
+var _playback_start_sec := 0.0
 var _paused_song_time_sec := 0.0
 var _countdown_remaining := 0.0
 var _paused_screen := ScreenState.PLAYING
@@ -690,9 +691,10 @@ func _prepare_play(source: Dictionary, start_time: float) -> void:
 	_session = SessionScript.new(source)
 	_autoplay = Autoplay.new(_session) if _hub.autoplay.button_pressed else null
 	_build_session_cache()
-	_song_time_sec = start_time
+	_playback_start_sec = start_time
 	_paused_song_time_sec = 0.0
 	_countdown_remaining = 1.0 if _practice.active else Settings.START_COUNTDOWN_SECONDS
+	_update_lead_in()
 	_paused_countdown_remaining = 0.0
 	_finish_timer = 0.0
 	_result_recorded = false
@@ -705,10 +707,16 @@ func _prepare_play(source: Dictionary, start_time: float) -> void:
 	_refresh_hub()
 
 
+# Chart time flows through zero. Only the audio player uses a non-negative seek.
+func _update_lead_in() -> void:
+	_song_time_sec = _playback_start_sec - maxf(0.0, _countdown_remaining) * _audio.pitch_scale
+
+
 func _begin_playback() -> void:
 	if _session == null or _audio.stream == null:
 		return
 	_countdown_remaining = 0.0
+	_song_time_sec = _playback_start_sec
 	_finish_timer = 0.0
 	_screen = ScreenState.PLAYING
 	_audio.stop()
@@ -807,6 +815,8 @@ func _raw_audio_position_sec() -> float:
 
 
 func _sync_song_clock() -> float:
+	if _screen == ScreenState.COUNTDOWN:
+		return _song_time_sec
 	if _screen == ScreenState.PAUSED:
 		return _paused_song_time_sec
 	var raw_time := _raw_audio_position_sec()
@@ -897,7 +907,7 @@ func _input(event: InputEvent) -> void:
 			if _autoplay != null:
 				return
 			_lane_down[lane] = key.pressed
-			if _screen == ScreenState.COUNTDOWN:
+			if _screen == ScreenState.COUNTDOWN and _song_time_sec < _playback_start_sec - Rules.HIT_WINDOW_MS / 1000.0:
 				return
 			if key.pressed:
 				_lane_flash_until[lane] = _anim_time + 0.16
@@ -1062,6 +1072,7 @@ func _process(delta: float) -> void:
 		return
 	if _screen == ScreenState.COUNTDOWN and _session != null:
 		_countdown_remaining -= delta
+		_update_lead_in()
 		if _countdown_remaining <= 0.0:
 			_begin_playback()
 	elif _screen == ScreenState.PLAYING and _session != null:
@@ -2045,7 +2056,7 @@ func _draw_hud(pulse: float) -> void:
 		_skin.draw_judgment(grade.to_upper(), _timing_hint(last), _grade_color(grade), age)
 	if _video != null and _screen == ScreenState.PLAYING:
 		_draw_text(Vector2(354, 917), _video.status, 16, StageSkin.MUTED)
-	_skin.draw_transport(_song_time_sec, float(_chart["duration_sec"]), roundi(_offset_ms),
+	_skin.draw_transport(maxf(_song_time_sec, 0.0), float(_chart["duration_sec"]), roundi(_offset_ms),
 		"AUTOPLAY" if _autoplay != null else "F / J",
 		_screen == ScreenState.PAUSED)
 

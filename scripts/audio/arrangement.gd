@@ -74,6 +74,40 @@ static func _make_tap(a: Dictionary, time: float) -> Dictionary:
 	}
 
 
+# Preserve the first clear attack even when a stronger neighbour wins the
+# bar budget. Suppress speculative pulses before the first sound.
+static func opening(groups: Array, skeleton: Array, options: Dictionary, duration: float) -> void:
+	if skeleton.is_empty() or not skeleton[0].has("layer"):
+		return
+	var head := {}
+	for a: Dictionary in skeleton:
+		if a.time_sec < 0.0 or a.time_sec > duration - 0.18 or a.time_sec > skeleton[0].time_sec + 0.35:
+			break
+		if a.masked or a.confidence < 0.45 or a.salience < 0.45 or a.role == "UNKNOWN":
+			continue
+		head = a
+		break
+	if head.is_empty():
+		return
+	var t := float(head.time_sec)
+	var gap := maxf(options.min_global_gap_ms * 0.001, SEPARATION[options.difficulty])
+	while not groups.is_empty():
+		var g: Dictionary = groups[0]
+		if g.time >= t + gap - 0.001:
+			break
+		if g.get("pattern", "") in ["transfer", "roll"]:
+			return
+		if absf(g.time - t) <= 0.045 and g.get("source_event_index", -1) == head.event_id:
+			return
+		if g.time < t - 0.045 and g.get("source_event_index", -1) >= 0:
+			return
+		groups.pop_front()
+	var tap := _make_tap(head, t)
+	tap.source_event_index = head.event_id
+	tap.mapping_reason = "first_attack"
+	groups.push_front(tap)
+
+
 # Recover a missing musical cue only inside a playable gap. Pauses without
 # a trustworthy native attack are left alone, including quiet phrase tails.
 static func weave(groups: Array, skeleton: Array, options: Dictionary, beat: float, duration: float,
