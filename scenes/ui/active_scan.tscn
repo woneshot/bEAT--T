@@ -1,0 +1,79 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/scan/active_scan.gd" id="1_field"]
+[ext_resource type="Script" path="res://scripts/ui/scan/channels.gd" id="2_channels"]
+[ext_resource type="Script" path="res://scripts/ui/scan/notes.gd" id="3_notes"]
+[ext_resource type="Script" path="res://scripts/ui/scan/scan_line.gd" id="4_line"]
+[ext_resource type="Script" path="res://scripts/ui/scan/key_pad.gd" id="5_key"]
+
+[node name="ActiveScan" type="Node2D"]
+script = ExtResource("1_field")
+preview_notes = Array[Vector4]([Vector4(0.16, 0, 1.6, 0.32), Vector4(0.58, 1, 0.34, 0.54), Vector4(1.12, 1, 0, 0.2), Vector4(1.29, 1, 0, 0.43), Vector4(1.46, 1, 0, 0.66), Vector4(1.63, 1, 0, 0.82), Vector4(2.08, 0, 0, 0.32), Vector4(2.08, 1, 0, 0.68), Vector4(2.34, 0, 0, 0.58), Vector4(2.34, 1, 0, 0.42), Vector4(2.6, 0, 0, 0.8), Vector4(2.6, 1, 0, 0.2), Vector4(3.15, 0, 0.65, 0.5), Vector4(3.15, 1, 0.65, 0.5)])
+
+[node name="Field" type="Control" parent="."]
+custom_minimum_size = Vector2(560, 360)
+offset_left = 360.0
+offset_top = 166.0
+offset_right = 1560.0
+offset_bottom = 866.0
+mouse_filter = 2
+
+[node name="PreviewGlass" type="ColorRect" parent="Field"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+color = Color(0.055, 0.13, 0.21, 1)
+
+[node name="Channels" type="Control" parent="Field"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("2_channels")
+
+[node name="Notes" type="Control" parent="Field"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("3_notes")
+
+[node name="ScanLine" type="Control" parent="Field"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+script = ExtResource("4_line")
+
+[node name="KeyF" type="Control" parent="."]
+offset_left = 610.0
+offset_top = 884.0
+offset_right = 690.0
+offset_bottom = 936.0
+mouse_filter = 2
+script = ExtResource("5_key")
+lane = 0
+accent = Color(0.278431, 0.72549, 1.0, 1)
+
+[node name="KeyJ" type="Control" parent="."]
+offset_left = 1230.0
+offset_top = 884.0
+offset_right = 1310.0
+offset_bottom = 936.0
+mouse_filter = 2
+script = ExtResource("5_key")
+lane = 1
+accent = Color(0.380392, 0.831373, 0.937255, 1)

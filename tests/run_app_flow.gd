@@ -282,21 +282,28 @@ func _run() -> void:
 		"pausing preserves the approach clock")
 	_check(countdown_initial > 2.5 and countdown_initial <= 3.001, "countdown starts at 3 seconds (%.2f)" % countdown_initial)
 	_check(main.get("_session") != null, "game session is created on PLAY")
+	var scan_scene = main.get_node("ActiveScan")
+	var scan_view = scan_scene.frame
+	_check(scan_scene.visible and not scan_scene.get_node("Field/PreviewGlass").visible, "Player uses live glass")
+	_check(scan_view.session == main._session and scan_view.field_size == scan_scene.field.size, "Shared scan display geometry")
+	_check(main.get_node("Music") == audio and main.get_node("TrackPicker").filters.size() == 3, "Scene owns audio and format picker")
 	var obstacles: Array[Vector2] = [Vector2(300, 0), Vector2(208, 0)]
-	var shifted := float(main.call("_clear_note_x", 300.0, 0.0, obstacles))
+	var shifted := float(scan_view.clear_note_x(300.0, 0.0, obstacles))
 	_check(shifted == 392.0, "overlapping heads move to nearest free slot in same half")
-	_check(main.call("_clear_note_x", 450.0, 0.0, obstacles) == 450.0, "clear heads keep authored position")
+	_check(scan_view.clear_note_x(450.0, 0.0, obstacles) == 450.0, "clear heads keep authored position")
 	_check(main.call("_timing_hint", {"grade": "good", "delta_ms": -61.0}) == "   EARLY 61 ms", "early feedback")
 	_check(main.call("_timing_hint", {"grade": "hit", "delta_ms": 100.0}) == "   LATE 100 ms", "late feedback")
 	_check(main.call("_timing_hint", {"grade": "good", "delta_ms": 0.0}) == "", "no false timing for automatic judgments")
 	var test_lock := {"time_sec": 0.5, "duration_sec": 2.0, "pattern": "lock"}
 	for t: float in [0.25, 0.5, 1.0, 1.5, 2.5, 2.8]:
 		main._song_time_sec = t
-		_check(is_equal_approx(main._lock_progress(test_lock), clampf((t - 0.5) * 0.5, 0.0, 1.0)),
+		main._present_field()
+		_check(is_equal_approx(scan_view.lock_progress(test_lock), clampf((t - 0.5) * 0.5, 0.0, 1.0)),
 			"lock progress follows audio over every reversal")
 	main._update_lead_in()
-	var cached_groups: Array = main.get("_session_groups")
-	var cached_notes: Dictionary = main.get("_note_by_id")
+	main._present_field()
+	var cached_groups: Array = scan_view.session_groups
+	var cached_notes: Dictionary = scan_view.note_by_id
 	var active_session: RefCounted = main.get("_session")
 	_check(not backdrop.visible and not backdrop.is_processing(), "menu artwork sleeps during gameplay")
 	_check(stage.visible, "live stage appears at countdown")
@@ -305,9 +312,9 @@ func _run() -> void:
 	var heads_inside := true
 	var scan_aligned := true
 	for note: Dictionary in active_session.notes:
-		var pos: Vector2 = main.call("_note_screen_position", note, active_session.timeline)
-		var y: float = active_session.timeline.line_y(note.time_sec, main.SCAN_TOP, main.SCAN_BOTTOM)
-		heads_inside = heads_inside and main.FIELD_RECT.grow(-main.NOTE_RADIUS).has_point(pos)
+		var pos: Vector2 = scan_view.note_screen_position(note, active_session.timeline)
+		var y: float = active_session.timeline.line_y(note.time_sec, scan_view.top, scan_view.bottom)
+		heads_inside = heads_inside and scan_view.rect.grow(-scan_view.radius).has_point(pos)
 		scan_aligned = scan_aligned and is_equal_approx(pos.y, y)
 	_check(heads_inside, "full-size note heads fit inside the stage even near turns")
 	_check(scan_aligned, "scan passes through each note center at its scheduled time")
@@ -315,7 +322,7 @@ func _run() -> void:
 		not cached_groups.is_empty() and cached_notes.size() == active_session.notes.size(),
 		"play start precomputes note and HUD group caches"
 	)
-	var cached_next: Dictionary = main.call("_next_pending_group")
+	var cached_next: Dictionary = scan_view.next_pending_group()
 	_check(
 		int(cached_next.get("group_index", -1)) >= 0 and not (cached_next.get("notes", []) as Array).is_empty(),
 		"cached HUD queue finds the next pending group"

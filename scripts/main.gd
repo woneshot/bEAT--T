@@ -13,9 +13,10 @@ const Library = preload("res://scripts/audio/track_library.gd")
 const ParallaxBackdrop = preload("res://scripts/ui/parallax_backdrop.gd")
 const HubScript = preload("res://scripts/ui/hub.gd")
 
-const FIELD_RECT := Rect2(360.0, 166.0, 1200.0, 700.0)
-const HALF_WIDTH := 600.0
-const NOTE_X_MARGIN_RATIO := 0.20
+const ActiveScan = preload("res://scripts/ui/scan/active_scan.gd")
+@onready var _scan: ActiveScan = $ActiveScan
+@onready var _audio: AudioStreamPlayer = $Music
+@onready var _file_dialog: FileDialog = $TrackPicker
 
 const RETRY_BUTTON := Rect2(650.0, 850.0, 280.0, 72.0)
 const MENU_BUTTON := Rect2(990.0, 850.0, 280.0, 72.0)
@@ -27,28 +28,10 @@ const OPTION_ROW_COUNT := 3
 const COLOR_PINK := Color("#ff4fa3")
 const COLOR_PINK_LIGHT := Color("#ffd0e8")
 const COLOR_GOLD := Color("#ffd166")
-const LOCK_BODY := Color("#ffb119")
-const LOCK_LIGHT := Color("#fff1a1")
 const COLOR_CYAN := Color("#75e6ff")
 const COLOR_MISS := Color("#ff667d")
 const COLOR_GOOD := Color("#fff0b8")
 const StageSkin = preload("res://scripts/ui/stage_skin.gd")
-const SIDE_COLORS := StageSkin.CHANNELS
-
-# Direction colors are independent of hand, with arrows for redundant contrast.
-const NOTE_RADIUS := 38.0
-# One shared projection for scan, heads, holds, rolls and spacing at turnarounds.
-const SCAN_TOP := FIELD_RECT.position.y + NOTE_RADIUS + 14.0
-const SCAN_BOTTOM := FIELD_RECT.end.y - NOTE_RADIUS - 14.0
-const COLOR_NOTE_UP := Color("#32efac")
-const COLOR_NOTE_UP_LIGHT := Color("#ccffe0")
-const COLOR_NOTE_DOWN := Color("#23aaff")
-const COLOR_NOTE_DOWN_LIGHT := Color("#c0edff")
-const COLOR_NOTE_EDGE := Color("#041020")
-# Distant small balls recede toward a muted neutral tone so dense high-speed
-# charts stay readable; full saturation returns as the note approaches the line.
-const NOTE_FAR_TONE := Color("#506980")
-const NOTE_FAR_LIGHT := Color("#92aabd")
 const Recorder = preload("res://scripts/ui/video_recorder.gd")
 var _video: Recorder
 var _record_requested := false
@@ -58,14 +41,6 @@ const Practice = preload("res://scripts/gameplay/practice.gd")
 var _practice := Practice.new()
 var _library_poll := 0.0
 var _local_paths := PackedStringArray()
-const NOTE_VIVID_RAMP_END := 0.68
-const HOLD_TRACK_EDGE_WIDTH := 28.0
-const HOLD_TRACK_BODY_WIDTH := 18.0
-const HOLD_TRACK_CORE_WIDTH := 5.0
-const HOLD_RELEASE_RADIUS := 19.0
-const HOLD_CURSOR_RADIUS := 16.0
-const COLOR_ROLL_CHARGE := Color("#ffd166")
-
 enum ScreenState { MENU, PLAYING, PAUSED, RESULT, COUNTDOWN }
 
 var _skin := StageSkin.new(self)
@@ -79,8 +54,6 @@ var _screen := ScreenState.MENU
 var _chart: Dictionary = {}
 var _analysis: Dictionary = {}
 var _session: RefCounted = null
-var _audio: AudioStreamPlayer
-var _file_dialog: FileDialog
 var _error_message := ""
 var _is_analyzing := false
 var _loaded_track_path := ""
@@ -103,15 +76,6 @@ var _lane_down: Array[bool] = [false, false]
 var _lane_flash_until: Array[float] = [0.0, 0.0]
 var _anim_time := 0.0
 var _finish_timer := 0.0
-var _session_groups: Array[Dictionary] = []
-var _note_by_id: Dictionary = {}
-var _group_index_by_note_id: Dictionary = {}
-const Chains = preload("res://scripts/ui/chain_layout.gd")
-var _display_x: Dictionary = {}
-var _hold_notes: Array[Dictionary] = []
-var _chord_partner_by_id: Dictionary = {}
-var _transfer_target_by_id: Dictionary = {}
-var _hud_group_cursor := 0
 var _panel_style_cache: Dictionary = {}
 var _analysis_cache: Dictionary = {}
 var _event_graph_cache: Dictionary = {}
@@ -128,7 +92,7 @@ var _debug_overlay_enabled := false
 
 func _ready() -> void:
 	_configure_startup_window()
-	_stage.align_field(FIELD_RECT)
+	_stage.align_field(_scan.field.get_rect())
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_backdrop.parallax_strength = Settings.PARALLAX_STRENGTH
 	_backdrop.menu_animation_fps = Settings.PARALLAX_MENU_FPS
@@ -139,9 +103,7 @@ func _ready() -> void:
 	_speed = Settings.load_speed(_difficulty)
 	_menu_tracks = Library.build_menu_tracks()
 	_local_paths = Library.local_files()
-	_audio = AudioStreamPlayer.new()
-	add_child(_audio)
-	_setup_file_dialog()
+	_file_dialog.file_selected.connect(_on_track_file_selected)
 	_connect_hub_signals()
 	_hub.visible = _screen == ScreenState.MENU
 	_refresh_hub()
@@ -172,6 +134,7 @@ func _refresh_hub() -> void:
 		queue_redraw()
 	_backdrop.visible = _hub.visible
 	_stage.visible = not _hub.visible
+	_present_field()
 	_backdrop.set_process(_hub.visible and _backdrop.enabled)
 	if not _hub.visible:
 		return
@@ -268,20 +231,6 @@ func _toggle_fullscreen() -> void:
 		window.mode = Window.MODE_WINDOWED
 	else:
 		window.mode = Window.MODE_FULLSCREEN
-
-
-func _setup_file_dialog() -> void:
-	_file_dialog = FileDialog.new()
-	_file_dialog.file_mode = FileDialog.FILE_MODE_OPEN_FILE
-	_file_dialog.access = FileDialog.ACCESS_FILESYSTEM
-	_file_dialog.filters = PackedStringArray([
-		"*.mp3 ; MP3 audio",
-		"*.wav ; WAV audio",
-		"*.ogg ; OGG audio",
-	])
-	_file_dialog.title = "Choose music track (MP3 / WAV / OGG)"
-	_file_dialog.file_selected.connect(_on_track_file_selected)
-	add_child(_file_dialog)
 
 
 func _open_track_dialog() -> void:
@@ -602,62 +551,11 @@ func _cycle_option(row: int, direction: int) -> void:
 
 
 func _clear_session_cache() -> void:
-	_session_groups.clear()
-	_note_by_id.clear()
-	_group_index_by_note_id.clear()
-	_display_x.clear()
-	_hold_notes.clear()
-	_chord_partner_by_id.clear()
-	_transfer_target_by_id.clear()
-	_hud_group_cursor = 0
+	_scan.frame.clear()
 
 
 func _build_session_cache() -> void:
-	_clear_session_cache()
-	if _session == null:
-		return
-	Chains.plan(_session.notes, _session.timeline)
-	var nearby: Array[Dictionary] = []
-	for note_v: Variant in _session.notes:
-		var note: Dictionary = note_v
-		var note_id := String(note["id"])
-		_note_by_id[note_id] = note
-		if not (_session.roll_input_mode == "hold_both" and note.get("pattern", "") == "roll"):
-			_place_note(note, nearby)
-		if String(note["type"]) == "hold":
-			_hold_notes.append(note)
-		var note_time := float(note["time_sec"])
-		if _session_groups.is_empty() or absf(note_time - float(_session_groups.back()["time_sec"])) >= 0.0015:
-			_session_groups.append({"time_sec": note_time, "notes": [note]})
-		else:
-			(_session_groups.back()["notes"] as Array).append(note)
-		_group_index_by_note_id[note_id] = _session_groups.size() - 1
-	for group_v: Variant in _session_groups:
-		var group: Dictionary = group_v
-		var group_notes: Array = group["notes"]
-		if group_notes.size() != 2:
-			continue
-		var first: Dictionary = group_notes[0]
-		var second: Dictionary = group_notes[1]
-		if (
-			String(first["type"]) == "tap"
-			and String(second["type"]) == "tap"
-			and int(first["lane"]) != int(second["lane"])
-		):
-			_chord_partner_by_id[String(first["id"])] = second
-			_chord_partner_by_id[String(second["id"])] = first
-	for note_v: Variant in _hold_notes:
-		var note: Dictionary = note_v
-		if note.get("transfer_role") != "out" and String(note.get("pattern", "")) != "transfer":
-			continue
-		var end_time := float(note["time_sec"]) + float(note["duration_sec"])
-		for other_v: Variant in _hold_notes:
-			var other: Dictionary = other_v
-			if String(other["id"]) == String(note["id"]) or int(other["lane"]) == int(note["lane"]):
-				continue
-			if absf(float(other["time_sec"]) - end_time) < 0.0015:
-				_transfer_target_by_id[String(note["id"])] = other
-				break
+	_scan.bind(_session, _difficulty)
 
 
 func _start_game() -> void:
@@ -1093,7 +991,15 @@ func _process(delta: float) -> void:
 				_complete_section()
 			else:
 				_finish_game()
+	_present_field()
 	queue_redraw()
+
+
+func _present_field() -> void:
+	_scan.visible = _screen != ScreenState.MENU and not _stage.minimized and _session != null
+	if _scan.visible:
+		_scan.transform = _stage.window_transform
+		_scan.present(_song_time_sec, _anim_time, _lane_down, _lane_flash_until, _backdrop.enabled)
 
 
 func _draw() -> void:
@@ -1133,364 +1039,7 @@ func _draw_gameplay() -> void:
 	_skin.draw_stage()
 	if _stage.maximized:
 		_skin.draw_inspectors(_chart, _session, roundi(_offset_ms))
-	_draw_field()
 	_draw_hud(hit)
-
-
-func _draw_field() -> void:
-	var timeline: ScanTimeline = _session.timeline
-	var current_pass: int = timeline.pass_index_for_time(_song_time_sec)
-	var field_left: float = FIELD_RECT.position.x
-	var field_top: float = FIELD_RECT.position.y
-	var field_bottom: float = FIELD_RECT.end.y
-	var field_right: float = FIELD_RECT.end.x
-	var mid_x: float = field_left + HALF_WIDTH
-	var next_group: Dictionary = _next_pending_group()
-	var next_lanes: Array[bool] = _group_lane_flags(next_group)
-	var next_pulse: float = 0.5 + 0.5 * sin(_anim_time * 7.0)
-	var transfer_hint := _active_transfer_hint()
-	var transfer_target_lane := int(transfer_hint.get("to", -1))
-	var active_roll: Dictionary = _session.active_roll_chain()
-	var roll_hold_active := not active_roll.is_empty()
-	var next_has_roll := false
-	for note_v: Variant in next_group.get("notes", []):
-		if String((note_v as Dictionary).get("pattern", "")) == "roll":
-			next_has_roll = true
-			break
-	var roll_hold_prompt := roll_hold_active or next_has_roll
-	if roll_hold_active:
-		next_lanes[0] = true
-		next_lanes[1] = true
-		transfer_target_lane = -1
-
-	var inset := 4.0
-	var half_height := FIELD_RECT.size.y - inset * 2.0
-	var left_press := clampf((_lane_flash_until[0] - _anim_time) / 0.16, 0.0, 1.0)
-	var right_press := clampf((_lane_flash_until[1] - _anim_time) / 0.16, 0.0, 1.0)
-	var left_alpha := 0.105 + 0.055 * left_press + (0.05 if _lane_down[0] else 0.0) + (0.035 * next_pulse if next_lanes[0] else 0.0)
-	var right_alpha := 0.105 + 0.055 * right_press + (0.05 if _lane_down[1] else 0.0) + (0.035 * next_pulse if next_lanes[1] else 0.0)
-	_draw_soft_half(Rect2(field_left + inset, field_top + inset, HALF_WIDTH - inset, half_height), SIDE_COLORS[0], left_alpha, true)
-	_draw_soft_half(Rect2(mid_x, field_top + inset, HALF_WIDTH - inset, half_height), SIDE_COLORS[1], right_alpha, false)
-
-	# Gentle central seam: soft glow fading to each side plus a thin translucent line.
-	_draw_center_glow(Vector2(mid_x, field_top + inset), Vector2(mid_x, field_bottom - inset), 34.0)
-	draw_line(Vector2(mid_x, field_top + 15.0), Vector2(mid_x, field_bottom - 15.0), Color(1.0, 0.88, 0.95, 0.16), 2.0, true)
-
-	# Pressed half response while a key is physically held.
-	for lane in Rules.LANE_COUNT:
-		if _lane_down[lane]:
-			var half_x := field_left + float(lane) * HALF_WIDTH
-			draw_rect(Rect2(half_x + 7.0, field_top + 7.0, HALF_WIDTH - 14.0, FIELD_RECT.size.y - 14.0), Color(SIDE_COLORS[lane], 0.05), true)
-
-	var hold_both_rolls := _session != null and String(_session.roll_input_mode) == "hold_both"
-
-	# Far notes are drawn first and kept muted; scale, saturation and opacity all
-	# peak when the line crosses the centre so crowded fast charts stay readable.
-	var visible_notes: Array[Dictionary] = []
-	var notes: Array = _session.notes
-	var appear_window := float(Settings.NOTE_LEAD[_difficulty]) + 0.001
-	var window_start := maxf(0.0, _song_time_sec - Rules.HIT_WINDOW_MS / 1000.0 - 0.05)
-	var scan_index := _lower_bound_note_time(notes, window_start)
-	while scan_index < notes.size():
-		var note: Dictionary = notes[scan_index]
-		scan_index += 1
-		var note_time := float(note["time_sec"])
-		if note_time > _song_time_sec + appear_window:
-			break
-		if String(note["state"]) != "pending":
-			continue
-		if hold_both_rolls and String(note.get("pattern", "")) == "roll":
-			continue
-		visible_notes.append({
-			"note": note,
-			"state": "pending",
-			"remaining": maxf(0.0, note_time - _song_time_sec),
-			"lane": int(note["lane"]),
-		})
-	for hold_note: Dictionary in _hold_notes:
-		if String(hold_note["state"]) == "holding":
-			visible_notes.append({
-				"note": hold_note,
-				"state": "holding",
-				"remaining": 0.0,
-				"lane": int(hold_note["lane"]),
-			})
-	if hold_both_rolls:
-		_append_dual_holds(visible_notes, timeline, appear_window)
-	visible_notes.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		var a_hold := String(a["state"]) == "holding"
-		var b_hold := String(b["state"]) == "holding"
-		if a_hold != b_hold:
-			return not a_hold
-		if is_equal_approx(float(a["remaining"]), float(b["remaining"])):
-			return int(a["lane"]) < int(b["lane"])
-		return float(a["remaining"]) > float(b["remaining"])
-	)
-	# Connections always sit behind heads, including earlier and later passes.
-	# Draw the next rail softly behind the active one, before either head.
-	var locks := [{}, {}]
-	for item: Dictionary in visible_notes:
-		if item.note.get("pattern") == "lock":
-			var previous: Dictionary = locks[item.lane]
-			if not previous.is_empty():
-				var ready := clampf(1.0 - previous.remaining / appear_window, 0.0, 1.0)
-				_skin.draw_lock_track(FIELD_RECT, _note_x_for(previous.note), ready * 0.35, false)
-			locks[item.lane] = item
-	for item: Dictionary in locks:
-		if not item.is_empty():
-			var alpha := _note_appear_alpha(clampf(1.0 - item.remaining / appear_window, 0.0, 1.0))
-			_skin.draw_lock_track(FIELD_RECT, _note_x_for(item.note), alpha, item.state == "holding")
-	for entry in visible_notes:
-		var head: Dictionary = entry.note
-		if head.lane != 0 or head.type != "tap" or entry.state != "pending":
-			continue
-		var partner := _chord_partner(head)
-		if not partner.is_empty() and partner.state == "pending":
-			var progress := clampf(1.0 - float(entry.remaining) / appear_window, 0.0, 1.0)
-			_draw_chord_link(_note_screen_position(head, timeline), _note_screen_position(partner, timeline), _note_appear_alpha(progress), progress)
-	for entry_v: Variant in visible_notes:
-		var entry: Dictionary = entry_v
-		var note: Dictionary = entry["note"]
-		var note_state := String(entry["state"])
-		var note_time := float(note["time_sec"])
-		var remaining := float(entry["remaining"])
-		var pass_index := int(note["pass_index"])
-		var line_up := not timeline.is_downward(pass_index)
-		var tone: Color = COLOR_NOTE_UP if line_up else COLOR_NOTE_DOWN
-		var tone_light: Color = COLOR_NOTE_UP_LIGHT if line_up else COLOR_NOTE_DOWN_LIGHT
-		var note_pos := _note_screen_position(note, timeline)
-		var is_hold := String(note["type"]) == "hold"
-		var pattern := String(note.get("pattern", ""))
-		if pattern == "lock":
-			tone = LOCK_BODY
-			tone_light = LOCK_LIGHT
-		var grow := 1.0
-		if note_state == "pending":
-			grow = clampf(1.0 - remaining / maxf(float(Settings.NOTE_LEAD[_difficulty]), 0.001), 0.0, 1.0)
-		var scale := lerpf(Settings.NOTE_START_SCALE, 1.0, grow)
-		var vivid := 1.0 if note_state == "holding" else _note_vividness(grow)
-		var appear_alpha := 1.0 if note_state == "holding" else _note_appear_alpha(grow)
-		var tone_now := _note_tone(tone, vivid, false)
-		var tone_light_now := _note_tone(tone_light, vivid, true)
-		var radius := NOTE_RADIUS * scale
-		var delta_sec := _song_time_sec - note_time
-		if is_hold:
-			if pattern != "lock":
-				_draw_hold_rail(note, timeline, tone, tone_light, note_state, appear_alpha, scale, vivid)
-			if pattern == "transfer" or note.get("transfer_role") == "out":
-				var transfer_target := _transfer_target(note)
-				if not transfer_target.is_empty():
-					var tail_pos := _hold_position_at_time(note, timeline, note_time + float(note["duration_sec"]))
-					_draw_transfer_link(tail_pos, _note_screen_position(transfer_target, timeline), appear_alpha, vivid)
-		# A held note is represented by its rail, cursor and release target; the
-		# original head ball disappears once the scan line has passed it.
-		if note_state == "holding":
-			continue
-		if pattern == "lock":
-			_skin.draw_gem(note_pos, radius, tone_now, tone_light_now, appear_alpha, vivid, absf(delta_sec) * 1000.0)
-			_skin.draw_armed_hold(note_pos, radius, appear_alpha)
-			continue
-		_draw_note_ball(
-			note_pos,
-			radius,
-			tone_now,
-			tone_light_now,
-			appear_alpha,
-			vivid,
-			scale,
-			delta_sec,
-			is_hold,
-			int(note["lane"]) if pattern == "roll" else -1,
-			line_up
-		)
-		if is_hold and remaining > 0.0 and _lane_down[int(note["lane"])]:
-			_skin.draw_armed_hold(note_pos, radius, appear_alpha)
-	# Short hit/miss rings are drawn under the scan line so the line stays unobscured.
-	var recent: Array = _session.recent_judgments
-	var drawn_effects := {}
-	for judgment_index in range(recent.size() - 1, -1, -1):
-		var judgment: Dictionary = recent[judgment_index]
-		var resolved_at := float(judgment.get("time_sec", -1.0))
-		if resolved_at < 0.0 or _song_time_sec < resolved_at:
-			continue
-		if _song_time_sec - resolved_at > 0.30:
-			break
-		var note_id := String(judgment.get("note_id", ""))
-		if drawn_effects.has(note_id):
-			continue
-		var note: Dictionary = _note_by_id.get(note_id, {})
-		if note.is_empty():
-			continue
-		var state := String(note["state"])
-		if state != "hit" and state != "miss":
-			continue
-		if hold_both_rolls and String(note.get("pattern", "")) == "roll":
-			continue
-		drawn_effects[note_id] = true
-		var age := clampf((_song_time_sec - resolved_at) / 0.30, 0.0, 1.0)
-		var note_pos := _note_screen_position(note, timeline)
-		if String(note["type"]) == "hold":
-			var effect_time := clampf(
-				resolved_at,
-				float(note["time_sec"]),
-				float(note["time_sec"]) + float(note["duration_sec"])
-			)
-			note_pos = _hold_position_at_time(note, timeline, effect_time)
-		var color := COLOR_MISS if state == "miss" else _grade_color(String(note["grade"]))
-		if _backdrop.enabled and state != "miss":
-			_skin.draw_hit(note_pos, color, age)
-		var ring_radius := lerpf(NOTE_RADIUS + 4.0, NOTE_RADIUS + 24.0, age)
-		draw_arc(note_pos, ring_radius, 0.0, TAU, 48, Color(color, (1.0 - age) * 0.9), 5.0 * (1.0 - age) + 2.0, true)
-
-	# High-contrast scan line across both halves.
-	var line_y: float = timeline.line_y(_song_time_sec, SCAN_TOP, SCAN_BOTTOM)
-	_skin.draw_scan(FIELD_RECT, line_y, timeline.is_downward(current_pass))
-	for item: Dictionary in locks:
-		if item.get("state") == "holding":
-			var pos := Vector2(_note_x_for(item.note), line_y)
-			_skin.draw_gem(pos, NOTE_RADIUS, LOCK_BODY, LOCK_LIGHT, 1.0, 1.0, 0.0)
-			_skin.draw_lock_progress(pos, NOTE_RADIUS, _lock_progress(item.note))
-
-	# Big F / J pads under each half.
-	for lane in Rules.LANE_COUNT:
-		_draw_key_pad(lane, bool(next_lanes[lane]), next_pulse, lane == transfer_target_lane, roll_hold_prompt)
-
-
-func _draw_soft_half(rect: Rect2, color: Color, outer_alpha: float, outer_on_left: bool) -> void:
-	var outer := Color(color, outer_alpha)
-	var center := Color(color, outer_alpha * 0.16)
-	var points := PackedVector2Array([
-		rect.position,
-		Vector2(rect.end.x, rect.position.y),
-		rect.end,
-		Vector2(rect.position.x, rect.end.y),
-	])
-	if outer_on_left:
-		draw_polygon(points, PackedColorArray([outer, center, center, outer]))
-	else:
-		draw_polygon(points, PackedColorArray([center, outer, outer, center]))
-
-
-func _draw_center_glow(top: Vector2, bottom: Vector2, half_width: float) -> void:
-	var glow := Color(1.0, 0.9, 0.97, 0.06)
-	var clear := Color(1.0, 0.9, 0.97, 0.0)
-	draw_polygon(
-		PackedVector2Array([
-			Vector2(top.x - half_width, top.y),
-			top,
-			bottom,
-			Vector2(bottom.x - half_width, bottom.y),
-		]),
-		PackedColorArray([clear, glow, glow, clear])
-	)
-	draw_polygon(
-		PackedVector2Array([
-			top,
-			Vector2(top.x + half_width, top.y),
-			Vector2(bottom.x + half_width, bottom.y),
-			bottom,
-		]),
-		PackedColorArray([glow, clear, clear, glow])
-	)
-
-
-func _lock_progress(note: Dictionary) -> float:
-	return clampf((_song_time_sec - float(note.time_sec)) / maxf(0.001, note.duration_sec), 0.0, 1.0)
-
-
-func _draw_key_pad(
-	lane: int,
-	next_lane: bool,
-	next_pulse: float,
-	switch_target: bool = false,
-	hold_roll: bool = false
-) -> void:
-	var press_glow := clampf((_lane_flash_until[lane] - _anim_time) / 0.16, 0.0, 1.0)
-	var held := _lane_down[lane]
-	var glow := maxf(press_glow, 0.72 if held else 0.0)
-	if switch_target:
-		next_lane = true
-	if next_lane:
-		glow = maxf(glow, 0.34 + 0.24 * next_pulse)
-	var tag := "HOLD" if hold_roll else ("SWITCH" if switch_target else "NEXT")
-	for note: Dictionary in _hold_notes:
-		if note.lane == lane and note.state == "holding" and note.pattern == "lock":
-			var left := 1.0 - _lock_progress(note)
-			_skin.draw_pad(lane, Rules.LANE_KEYS[lane], "LOCK", glow, held, clampf(left, 0, 1))
-			return
-	_skin.draw_pad(lane, String(Rules.LANE_KEYS[lane]), tag if next_lane else "", glow, held)
-
-
-func _lower_bound_note_time(notes: Array, time_sec: float) -> int:
-	var low := 0
-	var high := notes.size()
-	while low < high:
-		var middle := (low + high) >> 1
-		if float((notes[middle] as Dictionary)["time_sec"]) < time_sec:
-			low = middle + 1
-		else:
-			high = middle
-	return low
-
-
-# Place once per session so heads, rails, links and judgment rings stay aligned.
-func _place_note(note: Dictionary, nearby: Array[Dictionary]) -> void:
-	var t := float(note["time_sec"])
-	var lane := int(note["lane"])
-	var y: float = _session.timeline.note_y(note, SCAN_TOP, SCAN_BOTTOM)
-	var obstacles: Array[Vector2] = []
-	for i in range(nearby.size() - 1, -1, -1):
-		var old := nearby[i]
-		if t > float(old["end"]) + float(Settings.NOTE_LEAD[_difficulty]) + Rules.HIT_WINDOW_MS / 1000.0:
-			nearby.remove_at(i)
-		elif int(old["lane"]) == lane:
-			var dy := 0.0 if bool(old["hold"]) or note.type == "hold" else absf(y - float(old["y"]))
-			obstacles.append(Vector2(float(old["x"]), dy))
-	var left := FIELD_RECT.position.x + lane * HALF_WIDTH
-	var x := _clear_note_x(_note_x_for(note), left, obstacles)
-	_display_x[String(note["id"])] = x
-	nearby.append({"lane": lane, "x": x, "y": y, "hold": note["type"] == "hold",
-		"end": t + float(note.get("duration_sec", 0.0))})
-
-
-func _clear_note_x(preferred: float, left: float, obstacles: Array[Vector2]) -> float:
-	const GAP := 2.0 * (NOTE_RADIUS + 8.0)
-	var best := preferred
-	var best_clearance := -1.0
-	# Try the nearest free position first. Saturated rows use the widest gap.
-	for step in range(0, int(HALF_WIDTH / 4.0) + 1):
-		for sign_x: float in [-1.0, 1.0]:
-			var x := preferred + sign_x * step * 4.0
-			if x < left + GAP * 0.5 or x > left + HALF_WIDTH - GAP * 0.5:
-				continue
-			var clearance := GAP * GAP
-			for obstacle in obstacles:
-				clearance = minf(clearance, obstacle.distance_squared_to(Vector2(x, 0.0)))
-			if clearance >= GAP * GAP:
-				return x
-			if clearance > best_clearance:
-				best = x
-				best_clearance = clearance
-	return best
-
-
-func _note_x_for(note: Dictionary) -> float:
-	var id := String(note.get("id", ""))
-	if _display_x.has(id):
-		return float(_display_x[id])
-	var lane := clampi(int(note.get("lane", 0)), 0, Rules.LANE_COUNT - 1)
-	if note.has("chain_width"):
-		return FIELD_RECT.get_center().x + (-1 if lane == 0 else 1) * HALF_WIDTH * maxf(0.09, float(note.chain_width))
-	var half_left := FIELD_RECT.position.x + float(lane) * HALF_WIDTH
-	var offset := clampf(float(note.get("x_offset", 0.5)), 0.0, 1.0)
-	var span := 1.0 - 2.0 * NOTE_X_MARGIN_RATIO
-	return half_left + HALF_WIDTH * (NOTE_X_MARGIN_RATIO + span * offset)
-
-
-func _note_screen_position(note: Dictionary, timeline: ScanTimeline) -> Vector2:
-	var x := _note_x_for(note)
-	var y := timeline.note_y(note, SCAN_TOP, SCAN_BOTTOM)
-	return Vector2(x, y)
 
 
 func _timing_hint(judgment: Dictionary) -> String:
@@ -1498,554 +1047,6 @@ func _timing_hint(judgment: Dictionary) -> String:
 	if judgment.get("grade", "") not in ["good", "hit"] or is_zero_approx(delta):
 		return ""
 	return "   %s %d ms" % ["EARLY" if delta < 0 else "LATE", roundi(absf(delta))]
-
-
-func _note_vividness(grow: float) -> float:
-	return smoothstep(0.0, NOTE_VIVID_RAMP_END, clampf(grow, 0.0, 1.0))
-
-
-func _note_appear_alpha(grow: float) -> float:
-	var clean_grow := clampf(grow, 0.0, 1.0)
-	var fade_in := smoothstep(0.0, 0.08, clean_grow)
-	var presence := lerpf(float(Settings.NOTE_OPACITY[_difficulty]), 1.0, smoothstep(0.22, 0.73, clean_grow))
-	return fade_in * presence
-
-
-func _note_tone(tone: Color, vivid: float, light: bool) -> Color:
-	var neutral := NOTE_FAR_LIGHT if light else NOTE_FAR_TONE
-	return neutral.lerp(tone, clampf(vivid, 0.0, 1.0))
-
-
-func _draw_note_ball(
-	position: Vector2,
-	radius: float,
-	tone_now: Color,
-	tone_light_now: Color,
-	alpha: float,
-	vivid: float,
-	scale: float,
-	delta_sec: float,
-	is_hold: bool,
-	roll_mark_lane: int = -1,
-	line_up: bool = false
-) -> void:
-	var delta_ms := absf(delta_sec) * 1000.0
-	_skin.draw_gem(position, radius, tone_now, tone_light_now, alpha, vivid, delta_ms)
-	if not is_hold and roll_mark_lane < 0:
-		var direction := -1.0 if line_up else 1.0
-		var tick := PackedVector2Array()
-		for point: Vector2 in [Vector2(-12, -5), Vector2(0, 6), Vector2(12, -5)]:
-			tick.append(position + point * Vector2(1, direction) * scale)
-		draw_polyline(tick, Color(COLOR_NOTE_EDGE, alpha * vivid * 0.86), 5 * scale, true)
-	if is_hold:
-		draw_circle(position, radius * 0.29, Color(COLOR_NOTE_EDGE, alpha * vivid), false, 4.0 * scale, true)
-	if roll_mark_lane >= 0:
-		_draw_roll_mark(position, roll_mark_lane, radius, alpha, vivid)
-
-
-func _hold_position_at_time(note: Dictionary, timeline: ScanTimeline, time_sec: float) -> Vector2:
-	var start_time := float(note["time_sec"])
-	var end_time := start_time + float(note["duration_sec"])
-	var clamped_time := clampf(time_sec, start_time, end_time)
-	var probe_time := maxf(start_time, clamped_time - 0.001)
-	var pass_index := timeline.pass_index_for_time(probe_time)
-	var y := timeline.y_for_time_in_pass(
-		clamped_time, pass_index, SCAN_TOP, SCAN_BOTTOM
-	)
-	return Vector2(_note_x_for(note), y)
-
-
-func _draw_hold_rail(
-	note: Dictionary,
-	timeline: ScanTimeline,
-	tone: Color,
-	tone_light: Color,
-	note_state: String,
-	alpha: float,
-	scale: float,
-	vivid: float
-) -> void:
-	var start_time := float(note["time_sec"])
-	var end_time := start_time + float(note["duration_sec"])
-	var start_pass := int(note["pass_index"])
-	var end_pass := start_pass
-	if end_time > float(timeline.passes[start_pass]["end_sec"]) + 0.0005:
-		end_pass = timeline.pass_index_for_time(end_time - 0.001)
-	var holding := note_state == "holding"
-	var current_pass := start_pass
-	if holding:
-		current_pass = clampi(
-			timeline.pass_index_for_time(_song_time_sec),
-			start_pass,
-			end_pass
-		)
-	var pass_start := float(timeline.passes[current_pass]["start_sec"])
-	var pass_end := float(timeline.passes[current_pass]["end_sec"])
-	var segment_start_time := clampf(_song_time_sec, start_time, end_time) if holding else maxf(start_time, pass_start)
-	var segment_end_time := minf(end_time, pass_end)
-	var final_segment := current_pass == end_pass
-	if current_pass != start_pass:
-		var line_up := not timeline.is_downward(current_pass)
-		tone = COLOR_NOTE_UP if line_up else COLOR_NOTE_DOWN
-		tone_light = COLOR_NOTE_UP_LIGHT if line_up else COLOR_NOTE_DOWN_LIGHT
-	var rail_scale := lerpf(0.78, 1.0, clampf(scale, 0.0, 1.0))
-	var body_color := _note_tone(tone, vivid, false)
-	var light_color := _note_tone(tone_light, vivid, true)
-	var edge_width := HOLD_TRACK_EDGE_WIDTH * rail_scale
-	var body_width := HOLD_TRACK_BODY_WIDTH * rail_scale
-	var core_width := HOLD_TRACK_CORE_WIDTH * rail_scale
-	var edge_alpha := (0.62 if holding else lerpf(0.48, 0.84, vivid)) * alpha
-	var body_alpha := (0.42 if holding else lerpf(0.34, 0.64, vivid)) * alpha
-	var core_alpha := (0.32 if holding else lerpf(0.40, 0.76, vivid)) * alpha
-	var x_pos := _note_x_for(note)
-	var field_top := SCAN_TOP
-	var field_bottom := SCAN_BOTTOM
-	var start_pos := Vector2(
-		x_pos,
-		timeline.y_for_time_in_pass(segment_start_time, current_pass, field_top, field_bottom)
-	)
-	var end_pos := Vector2(
-		x_pos,
-		timeline.y_for_time_in_pass(segment_end_time, current_pass, field_top, field_bottom)
-	)
-	# A consistent rounded capsule reads as one continuous hold lane instead of
-	# a wedge; the darker sleeve and light core keep it separate from the balls.
-	_draw_hold_track_segment(
-		start_pos,
-		end_pos,
-		edge_width,
-		body_width,
-		core_width,
-		Color(COLOR_NOTE_EDGE, edge_alpha),
-		Color(body_color, body_alpha),
-		Color(light_color, core_alpha)
-	)
-	var distance := start_pos.distance_to(end_pos)
-	if distance > 1.0:
-		for side: float in [-1.0, 1.0]:
-			var shift := Vector2(side * body_width * 0.55, 0)
-			draw_line(start_pos + shift, end_pos + shift, Color(light_color, 0.85 * alpha), 2.5, true)
-		var direction := start_pos.direction_to(end_pos)
-		var offset := fposmod(_song_time_sec * (155.0 if holding else 80.0), 45.0)
-		while offset < distance:
-			var p := start_pos + direction * offset
-			draw_polyline(PackedVector2Array([p - Vector2(7, 0), p + direction * 6, p + Vector2(7, 0)]),
-				Color(Color.WHITE, (0.94 if holding else 0.57) * alpha), 3.0, true)
-			offset += 45.0
-	var release_pulse := 0.0
-	var release_urgency := 0.0
-	var in_release_window := false
-	if holding and final_segment:
-		var to_end := end_time - _song_time_sec
-		release_urgency = clampf(1.0 - to_end / 0.45, 0.0, 1.0)
-		var release_hit_sec := GameRules.HOLD_RELEASE_HIT_WINDOW_MS / 1000.0
-		if to_end <= release_hit_sec and to_end >= -release_hit_sec:
-			in_release_window = true
-			release_pulse = 0.5 + 0.5 * sin(_anim_time * 20.0)
-	if final_segment:
-		_draw_hold_release_target(
-			end_pos,
-			scale,
-			body_color,
-			vivid,
-			alpha,
-			release_pulse,
-			release_urgency,
-			in_release_window
-		)
-	else:
-		var remaining_screens := end_pass - current_pass + 1
-		_draw_hold_continuation(
-			end_pos,
-			remaining_screens,
-			scale,
-			alpha,
-			timeline.is_downward(current_pass)
-		)
-	if holding:
-		_draw_hold_cursor(start_pos, body_color, light_color, 1.0)
-
-
-func _draw_hold_continuation(
-	position: Vector2,
-	remaining_screens: int,
-	scale: float,
-	alpha: float,
-	downward: bool
-) -> void:
-	var direction := 1.0 if downward else -1.0
-	var cue_color := Color(COLOR_GOLD.lerp(Color.WHITE, 0.25), 0.92 * alpha)
-	var base_y := position.y - direction * 28.0 * scale
-	for index in 2:
-		var tip_y := base_y + direction * (float(index) * 11.0 * scale + 8.0 * scale)
-		var tip := Vector2(position.x, tip_y)
-		var left := tip + Vector2(-9.0 * scale, -direction * 8.0 * scale)
-		var right := tip + Vector2(9.0 * scale, -direction * 8.0 * scale)
-		draw_polyline(
-			PackedVector2Array([left, tip, right]),
-			cue_color,
-			maxf(2.4, 3.2 * scale),
-			true
-		)
-	var label_y := position.y - 32.0 * scale if downward else position.y + 42.0 * scale
-	_draw_text(
-		Vector2(position.x + 22.0 * scale, label_y),
-		"HOLD x%d" % remaining_screens,
-		18,
-		Color(COLOR_GOLD, 0.94 * alpha)
-	)
-
-
-func _draw_hold_cursor(position: Vector2, body_color: Color, light_color: Color, alpha: float) -> void:
-	draw_circle(position, HOLD_CURSOR_RADIUS + 9.0, Color(body_color, 0.18 * alpha))
-	draw_circle(position, HOLD_CURSOR_RADIUS + 2.0, Color(COLOR_NOTE_EDGE, 0.95 * alpha))
-	draw_circle(position, HOLD_CURSOR_RADIUS - 3.0, Color(light_color, 0.98 * alpha))
-	draw_arc(
-		position,
-		HOLD_CURSOR_RADIUS + 2.0,
-		0.0,
-		TAU,
-		36,
-		Color(1.0, 0.99, 1.0, 0.88 * alpha),
-		2.8,
-		true
-	)
-	draw_circle(position, 4.5, Color(1.0, 1.0, 1.0, 0.98 * alpha))
-
-
-func _draw_hold_track_segment(
-	start_pos: Vector2,
-	end_pos: Vector2,
-	edge_width: float,
-	body_width: float,
-	core_width: float,
-	edge_color: Color,
-	body_color: Color,
-	core_color: Color
-) -> void:
-	var delta := end_pos - start_pos
-	if delta.length_squared() < 0.001:
-		return
-	draw_line(start_pos, end_pos, edge_color, edge_width, true)
-	draw_circle(start_pos, edge_width * 0.5, edge_color)
-	draw_circle(end_pos, edge_width * 0.5, edge_color)
-	draw_line(start_pos, end_pos, body_color, body_width, true)
-	draw_circle(start_pos, body_width * 0.5, body_color)
-	draw_circle(end_pos, body_width * 0.5, body_color)
-	draw_line(start_pos, end_pos, core_color, core_width, true)
-	draw_circle(start_pos, core_width * 0.5, core_color)
-	draw_circle(end_pos, core_width * 0.5, core_color)
-
-
-func _draw_hold_release_target(
-	position: Vector2,
-	scale: float,
-	body_color: Color,
-	vivid: float,
-	alpha: float,
-	release_pulse: float,
-	release_urgency: float = 0.0,
-	in_window: bool = false
-) -> void:
-	var radius := HOLD_RELEASE_RADIUS * scale
-	var urgency := clampf(release_urgency, 0.0, 1.0)
-	var cue_color := COLOR_GOLD.lerp(Color.WHITE, 0.25 + 0.35 * urgency)
-	if in_window:
-		draw_circle(
-			position,
-			radius + (14.0 + 4.0 * release_pulse) * scale,
-			Color(COLOR_GOLD, (0.10 + 0.14 * release_pulse) * alpha)
-		)
-	if urgency > 0.001:
-		var closing_radius := lerpf(radius + 34.0 * scale, radius + 8.0 * scale, urgency)
-		draw_arc(
-			position,
-			closing_radius,
-			0.0,
-			TAU,
-			48,
-			Color(cue_color, (0.52 + 0.42 * urgency) * alpha),
-			maxf(2.2, (2.4 + 2.2 * urgency) * scale),
-			true
-		)
-	draw_circle(position, radius + 8.0 * scale, Color(COLOR_NOTE_EDGE, lerpf(0.64, 0.94, vivid) * alpha))
-	draw_circle(position, radius, Color(body_color, 0.96 * alpha))
-	draw_circle(position, radius * 0.44, Color(1.0, 0.99, 1.0, lerpf(0.28, 0.70, vivid) * alpha))
-	draw_arc(
-		position,
-		radius,
-		0.0,
-		TAU,
-		38,
-		Color(1.0, 0.99, 1.0, lerpf(0.52, 0.94, vivid) * alpha),
-		maxf(1.8, 3.2 * scale),
-		true
-	)
-	draw_arc(
-		position,
-		radius + 4.5 * scale,
-		0.0,
-		TAU,
-		48,
-		Color(COLOR_GOLD, (0.58 + 0.36 * release_pulse) * alpha),
-		maxf(2.2, 3.4 * scale),
-		true
-	)
-	if in_window:
-		draw_arc(
-			position,
-			radius + 9.0 * scale,
-			0.0,
-			TAU,
-			48,
-			Color(1.0, 0.98, 0.90, (0.35 + 0.55 * release_pulse) * alpha),
-			2.4 * scale,
-			true
-		)
-
-
-# Each hand uses the exact same head, rail, cursor and release target as a solo hold.
-# The two visual notes share one chain clock and never enter the scoring list.
-func _append_dual_holds(visible_notes: Array[Dictionary], timeline: ScanTimeline, lead: float) -> void:
-	for chain: Dictionary in _session.roll_chains:
-		var active: bool = chain.state == "active"
-		var start := float(chain.start_sec)
-		if not active and (chain.state != "pending" or start > _song_time_sec + lead):
-			continue
-		var state := "holding" if active else "pending"
-		for lane in 2:
-			if chain.released[lane]:
-				continue
-			var note := {
-				"lane": lane, "type": "hold", "state": state, "pattern": "",
-				"time_sec": start, "duration_sec": float(chain.end_sec) - start,
-				"pass_index": timeline.pass_index_for_time(start), "x_offset": 0.5,
-			}
-			visible_notes.append({"note": note, "state": state, "lane": lane,
-				"remaining": 0.0 if active else maxf(0.0, start - _song_time_sec)})
-
-
-func _chord_partner(note: Dictionary) -> Dictionary:
-	var partner: Dictionary = _chord_partner_by_id.get(String(note.get("id", "")), {})
-	if partner.is_empty():
-		return {}
-	var partner_state := String(partner["state"])
-	if partner_state != "pending" and partner_state != "holding":
-		return {}
-	return partner
-
-
-func _transfer_target(note: Dictionary) -> Dictionary:
-	if String(note["type"]) != "hold":
-		return {}
-	var target: Dictionary = _transfer_target_by_id.get(String(note.get("id", "")), {})
-	if target.is_empty():
-		return {}
-	var target_state := String(target["state"])
-	if target_state != "pending" and target_state != "holding":
-		return {}
-	return target
-
-
-func _active_transfer_hint() -> Dictionary:
-	if _session == null:
-		return {}
-	for note: Dictionary in _hold_notes:
-		if (
-			String(note["state"]) == "holding"
-			and (String(note.get("pattern", "")) == "transfer" or note.get("transfer_role") == "out")
-		):
-			var target := _transfer_target(note)
-			if not target.is_empty() and String(target["state"]) == "pending":
-				return {
-					"from": int(note["lane"]),
-					"to": int(target["lane"]),
-					"time_sec": float(target["time_sec"]),
-					"group_index": int(_group_index_by_note_id.get(String(target["id"]), -1)),
-				}
-	return {}
-
-
-func _draw_chord_link(a: Vector2, b: Vector2, alpha: float, vivid: float) -> void:
-	var tint := Color(StageSkin.LIGHT, alpha * lerpf(0.18, 0.8, vivid))
-	draw_dashed_line(a, b, tint, 2.5, 10.0)
-	var mid := (a + b) * 0.5
-	draw_colored_polygon(PackedVector2Array([mid + Vector2.UP * 7, mid + Vector2.RIGHT * 7,
-		mid + Vector2.DOWN * 7, mid + Vector2.LEFT * 7]), tint)
-
-
-func _draw_roll_mark(pos: Vector2, lane: int, radius: float, alpha: float, vivid: float) -> void:
-	var direction := 1.0 if lane == 0 else -1.0
-	var mark_scale := clampf(radius / NOTE_RADIUS, 0.35, 1.0)
-	var unit := 8.5 * mark_scale
-	var color := Color(COLOR_NOTE_EDGE, lerpf(0.35, 0.92, vivid) * alpha)
-	for i in 2:
-		var cx := pos.x + (-unit * 0.55 + float(i) * unit * 1.1) * direction
-		var tip := Vector2(cx + unit * 0.55 * direction, pos.y)
-		var top := Vector2(cx - unit * 0.55 * direction, pos.y - unit * 0.85)
-		var bottom := Vector2(cx - unit * 0.55 * direction, pos.y + unit * 0.85)
-		draw_polyline(PackedVector2Array([top, tip, bottom]), color, 3.4 * mark_scale, true)
-
-
-func _draw_transfer_link(a: Vector2, b: Vector2, alpha: float, vivid: float) -> void:
-	var delta := b - a
-	var length := delta.length()
-	if length < 2.0:
-		return
-	var unit := delta / length
-	var side := Vector2(-unit.y, unit.x)
-	var color := Color(1.0, 0.93, 0.70, lerpf(0.30, 0.95, vivid) * alpha)
-	var line_width := lerpf(2.2, 4.2, vivid)
-	var arrow_scale := lerpf(0.65, 1.0, vivid)
-	var dash := 14.0
-	var gap := 9.0
-	var period := dash + gap
-	var end_margin := 18.0 * arrow_scale
-	var flow_offset := fposmod(_anim_time * 54.0, period)
-	draw_line(
-		a,
-		b - unit * end_margin,
-		Color(COLOR_GOLD, 0.10 * vivid * alpha),
-		line_width + 8.0,
-		true
-	)
-	var cursor := -flow_offset
-	while cursor < length - 16.0:
-		var seg_start := maxf(cursor, 0.0)
-		var seg_end := minf(cursor + dash, length - end_margin)
-		if seg_end > seg_start:
-			draw_line(a + unit * seg_start, a + unit * seg_end, color, line_width, true)
-		cursor += period
-	var tip := b - unit * 4.0
-	draw_colored_polygon(
-		PackedVector2Array([
-			tip - unit * 16.0 * arrow_scale + side * 9.0 * arrow_scale,
-			tip,
-			tip - unit * 16.0 * arrow_scale - side * 9.0 * arrow_scale,
-		]),
-		color
-	)
-
-func _is_note_queued_roll(note: Dictionary) -> bool:
-	if _session == null or String(note.get("pattern", "")) != "roll":
-		return false
-	return bool(_session.is_note_queued_roll(note))
-
-
-func _next_pending_group() -> Dictionary:
-	var empty := {"time_sec": -1.0, "notes": [], "group_index": -1}
-	if _session == null:
-		return empty
-	while _hud_group_cursor < _session_groups.size():
-		var group: Dictionary = _session_groups[_hud_group_cursor]
-		var pending: Array[Dictionary] = []
-		for note_v: Variant in group["notes"]:
-			var note: Dictionary = note_v
-			if String(note["state"]) == "pending" and not _is_note_queued_roll(note):
-				pending.append(note)
-		if not pending.is_empty():
-			return {
-				"time_sec": float(group["time_sec"]),
-				"notes": pending,
-				"group_index": _hud_group_cursor,
-			}
-		_hud_group_cursor += 1
-	return empty
-
-
-func _group_lane_flags(group: Dictionary) -> Array[bool]:
-	var flags: Array[bool] = []
-	for lane in Rules.LANE_COUNT:
-		flags.append(false)
-	var notes: Array = group.get("notes", [])
-	for note: Variant in notes:
-		var note_dict: Dictionary = note
-		if String(note_dict.get("pattern", "")) == "roll":
-			flags[0] = true
-			flags[1] = true
-			continue
-		var lane := clampi(int(note_dict["lane"]), 0, Rules.LANE_COUNT - 1)
-		flags[lane] = true
-	return flags
-
-
-func _format_group_keys(group: Dictionary) -> String:
-	var notes: Array = group.get("notes", [])
-	if notes.size() == 2 and notes[0].type == "hold" and notes[1].type == "hold":
-		return "DOUBLE LOCK" if notes[0].pattern == "lock" and notes[1].pattern == "lock" else "DOUBLE HOLD"
-	var hold_suffix := ""
-	for note_v: Variant in notes:
-		var note: Dictionary = note_v
-		if String(note.get("pattern", "")) == "roll":
-			return "DOUBLE HOLD"
-		if String(note.get("type", "")) == "hold":
-			if note.get("pattern", "") == "lock":
-				hold_suffix = " LOCK"
-	var flags := _group_lane_flags(group)
-	var keys: Array[String] = []
-	for lane in Rules.LANE_COUNT:
-		if flags[lane]:
-			keys.append(String(Rules.LANE_KEYS[lane]))
-	return " + ".join(keys) + hold_suffix
-
-
-func _note_span_screens(note: Dictionary) -> int:
-	if _session == null or _session.timeline == null:
-		return 1
-	var timeline: ScanTimeline = _session.timeline
-	var start_time := float(note.get("time_sec", 0.0))
-	var end_time := start_time + float(note.get("duration_sec", 0.0))
-	var start_pass := int(note.get("pass_index", timeline.pass_index_for_time(start_time)))
-	var end_pass := timeline.pass_index_for_time(maxf(start_time, end_time - 0.001))
-	return maxi(1, end_pass - start_pass + 1)
-
-
-func _upcoming_group_labels(
-	after_group_index: int,
-	limit: int,
-	skip_roll_chain_index: int = -1
-) -> Array[String]:
-	var labels: Array[String] = []
-	if _session == null or limit <= 0 or after_group_index < 0:
-		return labels
-	var group_index := after_group_index + 1
-	while group_index < _session_groups.size() and labels.size() < limit:
-		var group: Dictionary = _session_groups[group_index]
-		var pending: Array[Dictionary] = []
-		var roll_note: Dictionary = {}
-		for note_v: Variant in group["notes"]:
-			var note: Dictionary = note_v
-			if String(note["state"]) != "pending" or _is_note_queued_roll(note):
-				continue
-			if (
-				skip_roll_chain_index >= 0
-				and String(note.get("pattern", "")) == "roll"
-				and int(note.get("roll_chain_index", -1)) == skip_roll_chain_index
-			):
-				continue
-			pending.append(note)
-			if roll_note.is_empty() and String(note.get("pattern", "")) == "roll":
-				roll_note = note
-		if pending.is_empty():
-			group_index += 1
-			continue
-		if not roll_note.is_empty():
-			var chain_index := int(roll_note.get("roll_chain_index", -1))
-			if chain_index >= 0 and chain_index < _session.roll_chains.size():
-				var chain: Dictionary = _session.roll_chains[chain_index]
-				if String(chain["state"]) == "pending":
-					labels.append("DOUBLE HOLD")
-					var chain_end := float(chain["end_sec"])
-					group_index += 1
-					while (
-						group_index < _session_groups.size()
-						and float(_session_groups[group_index]["time_sec"]) <= chain_end + 0.0015
-					):
-						group_index += 1
-					continue
-		labels.append(_format_group_keys({"notes": pending}))
-		group_index += 1
-	return labels
 
 
 func _draw_hud(pulse: float) -> void:
@@ -2057,23 +1058,23 @@ func _draw_hud(pulse: float) -> void:
 		_session.million_score(), _session.accuracy(), _session.combo, pulse)
 	var action := ""
 	var following: Array[String] = []
-	var transfer := _active_transfer_hint()
+	var transfer := _scan.frame.active_transfer_hint()
 	if not _session.active_roll_chain().is_empty():
 		action = "HOLD" if _song_time_sec < float(_session.active_roll_chain().end_sec) - 0.11 else "RELEASE"
 	elif not transfer.is_empty():
 		action = "RELEASE %s   /   HOLD %s" % [
 			Rules.LANE_KEYS[int(transfer["from"])], Rules.LANE_KEYS[int(transfer["to"])]]
-		following = _upcoming_group_labels(int(transfer.get("group_index", -1)), 5)
+		following = _scan.frame.upcoming_group_labels(int(transfer.get("group_index", -1)), 5)
 	else:
-		var group := _next_pending_group()
+		var group := _scan.frame.next_pending_group()
 		if not group.get("notes", []).is_empty():
-			action = "NEXT   " + _format_group_keys(group)
+			action = "NEXT   " + _scan.frame.format_group_keys(group)
 			var skip_chain := -1
 			for note: Dictionary in group["notes"]:
 				if note.get("pattern", "") == "roll":
 					skip_chain = int(note.get("roll_chain_index", -1))
 					break
-			following = _upcoming_group_labels(int(group.get("group_index", -1)), 5, skip_chain)
+			following = _scan.frame.upcoming_group_labels(int(group.get("group_index", -1)), 5, skip_chain)
 	_skin.draw_queue(action, following, not action.begins_with("NEXT"))
 	var last: Dictionary = _session.last_judgment()
 	var age := _song_time_sec - float(last.get("time_sec", -10.0))
@@ -2120,7 +1121,7 @@ func _draw_practice_panel() -> void:
 		_draw_text(Vector2(610, y + 6), Rules.LANE_KEYS[lane], 21, COLOR_GOLD)
 		draw_line(Vector2(660, y), Vector2(1260, y), Color(Color.WHITE, 0.35), 2)
 	for point: Vector2 in report.dots:
-		draw_circle(Vector2(960 + clampf(point.x, -150, 150) * 2, 590 + point.y * 48), 4, Color(SIDE_COLORS[int(point.y)], 0.72))
+		draw_circle(Vector2(960 + clampf(point.x, -150, 150) * 2, 590 + point.y * 48), 4, Color(StageSkin.CHANNELS[int(point.y)], 0.72))
 	_draw_centered_text("EARLY  -150 ms                         0                         +150 ms  LATE", 693, 17, Color.WHITE)
 	_draw_centered_text(_practice.message if not _practice.message.is_empty() else "R   FULL RESTART        Q   MENU        /        UNRANKED", 748, 19, COLOR_GOLD)
 
@@ -2257,11 +1258,11 @@ func _draw_debug_overlay() -> void:
 	if _session != null:
 		var printed := 0
 		var start_index := 0
-		var next_group := _next_pending_group()
+		var next_group := _scan.frame.next_pending_group()
 		if not next_group.is_empty():
 			start_index = int(next_group.get("group_index", 0))
-		for group_index in range(start_index, mini(start_index + 6, _session_groups.size())):
-			var group: Dictionary = _session_groups[group_index]
+		for group_index in range(start_index, mini(start_index + 6, _scan.frame.session_groups.size())):
+			var group: Dictionary = _scan.frame.session_groups[group_index]
 			var group_notes: Array = group.get("notes", [])
 			if group_notes.is_empty():
 				continue

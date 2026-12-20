@@ -1,3 +1,4 @@
+@tool
 extends RefCounted
 
 ## Immediate gameplay graphics in Main's logical 1920 × 1080 space.
@@ -105,37 +106,36 @@ func draw_transport(seconds: float, length: float, offset: int, mode_label: Stri
 	_label(1545, 981, "Пуск" if paused else "Пауза", 17, INK, 68)
 
 
-func draw_pad(lane: int, key: String, tag: String, glow: float, pressed: bool, lock_left: float = -1.0) -> void:
-	var accent: Color = GOLD if tag in ["HOLD", "SWITCH", "LOCK"] else CHANNELS[lane]
-	var x := 650 + 620 * lane
+func draw_pad(lane: int, key: String, tag: String, glow: float, pressed: bool, lock_left: float,
+		tint: Color, gold: Color) -> void:
+	var accent := gold if tag in ["HOLD", "SWITCH", "LOCK"] else tint
 	var top := Color("#94afd0") if pressed else Color.WHITE
 	var bottom := Color("#daeaff") if pressed else Color("#b9c7d9")
-	var cap := Rect2(x - 40, 884, 80, 52)
+	var cap := Rect2(0, 0, 80, 52)
 	_canvas.draw_rect(cap.grow(2), MUTED)
 	_strip(cap, top, bottom.lerp(accent, glow * 0.65))
 	_canvas.draw_rect(cap.grow(-2), Color(LIGHT, 0.75), false, 1.5)
-	_label(x, 921 + (2 if pressed else 0), key, 33, INK, 66)
+	_label(40, 37 + (2 if pressed else 0), key, 33, INK, 66)
 	var direction := -1 if lane == 0 else 1
-	_label(x + direction * 100, 916, tag, 18, MUTED, 102)
+	_label(40 + direction * 100, 32, tag, 18, MUTED, 102)
 	if lock_left >= 0.0:
-		_canvas.draw_rect(Rect2(x - 37, 926, 74, 6), INK)
-		_canvas.draw_rect(Rect2(x - 37, 927, 74 * lock_left, 4), GOLD)
-	var a := Vector2(x + direction * 48, 930)
+		_canvas.draw_rect(Rect2(3, 42, 74, 6), INK)
+		_canvas.draw_rect(Rect2(3, 43, 74 * lock_left, 4), gold)
+	var a := Vector2(40 + direction * 48, 46)
 	_canvas.draw_line(a, a + Vector2(direction * 98, 0), Color("#adbccc"), 3)
 	if glow > 0.0:
 		_canvas.draw_line(a, a + Vector2(direction * 98 * glow, 0), accent.darkened(0.25), 4)
 
 
-func draw_scan(field: Rect2, y: float, down: bool) -> void:
+func draw_scan(field: Rect2, y: float, down: bool, accent: Color, line_width: float, trails: int) -> void:
 	var a := Vector2(field.position.x - 12, y)
 	var b := Vector2(field.end.x + 12, y)
-	var accent := BLUE if down else Color("#57ffcb")
 	var d := 1.0 if down else -1.0
-	for i in 6:
+	for i in trails:
 		var trail := Vector2(0, -d * (i * 4 + 3))
 		_canvas.draw_line(a + trail, b + trail, Color(accent, 0.19 - i * 0.033), 4.0)
 	_canvas.draw_line(a, b, Color(accent, 0.66), 7, true)
-	_canvas.draw_line(a, b, Color.WHITE, 3, true)
+	_canvas.draw_line(a, b, Color.WHITE, line_width, true)
 	for p: Vector2 in [a, b]:
 		_canvas.draw_rect(Rect2(p - Vector2(12, 14), Vector2(24, 28)), INK)
 		_canvas.draw_colored_polygon(PackedVector2Array([p + Vector2(-9, -d*6),

@@ -9,7 +9,7 @@
 shader = ExtResource("4_glass")
 
 [node name="LiveStage" type="Node2D" unique_id=1509514039]
-z_index = -1
+z_index = -2
 script = ExtResource("1_stage")
 
 [node name="Alloy" type="Sprite2D" parent="." unique_id=1493347717]
