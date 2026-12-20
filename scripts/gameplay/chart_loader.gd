@@ -167,7 +167,7 @@ static func validate(raw: Variant) -> Dictionary:
 				if integer_value != null:
 					clean_note[integer_key] = int(integer_value)
 		for string_key in [
-			"role", "register", "figure", "focus", "seed_profile", "timing_mode", "mapping_reason",
+			"role", "register", "figure", "transfer_role", "focus", "seed_profile", "timing_mode", "mapping_reason",
 		]:
 			if input_note.has(string_key):
 				clean_note[string_key] = String(input_note[string_key])

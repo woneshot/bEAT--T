@@ -115,7 +115,7 @@ static func _independent(notes: Array, start: int, a: Dictionary, minimum: float
 		n.lane = 1 - int(first.lane)
 		n.x_offset = lerpf(0.18, 0.82, float(i - start - 1) / (stop - start - 2))
 		n.figure = "lock_response"
-		var room := _next(notes, i + 1, a.duration_sec) - float(n.time_sec) - minimum
+		var room := minf(_room(a, n.time_sec) - 0.016, _next(notes, i + 1, a.duration_sec) - float(n.time_sec) - minimum)
 		if short_hold and not played_hold and room >= 0.235:
 			var end := _sound_end(a, n, n.time_sec + minf(0.52, room))
 			if end - n.time_sec >= 0.235:
@@ -131,7 +131,7 @@ static func _sustain(notes: Array, i: int, a: Dictionary, beat: float, minimum: 
 	var stop := i + 1
 	while stop < notes.size() and stop <= i + 2 and notes[stop].lane != n.lane and _plain(notes[stop]):
 		stop += 1
-	var room := _next(notes, stop, a.duration_sec) - float(n.time_sec) - minimum
+	var room := minf(_room(a, n.time_sec) - 0.016, _next(notes, stop, a.duration_sec) - float(n.time_sec) - minimum)
 	if room < 0.30:
 		return false
 	var length := minf(beat * 1.5, room)
@@ -147,8 +147,95 @@ static func _sustain(notes: Array, i: int, a: Dictionary, beat: float, minimum: 
 	return true
 
 
+# Estimate the available interval on the fastest scan once for all three
+# projections. Slowing down must never add or remove a finger action.
+static func _room(a: Dictionary, t: float) -> float:
+	var turns: PackedFloat64Array = a.get("fast_turns", PackedFloat64Array())
+	var j := turns.bsearch(t + 0.0005)
+	return float(turns[j] - t) if j < turns.size() else INF
+
+
+static func _transfer(notes: Array, i: int, a: Dictionary, minimum: float, beat: float, exit: bool) -> bool:
+	if i + 1 >= notes.size() or not _plain(notes[i + 1]):
+		return false
+	var first: Dictionary = notes[i]
+	var second: Dictionary = notes[i + 1]
+	var step := float(second.time_sec - first.time_sec)
+	if step < 0.215 or step > minf(0.92, beat * 1.45):
+		return false
+	var gap := _next(notes, i + 2, a.duration_sec) - float(second.time_sec)
+	var room := minf(_room(a, second.time_sec) - 0.018, gap - minimum)
+	var crosses := step > _room(a, first.time_sec) + 0.000001
+	if room < 0.205 and exit and not crosses:
+		room = gap - minimum
+	if room < 0.205 or (crosses and not exit):
+		return false
+	if not exit and not (first.accent or second.accent or first.role != second.role):
+		return false
+	var until := float(second.time_sec) + minf(room, maxf(0.235, step))
+	if _sound_end(a, first, second.time_sec) < second.time_sec - 0.028:
+		return false
+	until = _sound_end(a, second, until)
+	if until - second.time_sec < 0.205:
+		return false
+	_hold(first, step, false, "pass_across")
+	_hold(second, until - second.time_sec, false, "pass_across")
+	first.pattern = "transfer"
+	second.pattern = "transfer"
+	second.lane = 1 - int(first.lane)
+	for n: Dictionary in [first, second]:
+		n.x_offset = 0.80 if n.lane == 0 else 0.20
+	return true
+
+
+static func _double(notes: Array, i: int, a: Dictionary, beat: float, minimum: float, prominent: bool) -> bool:
+	var n: Dictionary = notes[i]
+	var t := float(n.time_sec)
+	var pair := i + 1 < notes.size() and absf(notes[i + 1].time_sec - t) < 0.001
+	if pair and not _plain(notes[i + 1]):
+		return false
+	if not pair and not prominent and not n.accent and n.strength < 0.73:
+		return false
+	var next := _next(notes, i + (2 if pair else 1), a.duration_sec)
+	var room := minf(next - t - minimum, _room(a, t) - 0.014)
+	if room < 0.218:
+		return false
+	var end := _sound_end(a, n, t + minf(room, beat * 0.92))
+	if end - t < 0.218:
+		return false
+	_hold(n, end - t, false, "dual_accent")
+	n.lane = 0
+	n.x_offset = 0.58
+	if not pair:
+		notes.insert(i + 1, n.duplicate())
+	var partner: Dictionary = notes[i + 1]
+	_hold(partner, end - t, false, "dual_accent")
+	partner.lane = 1
+	partner.x_offset = 0.42
+	return true
+
+
+# A lock-led arrangement needs repeated sustained calls with distinct rhythmic
+# answers. Dense staccato or an isolated long intro is insufficient.
+static func _lock_themes(a: Dictionary) -> Dictionary:
+	var themes := {}
+	if a.get("groove", {}).get("style", "") != "layered":
+		return themes
+	var anchors: Array = a.get("musical_skeleton", [])
+	for i in range(anchors.size() - 3):
+		var n = anchors[i]
+		var duration := float(n.duration_sec)
+		if duration < 0.37 or n.role == anchors[i + 1].role:
+			continue
+		var span := float(anchors[i + 3].time_sec - n.time_sec)
+		if span < 0.4 or span > 1.3 or duration < span * 0.39:
+			continue
+		themes[n.phrase_id] = true
+	return themes
+
+
 static func apply(notes: Array, a: Dictionary, opts: Dictionary, beat: float, plan: Array) -> Dictionary:
-	var stats := {"relays": 0, "pedals": 0, "dual": 0, "responses": 0, "voices": 0}
+	var stats := {"relays": 0, "pedals": 0, "dual": 0, "responses": 0, "voices": 0, "transfers": 0}
 	if plan.is_empty() or not plan[0].has("active") or not opts.get("hand_phrases", false) or opts.custom_fingers:
 		return stats
 	var extra: bool = opts.difficulty == "extra"
@@ -158,6 +245,13 @@ static func apply(notes: Array, a: Dictionary, opts: Dictionary, beat: float, pl
 	var next_lead := 0.0
 	var next_hold := 0.0
 	var next_dual := 0.0
+	var next_pass := 0.0
+	var last_accent := -INF
+	var themes := _lock_themes(a)
+	var lock_focus := themes.size() >= maxi(3, ceili(a.duration_sec / 23.0))
+	stats.lock_themes = themes.size()
+	var spacing := maxf(beat * 2.0, 0.85)
+	stats.lock_focus = lock_focus
 	var section := 0
 	var i := 0
 	while i < notes.size():
@@ -173,19 +267,18 @@ static func apply(notes: Array, a: Dictionary, opts: Dictionary, beat: float, pl
 			continue
 		var gap := _next(notes, i + 1, a.duration_sec) - t
 		var cadence: bool = p.transition and t >= p.end - 3.0 * beat
-		if opts.max_chord_size >= 2 and t >= next_run and (not p.active or cadence):
+		var pause: bool = not p.active or cadence
+		if opts.max_chord_size >= 2 and t >= next_run and pause and t - last_accent > spacing:
 			var pedal: bool = (int(p.theme) + stats.relays + stats.pedals) % 2 == 1
 			var count := _relay(notes, i, a, p.end + beat, pedal)
 			if count > 0:
 				stats["pedals" if pedal else "relays"] += 1
-				next_run = t + 16.0 * beat
+				next_run = t + (22.0 if lock_focus else 76.0) * beat
+				last_accent = t
 				i += count
 				free = maxf(t + float(n.duration_sec), notes[i - 1].time_sec + notes[i - 1].duration_sec)
 				next_hold = free + beat * 2.0
 				continue
-		if gap < minimum:
-			i += 1
-			continue
 		# At the exit, two hands can sustain only if no attack is displaced.
 		if opts.max_chord_size >= 2 and t >= next_dual and (cadence or p.kind == "rest") and gap >= beat * 1.45:
 			var end := _sound_end(a, n, t + minf(beat * 4.0, gap - minimum))
@@ -199,15 +292,38 @@ static func apply(notes: Array, a: Dictionary, opts: Dictionary, beat: float, pl
 				notes.insert(i + 1, partner)
 				stats.dual += 1
 				free = end
-				next_dual = end + 12.0 * beat
+				next_dual = end + (22.0 if lock_focus else 36.0) * beat
+				last_accent = t
 				i += 2
 				continue
-		if p.active and not cadence and t >= next_lead and t >= next_hold:
+		if t - last_accent > spacing:
+			var allow_pass: bool = pause or extra or (n.accent and p.kind in ["peak", "final"])
+			var handoff: bool = pause or (extra and n.accent and t >= next_pass + 10.0 * beat)
+			if allow_pass and t >= next_pass and _transfer(notes, i, a, minimum, beat, handoff):
+				stats.transfers += 1
+				free = notes[i + 1].time_sec + notes[i + 1].duration_sec
+				next_pass = free + (11.0 if pause else 19.0) * beat
+				last_accent = t
+				i += 2
+				continue
+			if opts.max_chord_size >= 2 and t >= next_dual and _double(notes, i, a, beat, minimum, pause):
+				stats.dual += 1
+				free = t + n.duration_sec
+				next_dual = free + (11.0 if extra else 15.0) * beat
+				last_accent = t
+				i += 2
+				continue
+		if gap < minimum:
+			i += 1
+			continue
+		if p.active and not cadence and t >= next_lead and t >= next_hold and t - last_accent > spacing:
 			var count := _independent(notes, i, a, minimum, stats.responses % 3 != 1)
 			if count > 0:
 				stats.responses += 1
 				free = maxf(t + float(n.duration_sec), notes[i + count - 1].time_sec + notes[i + count - 1].duration_sec)
-				next_lead = free + (10.0 if extra else 14.0) * beat
+				var featured: bool = lock_focus and themes.has(n.get("phrase_id", -1))
+				next_lead = free + (8.0 if featured else 34.0) * beat
+				last_accent = t
 				next_hold = free + 3.0 * beat
 				i += count
 				continue

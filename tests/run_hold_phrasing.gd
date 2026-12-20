@@ -48,6 +48,33 @@ func _initialize() -> void:
 	var result := Holds.apply(pulse, audio, opts, 0.5, live)
 	check(result.responses == 1 and pulse[0].pattern == "lock" and pulse[1].type == "hold", "Sustained lead and timed answer")
 	check(pulse.size() == 5 and pulse[2].lane == pulse[3].lane and pulse[3].lane == pulse[4].lane, "Free hand continues its three hits")
+	# The transfer survives projection, even if one side crosses a turn.
+	audio.fast_turns = PackedFloat64Array([2.0, 2.5, 3.0, 3.5, 4.0])
+	for t in [2.0, 2.1, 2.32]:
+		var handoff := [hit(t, 0), hit(t + 0.25, 0), hit(3.1, 0)]
+		check(Holds._transfer(handoff, 0, audio, 0.145, 0.5, true), "Transfer fits two real accents")
+		var passes := Loader.build_passes(9.0, 120, 0.0, 1.0)
+		check(Generator._lock_crossings(handoff, passes) == 1, "Count the actual pair")
+		check(handoff[0].transfer_role == "out" and handoff[1].transfer_role == "in" and handoff[1].lane == 1, "Keep handoff links")
+		check(handoff[0].pattern == ("lock" if t > 2.25 else ("" if t > 2.0 else "transfer")), "Only a crossing becomes automatic")
+		check(handoff[1].pattern == ("lock" if t == 2.1 else ("" if t > 2.25 else "transfer")), "Receiving hand is timed when possible")
+		var run := _session(handoff)
+		Auto.new(run).advance(run, 9.0, [false, false])
+		check(run.perfect_count == 3, "Timed release and new attack are playable")
+	var dual := [hit(2.01, 0), hit(2.49, 1)]
+	check(Holds._double(dual, 0, audio, 0.5, 0.145, true) and dual.size() == 3, "Two hands sustain a single strong sound")
+	check(dual[0].duration_sec == dual[1].duration_sec and dual[0].duration_sec <= 0.3351, "Both hands free before next strike")
+	var bed := {"groove": {"style": "layered"}, "musical_skeleton": []}
+	for i in 32:
+		var n := hit(i * 0.20, i % 2)
+		n.phrase_id = i / 8
+		n.role = "KICK" if i % 2 else "BASS"
+		bed.musical_skeleton.append(n)
+	check(Holds._lock_themes(bed).is_empty(), "Density alone cannot lead with locks")
+	for i in range(0, 32, 8):
+		bed.musical_skeleton[i].duration_sec = 0.62
+	check(Holds._lock_themes(bed).size() == 4, "Repeated ringing calls and shorter answers support locks")
+	audio.erase("fast_turns")
 	var dry := [hit(2.0, 0), hit(2.2, 1), hit(2.6, 0), hit(2.8, 1)]
 	curve.fill(0.0)
 	check(Holds.apply(dry, audio, opts, 0.5, live).responses == 0, "No single sustained line over silence")

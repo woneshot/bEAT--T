@@ -14,7 +14,7 @@ const GENERATOR_VERSION := 2
 const PerformanceArranger = preload("res://scripts/gameplay/performance_arranger.gd")
 const HoldPhrasing = preload("res://scripts/gameplay/hold_phrasing.gd")
 const PhraseFigures = preload("res://scripts/gameplay/phrase_figures.gd")
-const GRAMMAR_VERSION := 17
+const GRAMMAR_VERSION := 18
 const COMPOSITION_BEATS := {"low": 4.0, "mid": 4.0, "high": 4.0, "extra": 2.0}
 const Strain = preload("res://scripts/gameplay/strain_profile.gd")
 const HandRuns = preload("res://scripts/gameplay/hand_runs.gd")
@@ -91,6 +91,11 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		passes = Loader.build_passes(duration_sec, bpm, beat_zero_sec, beats_per_pass)
 	if passes.is_empty():
 		return _failure("Could not construct scan passes for this track.")
+	var fastest := _build_adaptive_passes(analysis, duration_sec, 1.0) if variable_tempo else Loader.build_passes(duration_sec, bpm, beat_zero_sec, 1.0)
+	var turns := PackedFloat64Array()
+	for segment in fastest:
+		turns.append(segment.end_sec)
+	analysis.fast_turns = turns
 	var seed_profile := _composition_profile()
 	var drumless := _is_drumless(analysis)
 	if timing_mode in ["onset_anchored", "soft"] or bool(timing.get("ambient_like", false)) or drumless:
@@ -938,7 +943,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	rhythm.holds = HoldPhrasing.apply(notes, analysis, options, beat_period, arrangement)
 	passes = _display_passes(analysis, passes, options, overrides)
 	beats_per_pass = options.beats_per_pass
-	_lock_crossings(notes, passes)
+	var transfers := _lock_crossings(notes, passes)
 	var dual_hold_count := PerformanceMemory.dual_count(notes)
 	for note_index in notes.size():
 		notes[note_index]["id"] = "n%04d" % (note_index + 1)
@@ -950,7 +955,6 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	var previous_roll_time := -100.0
 	hold_count = notes.filter(func(n: Dictionary) -> bool: return n.type == "hold").size()
 	chord_count = _count_chords_in_notes(notes)
-	var transfer_hold_count := 0
 	var independent_hold_count := 0
 	for note_v: Variant in notes:
 		var note: Dictionary = note_v
@@ -965,8 +969,6 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 					current_roll_length += 1
 				max_roll_run_length = maxi(max_roll_run_length, current_roll_length)
 				previous_roll_time = roll_time
-			"transfer":
-				transfer_hold_count += 1
 			"independent":
 				independent_hold_count += 1
 		if String(note.get("pattern", "")) != "roll":
@@ -1033,10 +1035,10 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		"roll_note_count": roll_note_count,
 		"roll_run_count": roll_run_count,
 		"dual_hold_count": dual_hold_count,
+		"transfer_pair_count": transfers,
 		"max_roll_run_length": max_roll_run_length,
 		"roll_input_mode": roll_input_mode,
 		"roll_step_ms": float(roll_step_slots) * grid_step * 1000.0,
-		"transfer_pair_count": transfer_hold_count / 2,
 		"transfer_section_counts": transfer_section_counts.duplicate(true),
 		"transfer_edge_count": transfer_edge_count,
 		"independent_hold_count": independent_hold_count,
@@ -1552,7 +1554,7 @@ static func _generate_onset_chart(
 	rhythm.holds = HoldPhrasing.apply(notes, analysis, options, beat_period, arrangement)
 	passes = _display_passes(analysis, passes, options, overrides)
 	beats_per_pass = options.beats_per_pass
-	_lock_crossings(notes, passes)
+	var transfers := _lock_crossings(notes, passes)
 	var dual_hold_count := PerformanceMemory.dual_count(notes)
 	for note_index in notes.size():
 		notes[note_index]["id"] = "n%04d" % (note_index + 1)
@@ -1644,6 +1646,7 @@ static func _generate_onset_chart(
 		"roll_note_count": roll_count,
 		"roll_run_count": roll_run_count,
 		"dual_hold_count": dual_hold_count,
+		"transfer_pair_count": transfers,
 		"max_roll_run_length": max_roll_run_length,
 		"max_chord_size": 2 if chord_count > 0 else 1,
 		"bpm_estimate": bpm,
@@ -1705,7 +1708,8 @@ static func _display_passes(analysis: Dictionary, original: Array[Dictionary], o
 
 # Only a lock can turn the corner. Run on the actual display passes after
 # all edits, including conversions of rolls and replay of phrase templates.
-static func _lock_crossings(notes: Array, passes: Array) -> void:
+static func _lock_crossings(notes: Array, passes: Array) -> int:
+	var pairs := 0
 	var index := 0
 	var prior: Dictionary = {}
 	for note: Dictionary in notes:
@@ -1718,12 +1722,19 @@ static func _lock_crossings(notes: Array, passes: Array) -> void:
 			note.pattern = "lock"
 		if transfer:
 			if not prior.is_empty() and absf(prior.time_sec + prior.duration_sec - note.time_sec) < 0.002:
+				prior.transfer_role = "out"
+				note.transfer_role = "in"
+				pairs += 1
+				# If one side needs auto-end, keep the other side timed.
 				if prior.pattern == "lock" or note.pattern == "lock":
-					prior.pattern = "lock"
-					note.pattern = "lock"
+					if prior.pattern == "transfer":
+						prior.pattern = ""
+					if note.pattern == "transfer":
+						note.pattern = ""
 				prior = {}
 			else:
 				prior = note
+	return pairs
 
 
 static func _shape_holds(notes: Array, passes: Array, options: Dictionary) -> void:

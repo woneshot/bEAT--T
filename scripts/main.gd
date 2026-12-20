@@ -648,7 +648,7 @@ func _build_session_cache() -> void:
 			_chord_partner_by_id[String(second["id"])] = first
 	for note_v: Variant in _hold_notes:
 		var note: Dictionary = note_v
-		if String(note.get("pattern", "")) != "transfer":
+		if note.get("transfer_role") != "out" and String(note.get("pattern", "")) != "transfer":
 			continue
 		var end_time := float(note["time_sec"]) + float(note["duration_sec"])
 		for other_v: Variant in _hold_notes:
@@ -1277,7 +1277,7 @@ func _draw_field() -> void:
 		if is_hold:
 			if pattern != "lock":
 				_draw_hold_rail(note, timeline, tone, tone_light, note_state, appear_alpha, scale, vivid)
-			if pattern == "transfer":
+			if pattern == "transfer" or note.get("transfer_role") == "out":
 				var transfer_target := _transfer_target(note)
 				if not transfer_target.is_empty():
 					var tail_pos := _hold_position_at_time(note, timeline, note_time + float(note["duration_sec"]))
@@ -1853,7 +1853,7 @@ func _active_transfer_hint() -> Dictionary:
 	for note: Dictionary in _hold_notes:
 		if (
 			String(note["state"]) == "holding"
-			and String(note.get("pattern", "")) == "transfer"
+			and (String(note.get("pattern", "")) == "transfer" or note.get("transfer_role") == "out")
 		):
 			var target := _transfer_target(note)
 			if not target.is_empty() and String(target["state"]) == "pending":
