@@ -11,7 +11,8 @@ const LEVEL_GROOVE := 1
 const LEVEL_PEAK := 2
 const ENGINE_NAME := "musical_intelligence_chart_v2"
 const GENERATOR_VERSION := 2
-const GRAMMAR_VERSION := 9
+const GRAMMAR_VERSION := 10
+const Arrangement = preload("res://scripts/audio/arrangement.gd")
 const PerformanceMemory = preload("res://scripts/gameplay/performance_memory.gd")
 const USER_SEEDS := [101, 202, 303]
 const SEED_PROFILE_NAMES := ["melodic_arc", "groove_pulse", "ensemble_weave"]
@@ -172,7 +173,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		return _failure("No usable musical bars were constructed for this track.")
 	_attach_skeleton_to_bars(bars, skeleton, section_plan, timing_mode)
 	_sync_musical_bars(bars, prepared_bars, prepared)
-	_augment_slot_selection(bars, seed_profile, int(options["seed"]))
+	_augment_slot_selection(bars, seed_profile, int(options["seed"]), difficulty)
 
 	# Intro guard: leave room for the player to read the field. A track that
 	# starts immediately with a drop gets a shorter floor, but still begins with
@@ -889,6 +890,8 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		group["floor"] = 0
 		group["phrase_id"] = int(bar.get("semantic_phrase_id", 0))
 	_shape_holds(groups, passes, options)
+	var layers := Arrangement.weave(groups, skeleton, options, beat_period, duration_sec,
+			grid_step if not variable_tempo else 0.0, beat_zero_sec)
 	var arrangement := _arrange_sections(groups, musical_structure.get("sections", []), skeleton, options, beat_period)
 	var notes: Array = _assign_lanes_musical(
 		groups,
@@ -1001,6 +1004,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		"arrangement": arrangement,
 		"rhythm": rhythm,
 		"performance_memory": memory,
+		"layers": layers,
 		"source_event_count": raw_events.size(),
 		"selected_event_count": grid_onsets,
 		"chord_count": chord_count,
@@ -1139,7 +1143,8 @@ static func _generate_onset_chart(
 		var focus_fit := float(anchor.get("focus_match", 0.0))
 		var role_bias := float((seed_profile["role_bias"] as Dictionary).get(role, 0.0))
 		var importance := (
-			salience * 0.62
+			Arrangement.bias(anchor.get("layer", 2), anchor.get("priority", 0.0), difficulty)
+			+ salience * 0.62
 			+ focus_fit * 0.24
 			+ role_bias * 0.36
 			+ (0.05 if bool(anchor.get("accent", false)) else 0.0)
@@ -1487,6 +1492,7 @@ static func _generate_onset_chart(
 		return float(a["time"]) < float(b["time"])
 	)
 	_shape_holds(groups, passes, options)
+	var layers := Arrangement.weave(groups, skeleton, options, beat_period, duration_sec)
 	var arrangement := _arrange_sections(groups, musical_structure.get("sections", []), skeleton, options, beat_period)
 	var notes := _assign_lanes_musical(groups, options, seed_profile, int(options["seed"]), beat_period, true)
 	if notes.is_empty():
@@ -1586,6 +1592,7 @@ static func _generate_onset_chart(
 		"arrangement": arrangement,
 		"rhythm": rhythm,
 		"performance_memory": memory,
+		"layers": layers,
 		"skeleton_summary": intelligence.get("skeleton_summary", {}),
 		"analysis_bands": ["kick", "bass", "melody", "snare", "air"],
 		"source_event_count": raw_events.size(),
@@ -2244,6 +2251,7 @@ static func _make_explained_note(
 ) -> Dictionary:
 	var duration := float(group.get("duration", 0.0)) if type == "hold" else 0.0
 	return {
+		"layer": int(group.get("layer", 3)),
 		"section": int(group.get("section", -1)),
 		"intensity_stage": String(group.get("intensity_stage", "groove")),
 		"theme": int(group.get("theme", int(group.get("phrase_id", 0)) + int(group.get("motif_id", 0)))),
@@ -3170,6 +3178,8 @@ static func _attach_skeleton_to_bars(
 			slot["role"] = String(anchor.get("role", "UNKNOWN"))
 			slot["role_confidence"] = float(anchor.get("confidence", 0.0))
 			slot["salience"] = anchor_salience
+			slot["layer"] = anchor.get("layer", 2)
+			slot["part_priority"] = anchor.get("priority", 0.0)
 			slot["skeleton_tier"] = int(anchor.get("tier", 4))
 			slot["focus_fit"] = float(anchor.get("focus_match", 0.0))
 			slot["focus"] = String(phrase_focus.get(int(anchor.get("phrase_id", 0)), String(bar.get("semantic_focus", "PULSE"))))
@@ -3211,7 +3221,8 @@ static func _sync_musical_bars(bars: Array, prepared_bars: Array, prepared: Dict
 static func _augment_slot_selection(
 	bars: Array,
 	seed_profile: Dictionary,
-	seed_value: int
+	seed_value: int,
+	difficulty: String
 ) -> void:
 	var role_bias: Dictionary = seed_profile["role_bias"]
 	for bar_v: Variant in bars:
@@ -3224,6 +3235,7 @@ static func _augment_slot_selection(
 				var focus_fit := float(slot.get("focus_fit", 0.0))
 				var role := String(slot.get("role", "UNKNOWN"))
 				var bias := float(role_bias.get(role, 0.0))
+				base += Arrangement.bias(slot.get("layer", 2), slot.get("part_priority", 0.0), difficulty)
 				base += salience * 0.16 + focus_fit * 0.16 + bias * 0.78
 				if int(slot.get("skeleton_tier", 9)) <= 1:
 					base += 0.045

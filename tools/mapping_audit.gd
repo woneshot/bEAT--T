@@ -113,6 +113,7 @@ func _measure(path: String, inject: bool, snapshot: String) -> Dictionary:
 					"repeat": repeat.ok and repeat.chart.chart_id == chart.chart_id and repeat.chart.notes == chart.notes,
 					"notes": _notes(chart), "rhythm": chart.generation.get("rhythm", {}),
 				"memory": chart.generation.get("performance_memory", {}),
+				"layers": chart.generation.get("layers", {}),
 				}
 				if difficulty in ["high", "extra"] and speed in ["fast", "extra"] and not data.attacks.is_empty():
 					var control := Generator.generate(without, path, options)

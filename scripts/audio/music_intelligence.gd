@@ -10,7 +10,8 @@ extends RefCounted
 #
 # Everything here is deterministic and purely local.
 
-const VERSION := 5
+const VERSION := 6
+const Arrangement = preload("res://scripts/audio/arrangement.gd")
 const PhraseMemory = preload("res://scripts/audio/phrase_memory.gd")
 const BeatTracker = preload("res://scripts/audio/beat_tracker.gd")
 const ENGINE_NAME := "musical_intelligence_v2"
@@ -133,6 +134,7 @@ static func prepare(analysis: Dictionary) -> Dictionary:
 	var skeleton := _build_skeleton(events, bars, structure, phrases, focus_plan, motifs)
 
 	# 7) Event links and repeatability annotations.
+	Arrangement.score(skeleton, events, analysis.get("attacks", []), focus_plan.phrases)
 	_annotate_event_links(events, skeleton)
 
 	var skeleton_summary := _skeleton_summary(skeleton)
@@ -1996,9 +1998,8 @@ static func _plan_focus(
 	var phrase_events: Array[Array] = []
 	for phrase in phrases:
 		var list: Array = []
-		for event in events:
-			if int(event.get("phrase_id", -1)) == int(phrase["phrase_id"]):
-				list.append(event)
+		for index in phrase.event_indices:
+			list.append(events[index])
 		phrase_events.append(list)
 	var observations: Array[Dictionary] = []
 	# Find phrase with maximum total event weight to normalize layer activity.
