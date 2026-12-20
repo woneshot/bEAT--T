@@ -10,7 +10,8 @@ extends RefCounted
 #
 # Everything here is deterministic and purely local.
 
-const VERSION := 4
+const VERSION := 5
+const PhraseMemory = preload("res://scripts/audio/phrase_memory.gd")
 const BeatTracker = preload("res://scripts/audio/beat_tracker.gd")
 const ENGINE_NAME := "musical_intelligence_v2"
 const GRID_DIVISIONS_STRAIGHT := 4
@@ -123,6 +124,7 @@ static func prepare(analysis: Dictionary) -> Dictionary:
 	# 4) Motif discovery over rhythm + role-layer + chroma fingerprints.
 	var motifs := _detect_motifs(events, bars, structure)
 	_apply_motif_roles(events, motifs)
+	PhraseMemory.describe(events, structure)
 
 	# 5) Section mapping plan with adaptive musical focus.
 	var focus_plan := _plan_focus(events, bars, structure, phrases, timing)
@@ -1393,6 +1395,7 @@ static func _analyze_structure(
 	# Assign functional roles without forcing a pop-song template.
 	for index in sections.size():
 		var section: Dictionary = sections[index]
+		previous_energy = float(sections[index - 1].energy) if index > 0 else 0.0
 		var mean_energy := float(section["energy"])
 		var mean_density := float(section["density"])
 		var percussive_share := float(section["percussive_share"])
@@ -1423,7 +1426,7 @@ static func _analyze_structure(
 		else:
 			var letter := ""
 			var used := {}
-			for earlier: Dictionary in sections:
+			for earlier: Dictionary in sections.slice(0, index):
 				if int(earlier["repeat_of"]) < 0 and earlier.has("label"):
 					used[String(earlier["label"])] = true
 			for candidate_code in range(65, 91):
@@ -1450,11 +1453,10 @@ static func _analyze_structure(
 	for section in sections:
 		var start_bar := int(section["start_bar"])
 		var end_bar := int(section["end_bar"])
-		var length := maxi(end_bar - start_bar, 1)
-		var chunk_count := maxi(1, int(ceil(float(length) / float(PHRASE_BARS))))
-		for chunk_index in chunk_count:
-			var phrase_start_bar := start_bar + int(round(float(length) * float(chunk_index) / float(chunk_count)))
-			var phrase_end_bar := start_bar + int(round(float(length) * float(chunk_index + 1) / float(chunk_count)))
+		var cuts := PhraseMemory.boundaries(bar_features, start_bar, end_bar, PHRASE_BARS)
+		for chunk_index in cuts.size() - 1:
+			var phrase_start_bar := cuts[chunk_index]
+			var phrase_end_bar := cuts[chunk_index + 1]
 			if phrase_end_bar <= phrase_start_bar:
 				continue
 			var start_sec := float((bars[phrase_start_bar] as Dictionary)["start_sec"])
@@ -1477,7 +1479,6 @@ static func _analyze_structure(
 				(bars[bar_index] as Dictionary)["phrase_id"] = pid
 				(bars[bar_index] as Dictionary)["section_id"] = int(phrase["section_id"])
 				(bars[bar_index] as Dictionary)["phrase_pos"] = bar_index - int(phrase["start_bar"])
-		phrase["repeat_of"] = _find_repeated_phrase(phrase, phrases)
 	return {
 		"bars": bars,
 		"bar_features": bar_features,
@@ -1792,21 +1793,6 @@ static func _assign_event_structure(
 	event["section_id"] = section_id
 	event["phrase_id"] = phrase_id
 
-
-static func _find_repeated_phrase(phrase: Dictionary, phrases: Array[Dictionary]) -> int:
-	var current_id := int(phrase["phrase_id"])
-	for index in range(current_id):
-		var other: Dictionary = phrases[index]
-		if int(other["section_id"]) == int(phrase["section_id"]):
-			continue
-		if int(other["bar_count"]) == int(phrase["bar_count"]):
-			return int(other["phrase_id"])
-	return -1
-
-
-# ---------------------------------------------------------------------------
-# Motif discovery
-# ---------------------------------------------------------------------------
 
 static func _detect_motifs(
 	events: Array[Dictionary],

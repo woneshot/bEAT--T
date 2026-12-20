@@ -11,7 +11,8 @@ const LEVEL_GROOVE := 1
 const LEVEL_PEAK := 2
 const ENGINE_NAME := "musical_intelligence_chart_v2"
 const GENERATOR_VERSION := 2
-const GRAMMAR_VERSION := 8
+const GRAMMAR_VERSION := 9
+const PerformanceMemory = preload("res://scripts/gameplay/performance_memory.gd")
 const USER_SEEDS := [101, 202, 303]
 const SEED_PROFILE_NAMES := ["melodic_arc", "groove_pulse", "ensemble_weave"]
 
@@ -914,7 +915,9 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		beat_period,
 		maxf(float(options.get("roll_guard_sec", 0.30)), 0.15)
 	)
-	var dual_hold_count := _finish_holds(notes, beat_period, options) + int(rhythm.pairs)
+	_finish_holds(notes, beat_period, options)
+	var memory := PerformanceMemory.apply(notes, analysis, options, beat_period)
+	var dual_hold_count := PerformanceMemory.dual_count(notes)
 	for note_index in notes.size():
 		notes[note_index]["id"] = "n%04d" % (note_index + 1)
 
@@ -997,6 +1000,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		"section_plan": section_plan.get("sections", []),
 		"arrangement": arrangement,
 		"rhythm": rhythm,
+		"performance_memory": memory,
 		"source_event_count": raw_events.size(),
 		"selected_event_count": grid_onsets,
 		"chord_count": chord_count,
@@ -1501,7 +1505,9 @@ static func _generate_onset_chart(
 		beat_period,
 		maxf(float(options.get("roll_guard_sec", 0.30)), 0.15)
 	)
-	var dual_hold_count := _finish_holds(notes, beat_period, options) + int(rhythm.pairs)
+	_finish_holds(notes, beat_period, options)
+	var memory := PerformanceMemory.apply(notes, analysis, options, beat_period)
+	var dual_hold_count := PerformanceMemory.dual_count(notes)
 	for note_index in notes.size():
 		notes[note_index]["id"] = "n%04d" % (note_index + 1)
 
@@ -1579,6 +1585,7 @@ static func _generate_onset_chart(
 		"section_plan": section_plan.get("sections", []),
 		"arrangement": arrangement,
 		"rhythm": rhythm,
+		"performance_memory": memory,
 		"skeleton_summary": intelligence.get("skeleton_summary", {}),
 		"analysis_bands": ["kick", "bass", "melody", "snare", "air"],
 		"source_event_count": raw_events.size(),
