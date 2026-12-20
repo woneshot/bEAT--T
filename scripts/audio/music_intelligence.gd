@@ -10,7 +10,8 @@ extends RefCounted
 #
 # Everything here is deterministic and purely local.
 
-const VERSION := 6
+const PerformancePlan = preload("res://scripts/audio/performance_plan.gd")
+const VERSION := 7
 const Arrangement = preload("res://scripts/audio/arrangement.gd")
 const PhraseMemory = preload("res://scripts/audio/phrase_memory.gd")
 const BeatTracker = preload("res://scripts/audio/beat_tracker.gd")
@@ -143,6 +144,7 @@ static func prepare(analysis: Dictionary) -> Dictionary:
 	prepared["musical_structure"] = structure
 	prepared["section_plan"] = focus_plan
 	prepared["musical_skeleton"] = skeleton
+	prepared["performance_plan"] = PerformancePlan.build(prepared)
 	prepared["intelligence"] = {
 		"version": VERSION,
 		"engine": ENGINE_NAME,

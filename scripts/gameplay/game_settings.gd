@@ -130,7 +130,7 @@ const DIFFICULTY_CONFIG := {
 }
 
 # Pattern-generation guardrails for the standard prototype difficulty.
-# Determinism depends on seed + analysis + these options.
+# The variant is fixed. Timing depends on the audio and difficulty.
 const PATTERN_OPTIONS := {
 	"seed": DEFAULT_CHART_SEED,
 	"difficulty": "mid",

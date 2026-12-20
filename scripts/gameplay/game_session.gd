@@ -22,7 +22,9 @@ var roll_input_mode := Settings.ROLL_INPUT_MODE
 var roll_chains: Array[Dictionary] = []
 var _roll_chain_by_note_id: Dictionary = {}
 # Time of the first down sample on each uninterrupted F/J press.
-var _held_since: Array[float] = [-1.0, -1.0]
+var _held_since: Array[float] = [-INF, -INF]
+# A key can prepare one hold. Finishing a lock never arms the next one.
+var _hold_consumed: Array[bool] = [false, false]
 
 
 func _init(chart_data: Dictionary) -> void:
@@ -182,7 +184,7 @@ func advance(audio_time_sec: float, lane_down: Array = []) -> void:
 		# press cannot backdate a head, even when a frame spans the hit window.
 		if note["type"] == "hold" and note_time <= audio_time_sec:
 			var since := _held_since[int(note["lane"])]
-			if since >= 0.0 and since < note_time:
+			if is_finite(since) and since < note_time and not _hold_consumed[int(note.lane)]:
 				_start_hold(note, note_time, "perfect", 0.0)
 				_advance_hold(note, audio_time_sec, lane_down)
 				continue
@@ -192,8 +194,9 @@ func advance(audio_time_sec: float, lane_down: Array = []) -> void:
 			_resolve_miss(note, audio_time_sec)
 	for lane in GameRules.LANE_COUNT:
 		if lane >= lane_down.size() or not lane_down[lane]:
-			_held_since[lane] = -1.0
-		elif _held_since[lane] < 0.0:
+			_held_since[lane] = -INF
+			_hold_consumed[lane] = false
+		elif not is_finite(_held_since[lane]):
 			_held_since[lane] = audio_time_sec
 	finished = judged_notes >= total_notes
 
@@ -376,7 +379,7 @@ func _advance_roll_chains(audio_time_sec: float, lane_down: Array) -> void:
 						pending_presses[lane] = -1.0
 			# Match solo holds: both keys already down at the crossing arm the head.
 			if audio_time_sec >= chain.start_sec and lane_down.size() >= 2 and lane_down[0] and lane_down[1]:
-				if _held_since[0] >= 0 and _held_since[1] >= 0 and maxf(_held_since[0], _held_since[1]) < chain.start_sec:
+				if is_finite(_held_since[0]) and is_finite(_held_since[1]) and maxf(_held_since[0], _held_since[1]) < chain.start_sec:
 					_start_roll_chain(chain, 1, chain.start_sec, "perfect")
 			if chain.state != "active":
 				continue
@@ -450,6 +453,7 @@ func _append_recent_judgment(judgment: Dictionary) -> void:
 
 
 func _start_hold(note: Dictionary, time_sec: float, grade: String, delta_ms: float) -> void:
+	_hold_consumed[int(note.lane)] = true
 	note["state"] = "holding"
 	note["grade"] = grade
 	note["head_grade"] = grade

@@ -11,7 +11,9 @@ const LEVEL_GROOVE := 1
 const LEVEL_PEAK := 2
 const ENGINE_NAME := "musical_intelligence_chart_v2"
 const GENERATOR_VERSION := 2
-const GRAMMAR_VERSION := 14
+const PerformanceArranger = preload("res://scripts/gameplay/performance_arranger.gd")
+const HoldPhrasing = preload("res://scripts/gameplay/hold_phrasing.gd")
+const GRAMMAR_VERSION := 16
 const COMPOSITION_BEATS := {"low": 4.0, "mid": 4.0, "high": 4.0, "extra": 2.0}
 const Strain = preload("res://scripts/gameplay/strain_profile.gd")
 const HandRuns = preload("res://scripts/gameplay/hand_runs.gd")
@@ -900,7 +902,9 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	var layers := Arrangement.weave(groups, skeleton, options, beat_period, duration_sec,
 			grid_step if not variable_tempo else 0.0, beat_zero_sec)
 	Arrangement.opening(groups, skeleton, options, duration_sec)
-	var arrangement := _arrange_sections(groups, musical_structure.get("sections", []), skeleton, options, beat_period)
+	var arrangement := PerformanceArranger.apply(groups, analysis, skeleton, options, beat_period)
+	if arrangement.is_empty():
+		arrangement = _arrange_sections(groups, musical_structure.get("sections", []), skeleton, options, beat_period)
 	var notes: Array = _assign_lanes_musical(
 		groups,
 		options,
@@ -919,7 +923,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 			return int(a["lane"]) < int(b["lane"])
 		return at < bt
 	)
-	var rhythm := _refine_rhythm(notes, analysis.get("attacks", []), passes, options, beat_period, duration_sec)
+	var rhythm := _refine_rhythm(notes, analysis.get("timing_attacks", analysis.get("attacks", [])), passes, options, beat_period, duration_sec)
 	_sanitize_roll_patterns(
 		notes,
 		passes,
@@ -929,6 +933,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	_finish_holds(notes, beat_period, options)
 	var memory := PerformanceMemory.apply(notes, analysis, options, beat_period)
 	rhythm.hand_runs = HandRuns.apply(notes, options, beat_period, analysis)
+	rhythm.holds = HoldPhrasing.apply(notes, analysis, options, beat_period, arrangement)
 	passes = _display_passes(analysis, passes, options, overrides)
 	beats_per_pass = options.beats_per_pass
 	_lock_crossings(notes, passes)
@@ -1516,7 +1521,9 @@ static func _generate_onset_chart(
 	_shape_holds(groups, passes, options)
 	var layers := Arrangement.weave(groups, skeleton, options, beat_period, duration_sec)
 	Arrangement.opening(groups, skeleton, options, duration_sec)
-	var arrangement := _arrange_sections(groups, musical_structure.get("sections", []), skeleton, options, beat_period)
+	var arrangement := PerformanceArranger.apply(groups, analysis, skeleton, options, beat_period)
+	if arrangement.is_empty():
+		arrangement = _arrange_sections(groups, musical_structure.get("sections", []), skeleton, options, beat_period)
 	var notes := _assign_lanes_musical(groups, options, seed_profile, int(options["seed"]), beat_period, true)
 	if notes.is_empty():
 		return _failure("Onset-anchored note assignment produced no playable notes.")
@@ -1527,7 +1534,7 @@ static func _generate_onset_chart(
 			return int(a["lane"]) < int(b["lane"])
 		return at < bt
 	)
-	var rhythm := _refine_rhythm(notes, analysis.get("attacks", []), passes, options, beat_period, duration_sec)
+	var rhythm := _refine_rhythm(notes, analysis.get("timing_attacks", analysis.get("attacks", [])), passes, options, beat_period, duration_sec)
 	_sanitize_roll_patterns(
 		notes,
 		passes,
@@ -1537,6 +1544,7 @@ static func _generate_onset_chart(
 	_finish_holds(notes, beat_period, options)
 	var memory := PerformanceMemory.apply(notes, analysis, options, beat_period)
 	rhythm.hand_runs = HandRuns.apply(notes, options, beat_period, analysis)
+	rhythm.holds = HoldPhrasing.apply(notes, analysis, options, beat_period, arrangement)
 	passes = _display_passes(analysis, passes, options, overrides)
 	beats_per_pass = options.beats_per_pass
 	_lock_crossings(notes, passes)
@@ -2320,6 +2328,7 @@ static func _make_explained_note(
 ) -> Dictionary:
 	var duration := float(group.get("duration", 0.0)) if type == "hold" else 0.0
 	return {
+		"spectral_index": int(group.get("spectral_index", -1)),
 		"layer": int(group.get("layer", 3)),
 		"section": int(group.get("section", -1)),
 		"intensity_stage": String(group.get("intensity_stage", "groove")),

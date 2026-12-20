@@ -94,7 +94,8 @@ func _measure(path: String, inject: bool, snapshot: String) -> Dictionary:
 		if anchor.tier == 0 and anchor.time_sec >= Settings.INTRO_SECONDS and anchor.time_sec <= a.duration_sec - Generator.END_GUARD_SEC:
 			data.anchors.append(anchor.time_sec)
 	var without := a.duplicate()
-	without.attacks = []
+	# Isolate timing corrections. Removing all peaks would also remove played accents.
+	without.timing_attacks = []
 	for difficulty: String in Settings.DIFFICULTIES:
 		for seed_value: int in Settings.CHART_SEEDS:
 			for speed: String in Settings.allowed_speeds(difficulty):

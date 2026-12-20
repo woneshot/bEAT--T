@@ -154,7 +154,7 @@ static func validate(raw: Variant) -> Dictionary:
 			"pattern": pattern,
 		}
 		for metadata_key in [
-			"strength", "energy", "low_ratio", "high_ratio", "raw_flux", "source_event_index",
+			"strength", "energy", "low_ratio", "high_ratio", "raw_flux", "source_event_index", "spectral_index",
 			"sustain_score", "role_confidence", "pitch", "quantization_error_sec", "timing_correction_sec",
 		]:
 			if input_note.has(metadata_key):
