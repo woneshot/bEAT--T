@@ -65,15 +65,23 @@ func _configure() -> void:
 	frame.highlight = lock_light
 
 
+func geometry() -> Dictionary:
+	return {"width": field.size.x, "height": field.size.y, "radius": note_radius,
+		"edge": edge_padding, "margin": lane_margin}
+
+
 func bind(session: GameSession, difficulty: String) -> void:
 	_live = true
 	$Field/PreviewGlass.hide()
 	_configure()
 	frame.bind(session, difficulty)
+	$Readouts.bind(session.chart)
 
 
 func present(seconds: float, clock: float, keys: Array, flashes: Array, effects: bool) -> void:
 	frame.advance(seconds, clock, keys, flashes, effects)
+	if _live:
+		$Readouts.present(frame)
 	for layer in _layers:
 		layer.queue_redraw()
 

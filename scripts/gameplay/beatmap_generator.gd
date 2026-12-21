@@ -14,8 +14,10 @@ const GENERATOR_VERSION := 2
 const PerformanceArranger = preload("res://scripts/gameplay/performance_arranger.gd")
 const HoldPhrasing = preload("res://scripts/gameplay/hold_phrasing.gd")
 const PhraseFigures = preload("res://scripts/gameplay/phrase_figures.gd")
-const GRAMMAR_VERSION := 18
+const GRAMMAR_VERSION := 19
 const COMPOSITION_BEATS := {"low": 4.0, "mid": 4.0, "high": 4.0, "extra": 2.0}
+const Layout = preload("res://scripts/gameplay/scan_layout.gd")
+const Rating = preload("res://scripts/gameplay/chart_rating.gd")
 const Strain = preload("res://scripts/gameplay/strain_profile.gd")
 const HandRuns = preload("res://scripts/gameplay/hand_runs.gd")
 const HandPlanner = preload("res://scripts/gameplay/hand_planner.gd")
@@ -1083,15 +1085,24 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		"chart_hash": chart_hash,
 		"notes": notes,
 	}
-	generation_metadata.strain = Strain.measure(notes, musical_structure.sections, difficulty, beat_period, duration_sec)
+	return _validate_chart(raw_chart, musical_structure.sections, difficulty, beat_period, overrides)
+
+
+static func _validate_chart(raw_chart: Dictionary, sections: Array, difficulty: String, beat_period: float, overrides: Dictionary) -> Dictionary:
+	var generation_metadata: Dictionary = raw_chart.generation
+	var notes: Array = raw_chart.notes
+	var duration_sec := float(raw_chart.duration_sec)
+	generation_metadata.strain = Strain.measure(notes, sections, difficulty, beat_period, duration_sec)
 	generation_metadata.composition_beats = COMPOSITION_BEATS[difficulty]
 	var validation: Dictionary = Loader.validate(raw_chart)
 	if not bool(validation["ok"]):
 		return _failure("Generated chart failed validation: %s" % validation["error"])
 	var chart: Dictionary = validation["chart"]
+	var layout := Layout.new(overrides.get("scan_geometry", {}))
+	generation_metadata.layout = layout.project(chart.notes, ScanTimeline.new(chart.scan.passes), difficulty,
+		generation_metadata.options.roll_input_mode == "hold_both")
+	generation_metadata.rating = Rating.measure(chart.notes, generation_metadata.strain, generation_metadata.layout.readability)
 	chart["generation"] = generation_metadata
-	chart["chart_id"] = chart_id
-	chart["chart_hash"] = chart_hash
 	return {
 		"ok": true,
 		"error": "",
@@ -1680,19 +1691,9 @@ static func _generate_onset_chart(
 		"chart_hash": chart_hash,
 		"notes": notes,
 	}
-	generation_metadata.strain = Strain.measure(notes, musical_structure.sections, difficulty, beat_period, duration_sec)
-	generation_metadata.composition_beats = COMPOSITION_BEATS[difficulty]
-	var validation: Dictionary = Loader.validate(raw_chart)
-	if not bool(validation["ok"]):
-		return _failure("Generated chart failed validation: %s" % validation["error"])
-	var chart: Dictionary = validation["chart"]
-	chart["generation"] = generation_metadata
-	chart["chart_id"] = chart_id
-	chart["chart_hash"] = chart_hash
-	return {"ok": true, "error": "", "chart": chart, "stats": chart["stats"]}
+	return _validate_chart(raw_chart, musical_structure.sections, difficulty, beat_period, overrides)
 
 
-# Only shorten the reserved interval. Never extend into the next attack.
 static func _display_passes(analysis: Dictionary, original: Array[Dictionary], options: Dictionary,
 		overrides: Dictionary) -> Array[Dictionary]:
 	var beats := float(overrides.get("beats_per_pass", Settings.speed_beats_per_pass(options.speed)))

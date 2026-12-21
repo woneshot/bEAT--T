@@ -185,7 +185,7 @@ func _test_chart_loader() -> void:
 
 
 func _test_chain_layout() -> void:
-	var layout := preload("res://scripts/ui/chain_layout.gd")
+	var layout := preload("res://scripts/gameplay/chain_layout.gd")
 	var passes := []
 	var notes := []
 	for i in 8:

@@ -288,12 +288,12 @@ func _run() -> void:
 	_check(scan_view.session == main._session and scan_view.field_size == scan_scene.field.size, "Shared scan display geometry")
 	_check(main.get_node("Music") == audio and main.get_node("TrackPicker").filters.size() == 3, "Scene owns audio and format picker")
 	var obstacles: Array[Vector2] = [Vector2(300, 0), Vector2(208, 0)]
-	var shifted := float(scan_view.clear_note_x(300.0, 0.0, obstacles))
+	var shifted := float(scan_view.Layout.new().free_x(300.0, obstacles))
 	_check(shifted == 392.0, "overlapping heads move to nearest free slot in same half")
-	_check(scan_view.clear_note_x(450.0, 0.0, obstacles) == 450.0, "clear heads keep authored position")
-	_check(main.call("_timing_hint", {"grade": "good", "delta_ms": -61.0}) == "   EARLY 61 ms", "early feedback")
-	_check(main.call("_timing_hint", {"grade": "hit", "delta_ms": 100.0}) == "   LATE 100 ms", "late feedback")
-	_check(main.call("_timing_hint", {"grade": "good", "delta_ms": 0.0}) == "", "no false timing for automatic judgments")
+	_check(scan_view.Layout.new().free_x(450.0, obstacles) == 450.0, "clear heads keep authored position")
+	_check(scan_scene.get_node("Readouts").timing_hint({"grade": "good", "delta_ms": -61.0}) == "   EARLY 61 ms", "early feedback")
+	_check(scan_scene.get_node("Readouts").timing_hint({"grade": "hit", "delta_ms": 100.0}) == "   LATE 100 ms", "late feedback")
+	_check(scan_scene.get_node("Readouts").timing_hint({"grade": "good", "delta_ms": 0.0}) == "", "no false timing for automatic judgments")
 	var test_lock := {"time_sec": 0.5, "duration_sec": 2.0, "pattern": "lock"}
 	for t: float in [0.25, 0.5, 1.0, 1.5, 2.5, 2.8]:
 		main._song_time_sec = t

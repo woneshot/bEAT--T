@@ -60,9 +60,7 @@ func _lcd(rect: Rect2) -> void:
 	_strip(rect, Color("#040e1a"), Color("#162e46"))
 
 
-func draw_header(title: String, details: String, score: int, accuracy: float, combo: int, bounce: float) -> void:
-	_label(585, 112, title, 27, INK, 328)
-	_label(585, 140, details, 18, Color("#354f6c"), 330, true)
+func draw_meters(score: int, accuracy: float) -> void:
 	_label(1256, 102, "Счёт", 18, MUTED, 180)
 	_label(1256, 140, "%07d" % score, 40, INK, 184, true)
 	_label(1427, 102, "Точность", 18, MUTED, 130)
@@ -72,17 +70,6 @@ func draw_header(title: String, details: String, score: int, accuracy: float, co
 	for i in 11:
 		var lit := accuracy >= (i + 1) * 100.0 / 11.0
 		_canvas.draw_rect(Rect2(1510, 141 - 3.1 * i, 11, 2.5), Color("#157b87") if lit else Color("#bbc5d0"))
-	_label(960, 905, "COMBO   %d" % combo, 25 + roundi(bounce * 2), LIGHT, 320, true)
-
-
-func draw_queue(action: String, following: Array[String], special: bool) -> void:
-	_label(960, 114, action, 29, GOLD if special else LIGHT, 366)
-	_label(960, 141, " / ".join(following), 21, BLUE, 367, true)
-
-
-func draw_judgment(grade: String, hint: String, color: Color, age: float) -> void:
-	var fade := clampf((0.38 - age) / 0.14, 0, 1)
-	_label(960, 934, grade + hint, 26, Color(color, fade), 320, true)
 
 
 func _clock(t: float) -> String:

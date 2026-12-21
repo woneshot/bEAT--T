@@ -70,6 +70,14 @@ def summarize(work, source):
                   "spread10": sum(int(r["spread10"]) for r in group),
                   "prepare_ms": round(data["prepare_ms"], 2),
                   "generate_ms": round(float(np.median([float(r["ms"]) for r in group])), 2)}
+        extra_chart = data["charts"]["extra/extra/101"]
+        if "readability" in extra_chart:
+            for key in ("max_visible", "max_half", "close", "overlaps", "near_rows", "jumps", "asymmetric"):
+                reducer = max if key.startswith("max_") else sum
+                metric[key] = reducer(c["readability"][key] for c in data["charts"].values())
+            for difficulty in ("low", "mid", "high", "extra"):
+                metric["level_" + difficulty] = data["charts"][difficulty + "/extra/101"]["rating"]["level"]
+            metric["extra_transfers"] = extra_chart["transfers"]
         summary.append(metric)
     with (work / "results/summary.csv").open("w", newline="", encoding="utf8") as out:
         writer = csv.DictWriter(out, fieldnames=list(summary[0]), lineterminator="\n")

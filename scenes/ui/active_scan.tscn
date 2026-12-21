@@ -6,6 +6,8 @@
 [ext_resource type="Script" path="res://scripts/ui/scan/scan_line.gd" id="4_line"]
 [ext_resource type="Script" path="res://scripts/ui/scan/key_pad.gd" id="5_key"]
 
+[ext_resource type="PackedScene" path="res://scenes/ui/performance_hud.tscn" id="6_readouts"]
+
 [node name="ActiveScan" type="Node2D"]
 script = ExtResource("1_field")
 preview_notes = Array[Vector4]([Vector4(0.16, 0, 1.6, 0.32), Vector4(0.58, 1, 0.34, 0.54), Vector4(1.12, 1, 0, 0.2), Vector4(1.29, 1, 0, 0.43), Vector4(1.46, 1, 0, 0.66), Vector4(1.63, 1, 0, 0.82), Vector4(2.08, 0, 0, 0.32), Vector4(2.08, 1, 0, 0.68), Vector4(2.34, 0, 0, 0.58), Vector4(2.34, 1, 0, 0.42), Vector4(2.6, 0, 0, 0.8), Vector4(2.6, 1, 0, 0.2), Vector4(3.15, 0, 0.65, 0.5), Vector4(3.15, 1, 0.65, 0.5)])
@@ -77,3 +79,5 @@ mouse_filter = 2
 script = ExtResource("5_key")
 lane = 1
 accent = Color(0.380392, 0.831373, 0.937255, 1)
+
+[node name="Readouts" parent="." instance=ExtResource("6_readouts")]

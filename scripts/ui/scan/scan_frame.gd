@@ -5,7 +5,7 @@ extends RefCounted
 ## All positions are local to the editable Field node.
 const Rules = preload("res://scripts/gameplay/game_rules.gd")
 const Settings = preload("res://scripts/gameplay/game_settings.gd")
-const Chains = preload("res://scripts/ui/chain_layout.gd")
+const Layout = preload("res://scripts/gameplay/scan_layout.gd")
 
 var session
 var difficulty := "mid"
@@ -86,14 +86,17 @@ func bind(source, level: String) -> void:
 	difficulty = level
 	if session == null:
 		return
-	Chains.plan(session.notes, session.timeline)
-	var nearby: Array[Dictionary] = []
+	var placement = session.chart.get("generation", {}).get("layout", {}) if session is GameSession else {}
+	var geometry := {"width": field_size.x, "height": field_size.y, "radius": radius, "edge": edge, "margin": margin}
+	if placement.get("geometry") != geometry or placement.get("positions", []).size() != session.notes.size():
+		placement = Layout.new(geometry).project(session.notes, session.timeline, level, session.roll_input_mode == "hold_both")
+	var i := 0
 	for note_v: Variant in session.notes:
 		var note: Dictionary = note_v
 		var note_id := String(note["id"])
 		note_by_id[note_id] = note
-		if not (session.roll_input_mode == "hold_both" and note.get("pattern", "") == "roll"):
-			_place_note(note, nearby)
+		display_x[note_id] = placement.positions[i]
+		i += 1
 		if String(note["type"]) == "hold":
 			hold_notes.append(note)
 		var note_time := float(note["time_sec"])
@@ -132,46 +135,6 @@ func bind(source, level: String) -> void:
 
 func lock_progress(note: Dictionary) -> float:
 	return clampf((time - float(note.time_sec)) / maxf(0.001, note.duration_sec), 0.0, 1.0)
-
-
-func _place_note(note: Dictionary, nearby: Array[Dictionary]) -> void:
-	var t := float(note["time_sec"])
-	var lane := int(note["lane"])
-	var y: float = session.timeline.note_y(note, top, bottom)
-	var obstacles: Array[Vector2] = []
-	for i in range(nearby.size() - 1, -1, -1):
-		var old := nearby[i]
-		if t > float(old["end"]) + float(Settings.NOTE_LEAD[difficulty]) + Rules.HIT_WINDOW_MS / 1000.0:
-			nearby.remove_at(i)
-		elif int(old["lane"]) == lane:
-			var dy := 0.0 if bool(old["hold"]) or note.type == "hold" else absf(y - float(old["y"]))
-			obstacles.append(Vector2(float(old["x"]), dy))
-	var left := rect.position.x + lane * half
-	var x := clear_note_x(note_x_for(note), left, obstacles)
-	display_x[String(note["id"])] = x
-	nearby.append({"lane": lane, "x": x, "y": y, "hold": note["type"] == "hold",
-		"end": t + float(note.get("duration_sec", 0.0))})
-
-
-func clear_note_x(preferred: float, left: float, obstacles: Array[Vector2]) -> float:
-	var gap := 2.0 * (radius + 8.0)
-	var best := preferred
-	var best_clearance := -1.0
-	# Try the nearest free position first. Saturated rows use the widest gap.
-	for step in range(0, int(half / 4.0) + 1):
-		for sign_x: float in [-1.0, 1.0]:
-			var x := preferred + sign_x * step * 4.0
-			if x < left + gap * 0.5 or x > left + half - gap * 0.5:
-				continue
-			var clearance := gap * gap
-			for obstacle in obstacles:
-				clearance = minf(clearance, obstacle.distance_squared_to(Vector2(x, 0.0)))
-			if clearance >= gap * gap:
-				return x
-			if clearance > best_clearance:
-				best = x
-				best_clearance = clearance
-	return best
 
 
 func note_x_for(note: Dictionary) -> float:
@@ -226,6 +189,8 @@ func active_transfer_hint() -> Dictionary:
 			var target := transfer_target(note)
 			if not target.is_empty() and String(target["state"]) == "pending":
 				return {
+					"automatic": note.get("pattern") == "lock",
+					"to_lock": target.get("pattern") == "lock",
 					"from": int(note["lane"]),
 					"to": int(target["lane"]),
 					"time_sec": float(target["time_sec"]),

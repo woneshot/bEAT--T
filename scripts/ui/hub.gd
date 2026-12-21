@@ -221,9 +221,11 @@ func render_state(state: Dictionary) -> void:
 		var stats: Dictionary = chart.get("stats", {})
 		var generation: Dictionary = chart.get("generation", {})
 		var scan: Dictionary = chart.get("scan", {})
-		_chart_status_label.text = "LEVEL READY"
+		var rating: Dictionary = generation.get("rating", {})
+		_chart_status_label.text = "LEVEL READY" if rating.is_empty() else "%s  /  %s     LV %d" % [
+			String(generation.difficulty).to_upper(), String(generation.speed).to_upper(), int(rating.level)]
 		_chart_status_label.add_theme_color_override("font_color", Color("#9be9cf"))
-		_chart_hint_label.text = "Chart is prepared and cached for this track, difficulty and speed."
+		_chart_hint_label.text = "Chart is ready." if rating.is_empty() else "Estimated level out of 15 based on hand speed, coordination and scan readability."
 		_chart_stats_label.text = "%.1f BPM   /   %d NOTES   /   %d HOLDS   /   %d CHORDS   /   %d PASSES   /   %.0f SEC" % [
 			float(scan.get("bpm", 0.0)),
 			int(stats.get("note_count", 0)),

@@ -15,6 +15,12 @@ func _initialize() -> void:
 	check(b.strain_F > a.strain_F and b.short_term_fatigue > a.short_term_fatigue, "Finger recovery is nonlinear")
 	check(b.windows.size() == 6 and b.windows[1].nps == 8.0 and b.windows[0].F == 8.0, "Sliding windows")
 	check(b.min_hand_ms == 125 and b.impossible == 0, "A difficult input can still be valid")
+	var reading := {"readable_sec": 0.70, "turn_rate": 1.25, "jumps": 0, "near_rows": 0, "close": 0}
+	var ordinary := Generator.Rating.measure(singles, a, reading)
+	var burst := Generator.Rating.measure(jacks, b, reading)
+	check(burst.score > ordinary.score and burst.level <= 15, "Equal head counts may have different physical effort")
+	var easier := Strain.measure(singles, [], "low", 0.5, 6)
+	check(Generator.Rating.measure(singles, easier, reading) == ordinary, "Rating is independent of preset")
 	var stagger := Strain.measure([hit(4, 0, 1), hit(4.25, 1), hit(5.1, 0)], [], "high", 0.5, 6.0)
 	check(stagger.independent == 1 and stagger.release_strain > 0, "Independence and release costs")
 	check(Strain.measure([hit(4, 0, 1), hit(4.2, 0)], [], "high", 0.5, 6).impossible == 1, "Occupied key")
@@ -45,5 +51,7 @@ func _initialize() -> void:
 				check(bounded, "Only automatic locks cross a turn")
 				check(chart.stats.pass_count > previous_count, "Progressively shorter scans")
 				previous_count = chart.stats.pass_count
+				check(chart.generation.rating.level >= 1 and chart.generation.rating.level <= 15, "Provisional level available on every speed")
+				check(chart.generation.layout.positions.size() == chart.notes.size(), "One placement per note")
 				check(chart.generation.strain.impossible == 0, "No occupied key")
 	finish("DIFFICULTY")

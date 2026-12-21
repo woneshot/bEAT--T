@@ -1,5 +1,6 @@
 extends "res://tests/mapping_suite.gd"
 
+const Layout = preload("res://scripts/gameplay/scan_layout.gd")
 const Board = preload("res://scenes/ui/active_scan.tscn")
 
 
@@ -32,6 +33,26 @@ func _run() -> void:
 	check(frame.down[0] and frame.down[1], "Preview two timed holds")
 	scan.preview_time = 0.53
 	check(frame.down[0] and not frame.down[1], "Scrub backward without stale judgments")
+	var layout := Layout.new()
+	var timeline := ScanTimeline.new([{"start_sec": 0.0, "end_sec": 1.0}, {"start_sec": 1.0, "end_sec": 2.0}])
+	check(timeline.pass_index_for_time(0.99949) == 0 and timeline.pass_index_for_time(0.9995) == 1, "Half millisecond turn convention")
+	var turn := [hit(0.95, 0), hit(1.05, 0), hit(1.05, 1)]
+	var before := turn.duplicate(true)
+	var projection := layout.project(turn, timeline, "extra")
+	var xs: PackedFloat32Array = projection.positions
+	check(turn == before and is_equal_approx(xs[1] + xs[2], 1200.0), "Move both halves without modifying the music")
+	check(absf(xs[0] - xs[1]) >= 91.99, "Same y on two passes remains clear")
+	var local := [hit(0.05, 0, 0.2), hit(0.6, 0)]
+	var a := layout.project(local, timeline, "low")
+	check(a.positions[0] == a.positions[1], "A short tail does not consume a whole column")
+	local[0].pattern = "lock"
+	var b := layout.project(local, timeline, "low")
+	check(absf(b.positions[0] - b.positions[1]) >= 91.99, "Automatic rail reserves full height")
+	check(Layout.readable_time("extra") < Layout.readable_time("mid"), "Measure the real approach ramp")
+	for level: String in Settings.DIFFICULTIES:
+		var visible_at := Layout.readable_time(level)
+		var progress := 1.0 - visible_at / float(Settings.NOTE_LEAD[level])
+		check(absf(Layout.alpha(level, progress) - 0.25) < 0.01, "Visible threshold uses the same opacity as play")
 	scan.queue_free()
 	await process_frame
 	finish("SCAN LAYOUT")

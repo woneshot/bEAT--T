@@ -1,0 +1,119 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/ui/scan/readouts.gd" id="1_hud"]
+
+[sub_resource type="SystemFont" id="Face"]
+font_names = PackedStringArray("Tahoma", "Arial", "DejaVu Sans")
+font_weight = 700
+
+[sub_resource type="SystemFont" id="Digits"]
+font_names = PackedStringArray("Consolas", "DejaVu Sans Mono")
+font_weight = 700
+
+[node name="Readouts" type="Control"]
+offset_right = 1920.0
+offset_bottom = 1080.0
+mouse_filter = 2
+script = ExtResource("1_hud")
+
+[node name="TrackTitle" type="Label" parent="."]
+layout_mode = 0
+offset_left = 421.0
+offset_top = 82.0
+offset_right = 749.0
+offset_bottom = 121.0
+pivot_offset = Vector2(164.0, 19.5)
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.03137, 0.08627, 0.14902, 1)
+theme_override_fonts/font = SubResource("Face")
+theme_override_font_sizes/font_size = 27
+text = "Active Scan"
+horizontal_alignment = 1
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="MapInfo" type="Label" parent="."]
+layout_mode = 0
+offset_left = 420.0
+offset_top = 120.0
+offset_right = 750.0
+offset_bottom = 147.0
+pivot_offset = Vector2(165.0, 13.5)
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.20784, 0.3098, 0.42353, 1)
+theme_override_fonts/font = SubResource("Digits")
+theme_override_font_sizes/font_size = 18
+text = "120.0 BPM   HIGH / FAST   LV 9"
+horizontal_alignment = 1
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Action" type="Label" parent="."]
+layout_mode = 0
+offset_left = 777.0
+offset_top = 83.0
+offset_right = 1143.0
+offset_bottom = 123.0
+pivot_offset = Vector2(183.0, 20.0)
+mouse_filter = 2
+theme_override_colors/font_color = Color(1.0, 1.0, 1.0, 1)
+theme_override_fonts/font = SubResource("Face")
+theme_override_font_sizes/font_size = 27
+text = "NEXT   F + J"
+horizontal_alignment = 1
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Following" type="Label" parent="."]
+layout_mode = 0
+offset_left = 777.0
+offset_top = 117.0
+offset_right = 1143.0
+offset_bottom = 150.0
+pivot_offset = Vector2(183.0, 16.5)
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.37647, 0.78824, 1.0, 1)
+theme_override_fonts/font = SubResource("Digits")
+theme_override_font_sizes/font_size = 21
+text = "F / F / J / J / F + J"
+horizontal_alignment = 1
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Combo" type="Label" parent="."]
+layout_mode = 0
+offset_left = 800.0
+offset_top = 876.0
+offset_right = 1120.0
+offset_bottom = 915.0
+pivot_offset = Vector2(160.0, 19.5)
+mouse_filter = 2
+theme_override_colors/font_color = Color(0.94902, 0.97647, 1.0, 1)
+theme_override_fonts/font = SubResource("Digits")
+theme_override_font_sizes/font_size = 25
+text = "COMBO   24"
+horizontal_alignment = 1
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3
+
+[node name="Judgment" type="Label" parent="."]
+layout_mode = 0
+offset_left = 800.0
+offset_top = 906.0
+offset_right = 1120.0
+offset_bottom = 944.0
+pivot_offset = Vector2(160.0, 19.0)
+mouse_filter = 2
+theme_override_colors/font_color = Color(1.0, 1.0, 1.0, 1)
+theme_override_fonts/font = SubResource("Face")
+theme_override_font_sizes/font_size = 26
+text = "PERFECT"
+horizontal_alignment = 1
+vertical_alignment = 1
+clip_text = true
+text_overrun_behavior = 3

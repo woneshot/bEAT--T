@@ -215,10 +215,7 @@ func _note_vividness(grow: float) -> float:
 
 
 func _note_appear_alpha(grow: float) -> float:
-	var clean_grow := clampf(grow, 0.0, 1.0)
-	var fade_in := smoothstep(0.0, 0.08, clean_grow)
-	var presence := lerpf(float(Settings.NOTE_OPACITY[frame.difficulty]), 1.0, smoothstep(0.22, 0.73, clean_grow))
-	return fade_in * presence
+	return Frame.Layout.alpha(frame.difficulty, clampf(grow, 0, 1))
 
 
 func _note_tone(tone: Color, vivid: float, light: bool) -> Color:

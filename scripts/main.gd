@@ -29,8 +29,6 @@ const COLOR_PINK := Color("#ff4fa3")
 const COLOR_PINK_LIGHT := Color("#ffd0e8")
 const COLOR_GOLD := Color("#ffd166")
 const COLOR_CYAN := Color("#75e6ff")
-const COLOR_MISS := Color("#ff667d")
-const COLOR_GOOD := Color("#fff0b8")
 const StageSkin = preload("res://scripts/ui/stage_skin.gd")
 const Recorder = preload("res://scripts/ui/video_recorder.gd")
 var _video: Recorder
@@ -338,7 +336,7 @@ func _cycle_track(direction: int) -> void:
 
 
 func _selection_key() -> String:
-	return "%s|%s|%s|g%d.%d|i%d|t%d.%d|%s|%s" % [
+	return "%s|%s|%s|g%d.%d|i%d|t%d.%d|%s|%s|%d" % [
 		_loaded_track_path,
 		_difficulty,
 		_speed,
@@ -349,6 +347,7 @@ func _selection_key() -> String:
 		Generator.TapTiming.VERSION,
 		_track_title,
 		_track_artist,
+		hash(_scan.geometry()),
 	]
 
 
@@ -442,6 +441,7 @@ func _start_calculation() -> bool:
 		_refresh_hub()
 		return true
 	var overrides: Dictionary = {
+		"scan_geometry": _scan.geometry(),
 		"difficulty": _difficulty,
 		"speed": _speed,
 	}
@@ -1031,56 +1031,9 @@ func _draw() -> void:
 func _draw_gameplay() -> void:
 	if _session == null:
 		return
-	var last: Dictionary = _session.last_judgment()
-	var age := _song_time_sec - float(last.get("time_sec", -1.0))
-	var pulse := clampf(1.0 - age / 0.2, 0, 1) if last.get("grade") != "miss" else 0.0
-	var hit := pulse if _backdrop.enabled else 0.0
 	_stage.present(_song_time_sec, _backdrop.enabled)
-	_skin.draw_stage()
 	if _stage.maximized:
 		_skin.draw_inspectors(_chart, _session, roundi(_offset_ms))
-	_draw_hud(hit)
-
-
-func _timing_hint(judgment: Dictionary) -> String:
-	var delta := float(judgment.get("delta_ms", 0.0))
-	if judgment.get("grade", "") not in ["good", "hit"] or is_zero_approx(delta):
-		return ""
-	return "   %s %d ms" % ["EARLY" if delta < 0 else "LATE", roundi(absf(delta))]
-
-
-func _draw_hud(pulse: float) -> void:
-	var gen: Dictionary = _chart.get("generation", {})
-	var details := "%.1f BPM   /   %s   /   %s" % [
-		float(_chart["scan"]["bpm"]), String(gen.get("difficulty", "mid")).to_upper(),
-		String(gen.get("speed", "mid")).to_upper()]
-	_skin.draw_header(String(_chart.get("title", "Untitled Track")), details,
-		_session.million_score(), _session.accuracy(), _session.combo, pulse)
-	var action := ""
-	var following: Array[String] = []
-	var transfer := _scan.frame.active_transfer_hint()
-	if not _session.active_roll_chain().is_empty():
-		action = "HOLD" if _song_time_sec < float(_session.active_roll_chain().end_sec) - 0.11 else "RELEASE"
-	elif not transfer.is_empty():
-		action = "RELEASE %s   /   HOLD %s" % [
-			Rules.LANE_KEYS[int(transfer["from"])], Rules.LANE_KEYS[int(transfer["to"])]]
-		following = _scan.frame.upcoming_group_labels(int(transfer.get("group_index", -1)), 5)
-	else:
-		var group := _scan.frame.next_pending_group()
-		if not group.get("notes", []).is_empty():
-			action = "NEXT   " + _scan.frame.format_group_keys(group)
-			var skip_chain := -1
-			for note: Dictionary in group["notes"]:
-				if note.get("pattern", "") == "roll":
-					skip_chain = int(note.get("roll_chain_index", -1))
-					break
-			following = _scan.frame.upcoming_group_labels(int(group.get("group_index", -1)), 5, skip_chain)
-	_skin.draw_queue(action, following, not action.begins_with("NEXT"))
-	var last: Dictionary = _session.last_judgment()
-	var age := _song_time_sec - float(last.get("time_sec", -10.0))
-	if not last.is_empty() and age <= 0.38:
-		var grade := String(last["grade"])
-		_skin.draw_judgment(grade.to_upper(), _timing_hint(last), _grade_color(grade), age)
 	if _video != null and _screen == ScreenState.PLAYING:
 		_draw_text(Vector2(354, 917), _video.status, 16, StageSkin.MUTED)
 	_skin.draw_transport(maxf(_song_time_sec, 0.0), float(_chart["duration_sec"]), roundi(_offset_ms),
@@ -1134,9 +1087,10 @@ func _draw_result_overlay() -> void:
 	_draw_centered_text("AUTOPLAY   /   UNRANKED" if _autoplay != null else "TRACK COMPLETE", 218.0, 35, COLOR_PINK_LIGHT)
 	var result_generation: Dictionary = _chart.get("generation", {})
 	_draw_centered_text(
-		"%s   /   %s   /   CHART FOCUS %s" % [
+		"%s   /   %s%s   /   CHART FOCUS %s" % [
 			String(result_generation.get("difficulty", "mid")).to_upper(),
 			String(result_generation.get("speed", "mid")).to_upper(),
+			"   /   LV %d" % result_generation.rating.level if result_generation.has("rating") else "",
 			String(result_generation.get("chart_focus", "AUTO")),
 		],
 		252.0,
@@ -1295,20 +1249,6 @@ func _draw_debug_overlay() -> void:
 		11,
 		Color(0.72, 0.88, 0.98, 0.58)
 	)
-
-
-func _grade_color(grade: String) -> Color:
-	match grade:
-		"perfect":
-			return COLOR_CYAN
-		"good":
-			return COLOR_GOOD
-		"hit":
-			return COLOR_GOLD
-		"miss":
-			return COLOR_MISS
-		_:
-			return Color.WHITE
 
 
 func _panel_color_bucket(color: Color) -> int:

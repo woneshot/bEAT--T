@@ -26,10 +26,15 @@ func pass_index_for_time(time_sec: float) -> int:
 		return 0
 	if time_sec <= float(passes[0]["start_sec"]):
 		return 0
-	for index in range(passes.size() - 1):
-		if time_sec < float(passes[index]["end_sec"]) - 0.0005:
-			return index
-	return passes.size() - 1
+	var low := 0
+	var high := passes.size() - 1
+	while low < high:
+		var index := (low + high) >> 1
+		if time_sec < float(passes[index].end_sec) - 0.0005:
+			high = index
+		else:
+			low = index + 1
+	return low
 
 
 func pass_index_for_note(note: Dictionary) -> int:

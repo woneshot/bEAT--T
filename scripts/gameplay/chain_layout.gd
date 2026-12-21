@@ -47,7 +47,7 @@ static func plan(notes: Array, timeline: ScanTimeline) -> Dictionary:
 
 
 static func _all_taps(notes: Array) -> bool:
-	return notes.all(func(n: Dictionary) -> bool: return n.type == "tap" and n.get("pattern", "") != "roll")
+	return notes.all(func(n: Dictionary) -> bool: return n.type == "tap" and n.get("pattern", "") != "roll" and n.get("figure", "") == "")
 
 
 static func _balanced(notes: Array) -> bool:
