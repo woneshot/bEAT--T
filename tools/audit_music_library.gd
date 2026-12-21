@@ -35,7 +35,7 @@ func _initialize() -> void:
 				(analysis["events"] as Array).size(),
 			]
 		)
-		for difficulty in ["mid", "high", "extra"]:
+		for difficulty in ["low", "high", "extra"]:
 			for speed in ["mid", "fast", "extra"]:
 				var result := Generator.generate(
 					prepared,

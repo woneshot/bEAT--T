@@ -21,7 +21,7 @@ func _initialize() -> void:
 
 func _run() -> void:
 	var track_path := "res://assets/audio/fixtures/intelligence/ambient_pad.wav"
-	var difficulty := "mid"
+	var difficulty := "low"
 	var speed := "mid"
 	var seed_value := 101
 	var note_limit := 12

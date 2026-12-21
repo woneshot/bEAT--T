@@ -48,7 +48,7 @@ func _run() -> void:
 	local[0].pattern = "lock"
 	var b := layout.project(local, timeline, "low")
 	check(absf(b.positions[0] - b.positions[1]) >= 91.99, "Automatic rail reserves full height")
-	check(Layout.readable_time("extra") < Layout.readable_time("mid"), "Measure the real approach ramp")
+	check(Layout.readable_time("extra") < Layout.readable_time("low"), "Measure the real approach ramp")
 	for level: String in Settings.DIFFICULTIES:
 		var visible_at := Layout.readable_time(level)
 		var progress := 1.0 - visible_at / float(Settings.NOTE_LEAD[level])

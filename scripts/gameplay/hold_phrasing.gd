@@ -1,5 +1,7 @@
 extends RefCounted
 
+const Support = preload("res://scripts/audio/layer_support.gd")
+
 # Match a hold to a continuous line of sound. A detected long event can
 # carry the gesture by itself. Otherwise inspect the smoothed RMS envelope
 # for a sustained layer beneath shorter attacks, stopping at an actual decay.
@@ -124,12 +126,12 @@ static func _independent(notes: Array, start: int, a: Dictionary, minimum: float
 	return stop - start
 
 
-static func _sustain(notes: Array, i: int, a: Dictionary, beat: float, minimum: float) -> bool:
+static func _sustain(notes: Array, i: int, a: Dictionary, beat: float, minimum: float, simple := false) -> bool:
 	var n: Dictionary = notes[i]
 	if n.role not in ["MELODY", "BASS", "VOCAL", "RIFF", "HARMONY", "LEAD", "PAD", "ENSEMBLE_ACCENT"]:
 		return false
 	var stop := i + 1
-	while stop < notes.size() and stop <= i + 2 and notes[stop].lane != n.lane and _plain(notes[stop]):
+	while not simple and stop < notes.size() and stop <= i + 2 and notes[stop].lane != n.lane and _plain(notes[stop]):
 		stop += 1
 	var room := minf(_room(a, n.time_sec) - 0.016, _next(notes, stop, a.duration_sec) - float(n.time_sec) - minimum)
 	if room < 0.30:
@@ -141,7 +143,7 @@ static func _sustain(notes: Array, i: int, a: Dictionary, beat: float, minimum: 
 		if natural >= 0.26 and natural < length:
 			length = natural
 	var end := _sound_end(a, n, n.time_sec + length)
-	if end - n.time_sec < maxf(0.255, beat * 0.48):
+	if end - n.time_sec < maxf(0.30 if simple else 0.255, beat * 0.48):
 		return false
 	_hold(n, end - n.time_sec, false, "sustained_voice")
 	return true
@@ -234,9 +236,104 @@ static func _lock_themes(a: Dictionary) -> Dictionary:
 	return themes
 
 
+# Follow a low-band attack through the next drum hits, while preserving
+# the actual solo notes on the other lane. No new attack is invented.
+static func _bass_hold(notes: Array, i: int, a: Dictionary, beat: float, minimum: float, simple: bool) -> bool:
+	var n: Dictionary = notes[i]
+	var t := float(n.time_sec)
+	var tail := Support.bass_end(a, t, true)
+	if tail - t < 0.265:
+		return false
+	var stop := i + 1
+	if not simple:
+		while stop < notes.size() and stop <= i + 3 and notes[stop].lane != n.lane and _plain(notes[stop]):
+			if stop + 1 < notes.size() and notes[stop + 1].time_sec - notes[stop].time_sec < 0.0015:
+				break
+			stop += 1
+	var end := minf(tail, minf(t + minf(_room(a, t) - 0.018, beat * 1.5),
+		_next(notes, stop, a.duration_sec) - minimum))
+	if end - t < (0.305 if simple else 0.235):
+		return false
+	_hold(n, end - t, false, "sustained_bass")
+	return true
+
+
+# Keep the pulse readable. Easy voices get one action at a time and
+# prepared cadences. Introduce handoffs only in quieter phrases.
+static func _simple(notes: Array, a: Dictionary, opts: Dictionary, beat: float, plan: Array, stats: Dictionary) -> void:
+	var recovery := maxf(float(opts.min_same_lane_interval_ms) * 0.001, 0.25)
+	var next_color := 0.0
+	var next_pair := 0.0
+	var next_pass := 0.0
+	var free := -INF
+	var section := 0
+	var i := 0
+	while i < notes.size():
+		var n: Dictionary = notes[i]
+		var t := float(n.time_sec)
+		while section + 1 < plan.size() and t >= plan[section].end:
+			section += 1
+		var part: Dictionary = plan[section]
+		var ready := t >= free + recovery - 0.0005
+		free = maxf(free, t + n.duration_sec)
+		if not ready or t < next_color or not _plain(n):
+			i += 1
+			continue
+		var gap := _next(notes, i + 1, a.duration_sec) - t
+		var pause: bool = part.kind == "rest" or (part.transition and part.end - t < beat * 2.5)
+		var strong: bool = n.accent or n.strength >= 0.80 or n.skeleton_tier == 0
+		var on_beat := absf(t - a.beat_zero_sec - snappedf(t - a.beat_zero_sec, beat)) < 0.04
+		var pair := gap < 0.001
+		if t >= next_pass and (pause or not part.active) and gap >= 0.36 and _transfer(notes, i, a, recovery, beat, false):
+			stats.transfers += 1
+			free = notes[i + 1].time_sec + notes[i + 1].duration_sec
+			next_color = free + beat * 6.0
+			next_pass = free + beat * 30.0
+			i += 2
+			continue
+		if opts.max_chord_size >= 2 and t >= next_pair and on_beat and (pair or strong):
+			var room := _next(notes, i + (2 if pair else 1), a.duration_sec) - t - recovery
+			if minf(room, _room(a, t) - 0.014) >= 0.31 and _double(notes, i, a, beat, recovery, pause):
+				stats.dual += 1
+				free = t + n.duration_sec
+				next_color = free + beat * 4.0
+				next_pair = free + beat * 18.0
+				i += 2
+				continue
+			if not pair and gap >= recovery and part.active and part.kind in ["peak", "final"]:
+				n.lane = 0
+				n.x_offset = 0.38
+				n.figure = "pulse_pair"
+				var other := n.duplicate()
+				other.lane = 1
+				other.x_offset = 0.62
+				notes.insert(i + 1, other)
+				stats.pulse_pairs += 1
+				next_pair = t + beat * 14.0
+				next_color = t + beat * 2.0
+				i += 2
+				continue
+		if not pair and gap >= recovery + 0.3 and (strong or pause or n.role in ["MELODY", "BASS", "RIFF", "LEAD", "VOCAL"]):
+			var changed := _bass_hold(notes, i, a, beat, recovery, true)
+			if changed:
+				stats.bass += 1
+			elif _sustain(notes, i, a, beat, recovery, true):
+				changed = true
+				stats.voices += 1
+			if changed:
+				free = t + n.duration_sec
+				next_color = free + beat * 6.0
+		i += 1
+
+
 static func apply(notes: Array, a: Dictionary, opts: Dictionary, beat: float, plan: Array) -> Dictionary:
-	var stats := {"relays": 0, "pedals": 0, "dual": 0, "responses": 0, "voices": 0, "transfers": 0}
-	if plan.is_empty() or not plan[0].has("active") or not opts.get("hand_phrases", false) or opts.custom_fingers:
+	var stats := {"relays": 0, "pedals": 0, "dual": 0, "responses": 0, "voices": 0, "transfers": 0, "pulse_pairs": 0, "bass": 0}
+	if plan.is_empty() or not plan[0].has("active") or opts.custom_fingers:
+		return stats
+	if opts.difficulty == "low":
+		_simple(notes, a, opts, beat, plan, stats)
+		return stats
+	if not opts.get("hand_phrases", false):
 		return stats
 	var extra: bool = opts.difficulty == "extra"
 	var minimum := float(opts.double_interval_ms) / 1000.0
@@ -296,6 +393,12 @@ static func apply(notes: Array, a: Dictionary, opts: Dictionary, beat: float, pl
 				last_accent = t
 				i += 2
 				continue
+		if t >= next_hold and not pause and gap > 0.0 and _bass_hold(notes, i, a, beat, minimum, false):
+			stats.bass += 1
+			free = t + n.duration_sec
+			next_hold = free + beat * (4.0 if extra else 6.0)
+			i += 1
+			continue
 		if t - last_accent > spacing:
 			var allow_pass: bool = pause or extra or (n.accent and p.kind in ["peak", "final"])
 			var handoff: bool = pause or (extra and n.accent and t >= next_pass + 10.0 * beat)

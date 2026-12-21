@@ -989,7 +989,9 @@ func _test_generator_difficulty_speed() -> void:
 		_check(Settings.normalize_speed(level, "slow") == "mid", "migrate obsolete Slow to Mid")
 		for speed: String in Settings.SPEEDS:
 			_check(Settings.normalize_speed(level, speed) == speed, "%s keeps %s" % [level, speed])
-	_check(not bool(Settings.DIFFICULTY_CONFIG["low"]["transfer_enabled"]), "low difficulty disables transfers")
+	_check(Settings.DIFFICULTIES == ["low", "high", "extra"], "three difficulty choices")
+	_check(Settings.normalize_difficulty("mid") == "low", "former Mid now selects Low")
+	_check(bool(Settings.DIFFICULTY_CONFIG["low"]["transfer_enabled"]), "merged Low retains handoffs")
 	_check(bool(Settings.DIFFICULTY_CONFIG["high"]["transfer_enabled"]), "high difficulty enables structural transfers")
 	_check(is_equal_approx(Settings.speed_beats_per_pass("slow"), 4.0), "legacy Slow uses Mid timing")
 	_check(is_equal_approx(Settings.speed_beats_per_pass("mid"), 4.0), "mid scan pass spans 4 beats")
@@ -1002,7 +1004,7 @@ func _test_generator_difficulty_speed() -> void:
 	if not bool(dense_analysis["ok"]):
 		return
 	var charts := {}
-	for diff: String in ["low", "mid", "high", "extra"]:
+	for diff: String in Settings.DIFFICULTIES:
 		var result := Generator.generate(dense_analysis, dense_path, {"title": "dense", "difficulty": diff, "speed": "mid"})
 		_check(bool(result["ok"]), "dense %s difficulty generates a chart: %s" % [diff, result["error"]])
 		if not bool(result["ok"]):
@@ -1027,15 +1029,13 @@ func _test_generator_difficulty_speed() -> void:
 				if posmod(slot, 4) != 0:
 					chords_on_beats = false
 		_check(chords_on_beats, "dense %s difficulty keeps chords on beats" % diff)
-	if charts.has("low") and charts.has("mid") and charts.has("high"):
+	if charts.has("low") and charts.has("high"):
 		var low_chart: Dictionary = charts["low"]
-		var mid_chart: Dictionary = charts["mid"]
 		var high_chart: Dictionary = charts["high"]
-		_check(int(low_chart["stats"]["note_count"]) < int(mid_chart["stats"]["note_count"]), "low difficulty is sparser than mid")
 		_check(int(low_chart["stats"]["note_count"]) < int(high_chart["stats"]["note_count"]), "low difficulty is sparser than high")
-		_check(int(low_chart["generation"].get("roll_note_count", 0)) == 0, "low difficulty has no rolls")
-		_check(int(low_chart["generation"].get("transfer_pair_count", 0)) == 0, "low difficulty has no transfers")
-		_check(int(mid_chart["generation"].get("dual_hold_count", 0)) > 0, "mid difficulty introduces paired holds")
+		_check(int(low_chart["generation"].get("dual_hold_count", 0)) > 0, "merged Low introduces paired holds")
+		var legacy := Generator.generate(dense_analysis, dense_path, {"title": "dense", "difficulty": "mid", "speed": "mid"})
+		_check(legacy.ok and legacy.chart.chart_id == low_chart.chart_id, "Legacy Mid resolves to the same play and score identity")
 		_check(int(high_chart["generation"].get("transfer_pair_count", 0)) > 0, "high difficulty introduces transfer holds")
 		_check(int(high_chart["generation"].get("independent_hold_count", 0)) > 0, "high difficulty includes independent holds")
 		var high_generation: Dictionary = high_chart["generation"]

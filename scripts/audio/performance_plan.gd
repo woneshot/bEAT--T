@@ -30,11 +30,15 @@ static func _reference(sections: Array, key: String) -> float:
 static func _pulse(skeleton: Array, beat: float) -> Dictionary:
 	# Phase concentration lets halftime and ternary drums speak for themselves.
 	# Never use the vocal to estimate the grid it will be evaluated against.
-	var best := {"step": 0.0, "phase": 0.0, "confidence": 0.0}
 	var times := PackedFloat64Array()
 	for a: Dictionary in skeleton:
 		if a.role in DRUMS and not a.masked and a.confidence >= 0.42:
 			times.append(a.time_sec)
+	return fit_pulse(times, beat)
+
+
+static func fit_pulse(times: PackedFloat64Array, beat: float) -> Dictionary:
+	var best := {"step": 0.0, "phase": 0.0, "confidence": 0.0}
 	if times.size() < 12:
 		return best
 	for subdivision in [2, 3, 4, 6, 8]:

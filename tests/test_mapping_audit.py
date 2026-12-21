@@ -27,6 +27,13 @@ class AuditTest(unittest.TestCase):
         chart.update(matches=BEATS - 6, total=BEATS - 6, drift_ms=-5)
         self.assertEqual(pulse_errors(case), ["grid drift vs PCM", "chart drift vs PCM"])
 
+    def test_pickup_is_checked_independently(self):
+        pulse = dict(offset_ms=0, drift_ms=0, residual_p95_ms=.01, matches=BEATS, total=BEATS)
+        case = dict(pcm=pulse, grid=pulse, chart=pulse, pickup_error_ms=3.7)
+        self.assertEqual(pulse_errors(case), [])
+        case["pickup_error_ms"] = 236
+        self.assertEqual(pulse_errors(case), ["missing or shifted pickup"])
+
     def test_intercept_is_not_drift(self):
         beats = np.arange(384)
         result = fit(beats, np.full(384, .037))

@@ -14,8 +14,8 @@ const GENERATOR_VERSION := 2
 const PerformanceArranger = preload("res://scripts/gameplay/performance_arranger.gd")
 const HoldPhrasing = preload("res://scripts/gameplay/hold_phrasing.gd")
 const PhraseFigures = preload("res://scripts/gameplay/phrase_figures.gd")
-const GRAMMAR_VERSION := 19
-const COMPOSITION_BEATS := {"low": 4.0, "mid": 4.0, "high": 4.0, "extra": 2.0}
+const GRAMMAR_VERSION := 21
+const COMPOSITION_BEATS := {"low": 4.0, "high": 4.0, "extra": 2.0}
 const Layout = preload("res://scripts/gameplay/scan_layout.gd")
 const Rating = preload("res://scripts/gameplay/chart_rating.gd")
 const Strain = preload("res://scripts/gameplay/strain_profile.gd")
@@ -350,13 +350,8 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 	var sixteenth_threshold := float(diff["sixteenth_threshold"])
 	var chord_threshold := float(diff["chord_threshold"])
 	var roll_threshold := float(diff["roll_threshold"])
-	var hold_tap_cap := 1
-	if difficulty == "mid":
-		hold_tap_cap = 2
-	elif difficulty == "high" or difficulty == "extra":
-		hold_tap_cap = 3
+	var hold_tap_cap := 2 if difficulty == "low" else 3
 
-	# --- Phrase-focused timing selection (seed-independent) --------------------
 	var groups: Array = []
 	var section_counts := [0, 0, 0]
 	var last_chord_time := -1000.0
@@ -510,7 +505,7 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		var effective_focus := "none" if bar_has_transfer else focus
 		if effective_focus == "chords":
 			var chord_cap := int(chord_bar_caps[phrase_pos % chord_bar_caps.size()])
-			var chord_level_ok := level == LEVEL_PEAK if difficulty == "low" else level >= LEVEL_GROOVE
+			var chord_level_ok := level >= LEVEL_GROOVE
 			if chord_cap > 0 and chord_level_ok and max_chord_size >= 2 and intensity >= 0.55:
 				var chord_slots := _choose_chord_slots(slots, chord_threshold, chord_cap, seed_profile)
 				for chord_k_v: Variant in chord_slots:
@@ -931,18 +926,9 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 			return int(a["lane"]) < int(b["lane"])
 		return at < bt
 	)
-	var rhythm := _refine_rhythm(notes, analysis.get("timing_attacks", analysis.get("attacks", [])), passes, options, beat_period, duration_sec)
-	_sanitize_roll_patterns(
-		notes,
-		passes,
-		beat_period,
-		maxf(float(options.get("roll_guard_sec", 0.30)), 0.15)
-	)
-	_finish_holds(notes, beat_period, options)
-	var memory := PerformanceMemory.apply(notes, analysis, options, beat_period)
-	rhythm.hand_runs = HandRuns.apply(notes, options, beat_period, analysis)
-	rhythm.figures = PhraseFigures.apply(notes, analysis, options, beat_period)
-	rhythm.holds = HoldPhrasing.apply(notes, analysis, options, beat_period, arrangement)
+	var rhythm := _perform(notes, analysis, passes, options, beat_period, duration_sec, arrangement)
+	var memory: Dictionary = rhythm.memory
+	rhythm.erase("memory")
 	passes = _display_passes(analysis, passes, options, overrides)
 	beats_per_pass = options.beats_per_pass
 	var transfers := _lock_crossings(notes, passes)
@@ -1286,7 +1272,7 @@ static func _generate_onset_chart(
 	if candidates.is_empty():
 		return _failure("No musical anchors were available for onset-anchored mapping.")
 
-	var fraction_by_difficulty := {"low": 0.42, "mid": 0.64, "high": 0.84, "extra": 1.0}
+	var fraction_by_difficulty := {"low": 0.61, "high": 0.84, "extra": 1.0}
 	var difficulty_fraction := float(fraction_by_difficulty.get(difficulty, 0.64))
 	var density_scale := 0.92
 	if chart_focus in ["AMBIENT", "HARMONY", "PAD"]:
@@ -1347,9 +1333,7 @@ static func _generate_onset_chart(
 	var min_global_gap_ms := float(options["min_global_gap_ms"])
 	var spacing_floor := min_global_gap_ms / 1000.0
 	if difficulty == "low":
-		spacing_floor = maxf(spacing_floor, beat_period * 0.5)
-	elif difficulty == "mid":
-		spacing_floor = maxf(spacing_floor, beat_period * 0.25)
+		spacing_floor = maxf(spacing_floor, maxf(0.21, beat_period * 0.25))
 	var groups: Array[Dictionary] = []
 	var last_group_time := -100.0
 	for candidate in selected:
@@ -1416,7 +1400,7 @@ static func _generate_onset_chart(
 	# Rolls: mark fast repeated attacks on dense difficulties, bounded by the
 	# difficulty budget and never placed over holds or accents.
 	var roll_max_len := mini(int(diff["roll_max"]), 8)
-	if difficulty != "low" and roll_max_len >= ROLL_MIN_LENGTH:
+	if roll_max_len >= ROLL_MIN_LENGTH:
 		var roll_gap := minf(0.16, maxf(0.105, beat_period * 0.34))
 		var roll_guard_sec := maxf(float(options.get("roll_guard_sec", 0.30)), 0.15)
 		var candidate_runs: Array[Array] = []
@@ -1489,9 +1473,9 @@ static func _generate_onset_chart(
 	# Chord accents: significant simultaneous-layer accents only, with cooldown
 	# and a strict ratio cap.
 	var max_chord_size := clampi(int(options["max_chord_size"]), 1, 2)
-	if max_chord_size >= 2 and difficulty != "low":
+	if max_chord_size >= 2:
 		var chord_budget := int(floor(float(groups.size()) * clampf(float(options["max_chord_ratio"]), 0.0, 0.4)))
-		if difficulty == "mid":
+		if difficulty == "low":
 			chord_budget = mini(chord_budget, maxi(1, groups.size() / 10))
 		var chord_candidates: Array[int] = []
 		for index in groups.size():
@@ -1551,18 +1535,9 @@ static func _generate_onset_chart(
 			return int(a["lane"]) < int(b["lane"])
 		return at < bt
 	)
-	var rhythm := _refine_rhythm(notes, analysis.get("timing_attacks", analysis.get("attacks", [])), passes, options, beat_period, duration_sec)
-	_sanitize_roll_patterns(
-		notes,
-		passes,
-		beat_period,
-		maxf(float(options.get("roll_guard_sec", 0.30)), 0.15)
-	)
-	_finish_holds(notes, beat_period, options)
-	var memory := PerformanceMemory.apply(notes, analysis, options, beat_period)
-	rhythm.hand_runs = HandRuns.apply(notes, options, beat_period, analysis)
-	rhythm.figures = PhraseFigures.apply(notes, analysis, options, beat_period)
-	rhythm.holds = HoldPhrasing.apply(notes, analysis, options, beat_period, arrangement)
+	var rhythm := _perform(notes, analysis, passes, options, beat_period, duration_sec, arrangement)
+	var memory: Dictionary = rhythm.memory
+	rhythm.erase("memory")
 	passes = _display_passes(analysis, passes, options, overrides)
 	beats_per_pass = options.beats_per_pass
 	var transfers := _lock_crossings(notes, passes)
@@ -1692,6 +1667,27 @@ static func _generate_onset_chart(
 		"notes": notes,
 	}
 	return _validate_chart(raw_chart, musical_structure.sections, difficulty, beat_period, overrides)
+
+
+static func _perform(notes: Array, analysis: Dictionary, passes: Array[Dictionary], options: Dictionary,
+		beat_period: float, duration_sec: float, arrangement: Array) -> Dictionary:
+	var rhythm := _refine_rhythm(notes, analysis.get("timing_attacks", analysis.get("attacks", [])), passes, options, beat_period, duration_sec)
+	_sanitize_roll_patterns(
+		notes,
+		passes,
+		beat_period,
+		maxf(float(options.get("roll_guard_sec", 0.30)), 0.15)
+	)
+	_finish_holds(notes, beat_period, options)
+	var simple: bool = options.difficulty == "low"
+	if simple:
+		rhythm.holds = HoldPhrasing.apply(notes, analysis, options, beat_period, arrangement)
+	rhythm.memory = PerformanceMemory.apply(notes, analysis, options, beat_period)
+	rhythm.hand_runs = HandRuns.apply(notes, options, beat_period, analysis)
+	rhythm.figures = PhraseFigures.apply(notes, analysis, options, beat_period)
+	if not simple:
+		rhythm.holds = HoldPhrasing.apply(notes, analysis, options, beat_period, arrangement)
+	return rhythm
 
 
 static func _display_passes(analysis: Dictionary, original: Array[Dictionary], options: Dictionary,
@@ -2634,7 +2630,18 @@ static func _sustain_ratio(
 ) -> float:
 	if bar_energy <= 1e-5:
 		return 0.0
-	return _average_energy(curve, frame_rate, time_offset, t0, t1) / bar_energy
+	# Average energy alone cannot distinguish a short click from a sustained line.
+	var lo := maxi(0, floori((t0 - time_offset) * frame_rate))
+	var hi := mini(curve.size(), ceili((t1 - time_offset) * frame_rate))
+	var sounding := 0
+	var total := 0.0
+	var floor_level := maxf(0.022, bar_energy * 0.28)
+	for i in range(lo, hi):
+		sounding += int(curve[i] >= floor_level)
+		total += curve[i]
+	if hi <= lo or sounding < (hi - lo) * 0.58:
+		return 0.0
+	return total / (hi - lo) / bar_energy
 
 
 static func _choose_chord_slots(

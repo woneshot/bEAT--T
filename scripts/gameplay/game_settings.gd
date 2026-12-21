@@ -22,8 +22,8 @@ const SCORE_MISS := 0
 const SCAN_BEATS_PER_PASS := 4.0
 # Cytus-style appearance: a ball starts as a small dot and grows to full size
 # over this window, reaching full size exactly at the hit moment.
-const NOTE_LEAD := {"low": 1.50, "mid": 1.25, "high": 1.05, "extra": 0.90}
-const NOTE_OPACITY := {"low": 0.15, "mid": 0.10, "high": 0.07, "extra": 0.05}
+const NOTE_LEAD := {"low": 1.35, "high": 1.05, "extra": 0.90}
+const NOTE_OPACITY := {"low": 0.13, "high": 0.07, "extra": 0.05}
 const INTRO_SECONDS := 0.0
 const NOTE_START_SCALE := 0.30
 const START_COUNTDOWN_SECONDS := 3.0
@@ -50,9 +50,9 @@ const SNAKE_EYES_ARTIST := "Feint / CoMa"
 const SETTINGS_PATH := "user://beat_settings.cfg"
 
 # Difficulty and scan-line speed for generated charts.
-const DIFFICULTIES := ["low", "mid", "high", "extra"]
+const DIFFICULTIES := ["low", "high", "extra"]
 const SPEEDS := ["mid", "fast", "extra"]
-const DIFFICULTY_LABELS := {"low": "LOW", "mid": "MID", "high": "HIGH", "extra": "EXTRA"}
+const DIFFICULTY_LABELS := {"low": "LOW", "high": "HIGH", "extra": "EXTRA"}
 const SPEED_LABELS := {"mid": "MID", "fast": "FAST", "extra": "EXTRA"}
 # Keep one stable internal identifier for deterministic charts and old records.
 const DEFAULT_CHART_SEED := 101
@@ -64,25 +64,9 @@ const SPEED_BEATS_PER_PASS := {"mid": 4.0, "fast": 2.0, "extra": 1.0}
 # phrase focus cycles (4-bar phrases, cyclic and deterministic).
 const DIFFICULTY_CONFIG := {
 	"low": {
-		"max_groups_per_second": 1.6,
-		"quiet_max_groups": 3,
-		"groove_max_groups": 4,
-		"peak_max_groups": 5,
-		"beat_threshold": 0.34,
-		"eighth_threshold": 0.42,
-		"sixteenth_threshold": 9.0,
-		"chord_threshold": 0.62,
-		"roll_max": 0,
-		"roll_threshold": 9.0,
-		"chord_bar_caps": [1, 0, 1, 0],
-		"transfer_enabled": false,
-		"groove_focus_cycle": ["groove", "independent"],
-		"peak_focus_cycle": ["groove", "chords"],
-	},
-	"mid": {
-		"max_groups_per_second": 3.2,
-		"quiet_max_groups": 3,
-		"groove_max_groups": 6,
+		"max_groups_per_second": 3.0,
+		"quiet_max_groups": 2,
+		"groove_max_groups": 5,
 		"peak_max_groups": 8,
 		"beat_threshold": 0.26,
 		"eighth_threshold": 0.32,
@@ -133,7 +117,7 @@ const DIFFICULTY_CONFIG := {
 # The variant is fixed. Timing depends on the audio and difficulty.
 const PATTERN_OPTIONS := {
 	"seed": DEFAULT_CHART_SEED,
-	"difficulty": "mid",
+	"difficulty": "low",
 	"speed": "mid",
 	"beats_per_pass": SCAN_BEATS_PER_PASS,
 	"grid_divisions": 4,
@@ -190,7 +174,8 @@ static func save_audio_offset_ms(offset_ms: float) -> void:
 
 
 static func normalize_difficulty(value: String) -> String:
-	return value if value in DIFFICULTIES else "mid"
+	# The former Mid is now the starting level. Mid scan speed is independent.
+	return value if value in DIFFICULTIES else "low"
 
 
 static func allowed_speeds(_difficulty: String) -> Array[String]:
@@ -217,8 +202,8 @@ static func speed_beats_per_pass(speed: String) -> float:
 static func load_difficulty() -> String:
 	var config := ConfigFile.new()
 	if config.load(SETTINGS_PATH) != OK:
-		return "mid"
-	return normalize_difficulty(String(config.get_value("gameplay", "difficulty", "mid")))
+		return "low"
+	return normalize_difficulty(String(config.get_value("gameplay", "difficulty", "low")))
 
 
 static func load_speed(difficulty: String) -> String:

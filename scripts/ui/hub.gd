@@ -36,7 +36,6 @@ signal fullscreen_toggle_requested
 @onready var _next_track_button: Button = %NextTrackButton
 @onready var _load_track_button: Button = %LoadTrackButton
 @onready var _difficulty_low_button: Button = %DifficultyLowButton
-@onready var _difficulty_mid_button: Button = %DifficultyMidButton
 @onready var _difficulty_high_button: Button = %DifficultyHighButton
 @onready var _difficulty_extra_button: Button = %DifficultyExtraButton
 @onready var _speed_mid_button: Button = %SpeedMidButton
@@ -101,7 +100,6 @@ func _connect_signals() -> void:
 	_load_track_button.pressed.connect(_on_load_track_pressed)
 	_browse_track_button.pressed.connect(_on_load_track_pressed)
 	_difficulty_low_button.pressed.connect(_on_difficulty_pressed.bind("low"))
-	_difficulty_mid_button.pressed.connect(_on_difficulty_pressed.bind("mid"))
 	_difficulty_high_button.pressed.connect(_on_difficulty_pressed.bind("high"))
 	_difficulty_extra_button.pressed.connect(_on_difficulty_pressed.bind("extra"))
 	_speed_mid_button.pressed.connect(_on_speed_pressed.bind("mid"))
@@ -151,7 +149,7 @@ func render_state(state: Dictionary) -> void:
 	_is_analyzing = bool(state.get("is_analyzing", false))
 	_parallax_enabled = bool(state.get("parallax_enabled", true))
 	_offset_ms = float(state.get("offset_ms", 0.0))
-	var difficulty := String(state.get("difficulty", "mid"))
+	var difficulty := String(state.get("difficulty", "low"))
 	var speed := String(state.get("speed", "mid"))
 	var allowed_speeds: Array = state.get("allowed_speeds", GameSettings.allowed_speeds(difficulty))
 	var has_chart := bool(state.get("has_chart", false))
@@ -177,7 +175,6 @@ func render_state(state: Dictionary) -> void:
 
 	var difficulty_buttons := {
 		"low": _difficulty_low_button,
-		"mid": _difficulty_mid_button,
 		"high": _difficulty_high_button,
 		"extra": _difficulty_extra_button,
 	}

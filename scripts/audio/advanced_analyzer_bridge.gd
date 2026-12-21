@@ -15,7 +15,7 @@ const CACHE_DIR := "user://advanced_analysis_cache"
 const BRIDGE_VERSION := 1
 const PROVIDER_NAME := "advanced_python_scipy"
 const CURVE_KEYS := [
-	"energy_curve", "flux_curve", "kick_curve", "bass_curve", "melody_curve",
+	"energy_curve", "flux_curve", "kick_curve", "bass_curve", "bass_body_curve", "melody_curve",
 	"snare_curve", "air_curve", "mid_curve", "high_curve", "harmonic_curve",
 	"percussive_curve", "spectral_centroid_curve", "spectral_bandwidth_curve",
 	"spectral_flatness_curve", "spectral_contrast_curve",

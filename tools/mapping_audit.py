@@ -122,10 +122,18 @@ def fit(indices, error):
 def timing_summary(raw, probe):
     beats = np.arange(BEATS)
     expected = FIRST + beats * PERIOD
-    out = {}
+    # timing_files writes one deliberate half-beat pickup before the 384
+    # regular beats. Match it against decoded PCM separately; a half-step
+    # is exactly on the unstable boundary of nearest-neighbor assignment.
+    pickup = probe["decoded"][0]
+    heads = sorted({n[0] for n in raw["charts"]["extra/extra/101"]["notes"]})
+    pickup_error = (heads[0] - pickup) * 1000
+    out = {"pickup_error_ms": round(pickup_error, 3)}
     for name, times in (("pcm", probe["decoded"]), ("events", raw["events"]),
                         ("attack_map", [a[0] for a in raw["attacks"]]),
-                        ("chart", sorted({n[0] for n in raw["charts"]["extra/extra/101"]["notes"]}))):
+                        ("chart", heads)):
+        if times and abs(times[0] - pickup) <= .012:
+            times = times[1:]
         if name == "attack_map" and not times:
             out[name] = None
             continue
@@ -178,8 +186,9 @@ def pulse_errors(timing):
         if abs(stats["drift_ms"] - pcm["drift_ms"]) > 1:
             errors.append(name + " drift vs PCM")
     chart = timing["chart"]
-    # Four beats are in the intro. The reference seed also omits two beats
-    # during play. Allow better coverage without accepting a shorter sample.
+    if "pickup_error_ms" in timing and abs(timing["pickup_error_ms"]) > 12:
+        errors.append("missing or shifted pickup")
+    # Preserve the minimum coverage gate for the regular pulse independently.
     if chart["matches"] < BEATS - 6 or chart["total"] != chart["matches"] or chart["residual_p95_ms"] > 1:
         errors.append("pulse chart coverage or jitter")
     return errors
@@ -309,7 +318,8 @@ def report(work, output):
             if (work / "wasapi/playback.json").exists():
                 hardware = timing_summary(raw, read("wasapi/playback")[label])
                 track["wasapi"] = {k: hardware[k] for k in ("pcm", "playback")}
-        if set(raw["charts"]) != {f"{level}/{speed}/101" for level in ("low", "mid", "high", "extra")
+        levels = ("low", "high", "extra") if raw.get("grammar", 0) >= 21 else ("low", "mid", "high", "extra")
+        if set(raw["charts"]) != {f"{level}/{speed}/101" for level in levels
                                       for speed in ("mid", "fast", "extra")}:
             failures.append((label, "incomplete matrix"))
         for key, c in raw["charts"].items():

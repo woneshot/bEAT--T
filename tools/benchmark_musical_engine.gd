@@ -15,7 +15,7 @@ const Intelligence = preload("res://scripts/audio/music_intelligence.gd")
 const Generator = preload("res://scripts/gameplay/beatmap_generator.gd")
 const Settings = preload("res://scripts/gameplay/game_settings.gd")
 
-const DIFFICULTIES := ["low", "mid", "high", "extra"]
+const DIFFICULTIES := Settings.DIFFICULTIES
 const SEEDS := Settings.CHART_SEEDS
 const BENCHMARK_SPEED := "mid"
 const SYNTHETIC_DIR := "res://assets/audio/fixtures/intelligence/"
@@ -113,23 +113,23 @@ func _run() -> void:
 				results.append(metrics)
 
 		var determinism_ok := false
-		var expected_mid_hash := ""
+		var expected_low_hash := ""
 		for chart_metric: Dictionary in track_charts:
 			if (
-				String(chart_metric.get("difficulty", "")) == "mid"
+				String(chart_metric.get("difficulty", "")) == "low"
 				and int(chart_metric.get("seed", 0)) == 101
 				and not chart_metric.has("error")
 			):
-				expected_mid_hash = String(chart_metric.get("chart_hash", ""))
+				expected_low_hash = String(chart_metric.get("chart_hash", ""))
 				break
 		var repeat_result := Generator.generate(prepared, path, {
 			"title": String(entry.get("title", path.get_file())),
 			"artist": String(entry.get("artist", "Unknown")),
-			"difficulty": "mid",
+			"difficulty": "low",
 			"speed": BENCHMARK_SPEED,
 			"seed": 101,
 		})
-		if bool(repeat_result.get("ok", false)) and not expected_mid_hash.is_empty():
+		if bool(repeat_result.get("ok", false)) and not expected_low_hash.is_empty():
 			var repeat_notes: Array = repeat_result["chart"].get("notes", [])
 			var repeat_payload: Array = []
 			for note_v: Variant in repeat_notes:
@@ -141,7 +141,7 @@ func _run() -> void:
 					snappedf(float(note.get("duration_sec", 0.0)), 0.0001),
 					String(note.get("pattern", "")),
 				])
-			determinism_ok = JSON.stringify(repeat_payload).sha256_text() == expected_mid_hash
+			determinism_ok = JSON.stringify(repeat_payload).sha256_text() == expected_low_hash
 		var summary := _summarize_track(entry, prepared, analysis_ms, prepare_ms, track_charts, determinism_ok)
 		track_summaries.append(summary)
 		print(
@@ -683,7 +683,7 @@ func _summarize_track(
 
 
 func _difficulty_progression(charts: Array[Dictionary]) -> Dictionary:
-	var order := ["low", "mid", "high", "extra"]
+	var order := Settings.DIFFICULTIES
 	var by_diff := {}
 	for diff in order:
 		var nps_sum := 0.0
@@ -711,7 +711,6 @@ func _difficulty_progression(charts: Array[Dictionary]) -> Dictionary:
 	return {
 		"nps_by_difficulty": {
 			"low": low_nps,
-			"mid": float((by_diff["mid"] as Dictionary)["nps"]),
 			"high": float((by_diff["high"] as Dictionary)["nps"]),
 			"extra": extra_nps,
 		},

@@ -204,6 +204,8 @@ func _run() -> void:
 	_check(int(main.get("_screen")) == 0, "PLAY is ignored until a level is calculated")
 
 	main.call("_apply_play_options", "mid", "mid", false)
+	_check(main.get("_difficulty") == "low" and main.get("_speed") == "mid", "Migrate difficulty independently of speed")
+	_check(main.get_node("Hub").find_child("DifficultyMidButton") == null, "One combined entry difficulty")
 	if hub != null:
 		var option_before := int(main.get("_option_row"))
 		var tab_key := InputEventKey.new()
@@ -526,8 +528,8 @@ func _run() -> void:
 	var cache_size_after_low: int = (main.get("_chart_cache") as Dictionary).size()
 	main.call("_apply_play_options", "mid", "mid", false)
 	_check(
-		String((main.get("_chart") as Dictionary).get("generation", {}).get("difficulty", "")) == "mid",
-		"previously calculated difficulty restores without recalculation"
+		String((main.get("_chart") as Dictionary).get("generation", {}).get("difficulty", "")) == "low",
+		"legacy Mid restores the Low chart without another calculation"
 	)
 	_check(
 		not bool(main.get("_is_analyzing")) and (main.get("_chart_cache") as Dictionary).size() == cache_size_after_low,

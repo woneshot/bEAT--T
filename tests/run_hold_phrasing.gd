@@ -1,5 +1,6 @@
 extends "res://tests/mapping_suite.gd"
 
+const Support = preload("res://scripts/audio/layer_support.gd")
 const Holds = preload("res://scripts/gameplay/hold_phrasing.gd")
 const Session = preload("res://scripts/gameplay/game_session.gd")
 const Loader = preload("res://scripts/gameplay/chart_loader.gd")
@@ -12,7 +13,38 @@ func _session(notes: Array) -> GameSession:
 	return Session.new({"duration_sec": 9.0, "notes": notes, "scan": {"passes": Loader.build_passes(9.0, 120, 0.0, 2.0)}})
 
 
+func _check_layers() -> void:
+	var body := PackedFloat32Array()
+	body.resize(200)
+	var mix := body.duplicate()
+	mix.fill(0.78)
+	for i in range(10, 15):
+		body[i] = 0.96
+	for i in range(50, 95):
+		body[i] = 0.63
+	body[70] = 0.0
+	var a := {"duration_sec": 2.0, "bass_body_curve": body, "energy_curve": mix,
+		"energy_frame_rate": 100.0, "energy_time_offset_sec": 0.02}
+	a.support = Support.build(a)
+	check(a.support.bass.size() == 1 and is_equal_approx(Support.bass_end(a, 0.52), 0.97),
+		"Keep a short dip inside bass, stop when only treble remains")
+	check(Support.bass_end(a, 0.12) == 0.12 and Support.bass_end(a, 0.8, true) == 0.8,
+		"A short kick and a late unrelated attack cannot start a bass hold")
+	var hits := [hit(0.52, 0), hit(0.72, 1), hit(1.04, 0)]
+	check(not Holds._bass_hold(hits, 0, a, 0.5, 0.145, true), "Simplest phrase leaves a clear release")
+	check(Holds._bass_hold(hits, 0, a, 0.5, 0.145, false) and is_equal_approx(hits[0].duration_sec, 0.375),
+		"Keep the answer, leave recovery before the next same-hand attack")
+	var clicks := PackedFloat32Array()
+	clicks.resize(100)
+	for i in range(0, 100, 25):
+		clicks[i] = 1.0
+	check(Generator._sustain_ratio(clicks, 100, 0, 0, 1, 0.04) == 0.0,
+		"Energy average alone cannot license a transfer across silence")
+	check(Generator._sustain_ratio(mix, 100, 0, 0, 1, 0.78) > 0.98, "Continuous sound supports a hold")
+
+
 func _initialize() -> void:
+	_check_layers()
 	var curve := PackedFloat32Array()
 	curve.resize(900)
 	curve.fill(0.6)

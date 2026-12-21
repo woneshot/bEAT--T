@@ -298,16 +298,6 @@ toggle_mode = true
 button_group = SubResource("ButtonGroup_03a6o")
 text = "LOW"
 
-[node name="DifficultyMidButton" type="Button" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/OptionsPanel/OptionsBox/DifficultyRow" unique_id=825511892]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 40)
-layout_mode = 2
-size_flags_horizontal = 3
-focus_mode = 0
-toggle_mode = true
-button_group = SubResource("ButtonGroup_03a6o")
-text = "MID"
-
 [node name="DifficultyHighButton" type="Button" parent="PageMargin/MainLayout/Body/ContentStack/PlayPage/PlayBox/OptionsPanel/OptionsBox/DifficultyRow" unique_id=1376196794]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 40)

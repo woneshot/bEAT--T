@@ -8,7 +8,7 @@ const Settings = preload("res://scripts/gameplay/game_settings.gd")
 const Layout = preload("res://scripts/gameplay/scan_layout.gd")
 
 var session
-var difficulty := "mid"
+var difficulty := "low"
 var gold := Color("#ffb119")
 var highlight := Color("#fff1a1")
 var field_size := Vector2(1200, 700)

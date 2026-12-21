@@ -107,5 +107,5 @@ func _refresh_preview() -> void:
 			"type": "hold" if length > 0 else "tap", "state": state, "pass_index": index,
 			"pattern": "lock" if t + length > timeline.pass_bounds(index).y else "", "x_offset": slot.w})
 	notes.sort_custom(func(a: Dictionary, b: Dictionary): return a.time_sec < b.time_sec)
-	frame.bind({"timeline": timeline, "notes": notes, "roll_input_mode": "", "recent_judgments": []}, "mid")
+	frame.bind({"timeline": timeline, "notes": notes, "roll_input_mode": "", "recent_judgments": []}, "low")
 	present(preview_time, preview_time, pressed, [0.0, 0.0], true)

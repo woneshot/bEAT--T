@@ -35,7 +35,7 @@ import scipy.signal
 import soundfile as sf
 
 
-ANALYSIS_VERSION = 2
+ANALYSIS_VERSION = 3
 ADVANCED_VERSION = 1
 TARGET_RATE = 22050
 MIN_BPM = 60.0
@@ -115,6 +115,7 @@ def compute_features(mono: np.ndarray, sample_rate: int) -> dict:
         curve = np.sqrt(np.maximum(np.mean(power[mask, :], axis=0), 0.0))
         band_power.append(power[mask, :])
         band_rms.append(curve.astype(np.float32))
+    bass_rms = np.sqrt(np.sum(power[freqs < BAND_EDGES[2], :], axis=0) / power.shape[0])
     total_rms = np.sqrt(np.maximum(np.mean(power, axis=0), 0.0)).astype(np.float32)
     reference_rms = max(percentile(total_rms, 0.99), 1e-6)
     max_rms = max(float(np.max(total_rms)), 1e-6)
@@ -197,6 +198,7 @@ def compute_features(mono: np.ndarray, sample_rate: int) -> dict:
         "full_flux": full_flux,
         "flux_norm": flux_norm,
         "band_rms": band_rms,
+        "bass_body_curve": np.clip(bass_rms / reference_rms, 0.0, 1.0),
         "band_curves": band_curves,
         "mid_curve": mid_curve,
         "high_curve": high_curve,
@@ -517,6 +519,7 @@ def analyze(path: str, max_duration: float = -1.0) -> dict:
         "flux_curve": np.round(features["flux_norm"], 5).tolist(),
         "kick_curve": np.round(band_curves[0], 5).tolist(),
         "bass_curve": np.round(band_curves[1], 5).tolist(),
+        "bass_body_curve": np.round(features["bass_body_curve"], 5).tolist(),
         "melody_curve": np.round(band_curves[2], 5).tolist(),
         "snare_curve": np.round(band_curves[3], 5).tolist(),
         "air_curve": np.round(band_curves[4], 5).tolist(),

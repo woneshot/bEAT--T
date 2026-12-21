@@ -33,7 +33,7 @@ func bind(chart: Dictionary) -> void:
 	var gen: Dictionary = chart.get("generation", {})
 	var rating := int(gen.get("rating", {}).get("level", 0))
 	var details := "%.1f BPM   %s / %s" % [float(chart.scan.bpm),
-		String(gen.get("difficulty", "mid")).to_upper(), String(gen.get("speed", "mid")).to_upper()]
+		String(gen.get("difficulty", "low")).to_upper(), String(gen.get("speed", "mid")).to_upper()]
 	_title.text = chart.get("title", "Untitled Track")
 	_details.text = details + ("   LV %d" % rating if rating > 0 else "")
 

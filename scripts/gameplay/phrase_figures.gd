@@ -4,7 +4,7 @@ extends RefCounted
 # provides a metronome and no pair needs a third key.
 const HOT := ["peak", "final"]
 const SHAPES := ["mirror_in", "mirror_out", "diamond", "hourglass", "columns"]
-const MINIMUM := {"extra": 0.100, "high": 0.132, "mid": 0.205}
+const MINIMUM := {"extra": 0.100, "high": 0.132}
 
 
 static func _groups(notes: Array, a: Dictionary) -> Array:

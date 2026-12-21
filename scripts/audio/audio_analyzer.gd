@@ -14,7 +14,7 @@ const AttackDetector = preload("res://scripts/audio/attack_detector.gd")
 const TEMPO_PRIOR_CENTER := 120.0
 const TEMPO_PRIOR_OCTAVE_SIGMA := 1.0
 const HIGH_BAND_TEMPO_WEIGHT := 0.25
-const ANALYSIS_VERSION := 2
+const ANALYSIS_VERSION := 3
 const PITCH_MIDI_MIN := 36
 const PITCH_MIDI_MAX := 83
 
@@ -192,6 +192,7 @@ static func _analyze_samples(
 		"flux_curve": features["flux_norm"],
 		"kick_curve": features["kick_curve"],
 		"bass_curve": features["bass_curve"],
+		"bass_body_curve": features["bass_body_curve"],
 		"melody_curve": features["melody_curve"],
 		"snare_curve": features["snare_curve"],
 		"air_curve": features["air_curve"],
@@ -517,6 +518,10 @@ static func _extract_features(samples: PackedFloat32Array, analysis_rate: float)
 	mid_curve.resize(frame_count)
 	high_curve.resize(frame_count)
 	energy_curve.resize(frame_count)
+	# Flux describes a change. Keep the low-band level as well, so a steady
+	# bass can be followed through unrelated attacks in the other bands.
+	var bass_body := PackedFloat32Array()
+	bass_body.resize(frame_count)
 	for frame in frame_count:
 		flux_norm[frame] = clampf(flux[frame] / flux_reference, 0.0, 2.5)
 		kick_curve[frame] = clampf(flux_kick[frame] / kick_reference, 0.0, 2.5) if kick_active else 0.0
@@ -526,6 +531,7 @@ static func _extract_features(samples: PackedFloat32Array, analysis_rate: float)
 		air_curve[frame] = clampf(flux_air[frame] / air_reference, 0.0, 2.5) if air_active else 0.0
 		mid_curve[frame] = clampf(flux_mid[frame] / mid_reference, 0.0, 2.5) if mid_active else 0.0
 		high_curve[frame] = clampf(flux_high[frame] / high_reference, 0.0, 2.5) if high_active else 0.0
+		bass_body[frame] = minf(1.0, sqrt(rms_kick[frame] * rms_kick[frame] + rms_bass[frame] * rms_bass[frame]) / max_rms)
 		energy_curve[frame] = clampf(rms_total[frame] / max_rms, 0.0, 1.0)
 	# V2 descriptors: a lightweight HPSS proxy (sustained RMS vs attack rise) and
 	# coarse five-band spectral shape. These are deliberately computed from the
@@ -625,6 +631,7 @@ static func _extract_features(samples: PackedFloat32Array, analysis_rate: float)
 		"flux_high_norm": high_curve,
 		"kick_curve": kick_curve,
 		"bass_curve": bass_curve,
+		"bass_body_curve": bass_body,
 		"melody_curve": melody_curve,
 		"snare_curve": snare_curve,
 		"air_curve": air_curve,

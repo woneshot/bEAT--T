@@ -25,7 +25,7 @@ static func record_result(
 	var data := load_data(path)
 	var records: Dictionary = data["records"]
 	var generation: Dictionary = chart.get("generation", {})
-	var difficulty := Settings.normalize_difficulty(String(generation.get("difficulty", "mid")))
+	var difficulty := Settings.normalize_difficulty(String(generation.get("difficulty", "low")))
 	var used_seed := seed_value
 	if used_seed < 0:
 		used_seed = int(generation.get("seed", Settings.DEFAULT_CHART_SEED))
@@ -64,6 +64,7 @@ static func record_result(
 		"title": String(chart.get("title", "Untitled Track")),
 		"artist": String(chart.get("artist", "Unknown Artist")),
 		"difficulty": difficulty,
+		"difficulty_set": 2,
 		"speed": String(generation.get("speed", "mid")),
 		"seed": used_seed,
 		"chart_focus": String(generation.get("chart_focus", "AUTO")),
@@ -104,6 +105,9 @@ static func progress_for(
 		if typeof(record_v) != TYPE_DICTIONARY:
 			continue
 		var record: Dictionary = record_v
+		# Keep historical records on disk, outside the merged Low leaderboard.
+		if diff == "low" and int(record.get("difficulty_set", 1)) < 2:
+			continue
 		if String(record.get("difficulty", "")) != diff:
 			continue
 		var record_track := String(record.get("track_key", ""))
@@ -171,7 +175,7 @@ static func _fallback_chart_id(chart: Dictionary, seed_value: int) -> String:
 	var generation: Dictionary = chart.get("generation", {})
 	var canonical := "%s|%s|%s|%d|%s" % [
 		String(chart.get("audio", chart.get("title", "track"))),
-		String(generation.get("difficulty", "mid")),
+		String(generation.get("difficulty", "low")),
 		String(generation.get("speed", "mid")),
 		seed_value,
 		String(chart.get("chart_hash", "")),

@@ -1,8 +1,8 @@
 extends RefCounted
 
 const Settings = preload("res://scripts/gameplay/game_settings.gd")
-const LAYERS := {"low": 1, "mid": 2, "high": 3, "extra": 4}
-const SEPARATION := {"low": 0.38, "mid": 0.235, "high": 0.17, "extra": 0.14}
+const LAYERS := {"low": 2, "high": 3, "extra": 4}
+const SEPARATION := {"low": 0.25, "high": 0.17, "extra": 0.14}
 
 
 # Keep original tier and confidence for independent comparison across versions.

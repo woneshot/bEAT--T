@@ -60,7 +60,7 @@ var _track_artist := ""
 var _track_genre := ""
 var _menu_tracks: Array[Dictionary] = []
 var _track_index := -1
-var _difficulty := "mid"
+var _difficulty := "low"
 var _speed := "mid"
 var _option_row := OPTION_ROW_DIFFICULTY
 var _song_time_sec := 0.0
@@ -1088,7 +1088,7 @@ func _draw_result_overlay() -> void:
 	var result_generation: Dictionary = _chart.get("generation", {})
 	_draw_centered_text(
 		"%s   /   %s%s   /   CHART FOCUS %s" % [
-			String(result_generation.get("difficulty", "mid")).to_upper(),
+			String(result_generation.get("difficulty", "low")).to_upper(),
 			String(result_generation.get("speed", "mid")).to_upper(),
 			"   /   LV %d" % result_generation.rating.level if result_generation.has("rating") else "",
 			String(result_generation.get("chart_focus", "AUTO")),
@@ -1149,7 +1149,7 @@ func _draw_debug_overlay() -> void:
 	_draw_text(
 		Vector2(64.0, 222.0),
 		"%s   /   FOCUS %s   /   %s CONF %.2f" % [
-			String(generation.get("difficulty", "mid")).to_upper(),
+			String(generation.get("difficulty", "low")).to_upper(),
 			String(generation.get("chart_focus", "AUTO")),
 			String(generation.get("timing_mode", "grid")).to_upper(),
 			float(generation.get("timing_confidence", 0.0)),

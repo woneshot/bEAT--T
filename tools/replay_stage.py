@@ -75,7 +75,7 @@ def summarize(work, source):
             for key in ("max_visible", "max_half", "close", "overlaps", "near_rows", "jumps", "asymmetric"):
                 reducer = max if key.startswith("max_") else sum
                 metric[key] = reducer(c["readability"][key] for c in data["charts"].values())
-            for difficulty in ("low", "mid", "high", "extra"):
+            for difficulty in ("low", "high", "extra") if data.get("grammar", 0) >= 21 else ("low", "mid", "high", "extra"):
                 metric["level_" + difficulty] = data["charts"][difficulty + "/extra/101"]["rating"]["level"]
             metric["extra_transfers"] = extra_chart["transfers"]
         summary.append(metric)

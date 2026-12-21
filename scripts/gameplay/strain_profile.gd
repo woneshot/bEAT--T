@@ -2,7 +2,7 @@ extends RefCounted
 
 # Tunable game profiles, not human performance limits.
 const WINDOWS := [0.5, 1.0, 2.0, 4.0, 8.0, 16.0]
-const LOAD := {"low": 2.2, "mid": 3.6, "high": 4.6, "extra": 5.6}
+const LOAD := {"low": 3.4, "high": 4.6, "extra": 5.6}
 
 
 static func measure(notes: Array, sections: Array, level: String, beat: float, duration: float) -> Dictionary:

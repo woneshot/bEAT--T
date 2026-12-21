@@ -4,8 +4,7 @@ const Plan = preload("res://scripts/audio/performance_plan.gd")
 const Arrangement = preload("res://scripts/audio/arrangement.gd")
 # Local ceilings in distinct attacks per second, never a quota for silence.
 const PROFILE := {
-	"low":   {"gap": 0.355, "build": 1.35, "peak": 1.65, "final": 1.85},
-	"mid":   {"gap": 0.210, "build": 2.20, "peak": 3.10, "final": 3.40},
+	"low":   {"gap": 0.235, "build": 2.05, "peak": 2.95, "final": 3.20},
 	"high":  {"gap": 0.111, "build": 2.55, "peak": 4.15, "final": 4.65},
 	"extra": {"gap": 0.085, "build": 2.90, "peak": 5.30, "final": 6.25},
 }
@@ -128,10 +127,10 @@ static func _candidate(a: Dictionary, part: Dictionary, advanced: bool) -> Dicti
 
 # A spectral attack may be absent from the full-band onset list.
 # Keep its own provenance and require independent band votes.
-static func _attack(peaks: Array, k: int, p: Dictionary, s: Array, i: int) -> Dictionary:
+static func _attack(peaks: Array, k: int, p: Dictionary, s: Array, i: int, support := 0.0) -> Dictionary:
 	var a: Array = peaks[k]
 	var t := float(a[0])
-	if a[1] < 0.68 or a[3] < 3 or s.is_empty():
+	if s.is_empty() or (support <= 0.0 and (a[1] < 0.68 or a[3] < 3)):
 		return {}
 	if i < s.size() and absf(s[i].time_sec - t) < 0.070:
 		return {}
@@ -142,10 +141,10 @@ static func _attack(peaks: Array, k: int, p: Dictionary, s: Array, i: int) -> Di
 	var ctx: Dictionary = s[mini(i, s.size() - 1)]
 	return {"time": t, "type": "tap", "duration": 0.0, "pattern": "", "accent": a[1] > 0.89,
 		"strength": a[1], "energy": p.power, "source_event_index": -1, "spectral_index": k,
-		"mapping_reason": "multiband_accent", "skeleton_tier": 2, "focus": p.focus,
+		"mapping_reason": "repeated_percussion" if support > 0.0 else "multiband_accent", "skeleton_tier": 2, "focus": p.focus,
 		"role": ["KICK", "BASS", "MELODY", "SNARE", "HI_HAT"][clampi(int(a[2]), 0, 4)],
 		"bar_index": ctx.bar_index, "phrase_id": ctx.phrase_id, "motif_id": -1,
-		"timing_mode": "attack", "anchored": true, "layer": 2, "rank": 0.48 + 0.21 * a[1]}
+		"timing_mode": "attack", "anchored": true, "layer": 2, "rank": 0.48 + 0.21 * a[1] + support * 0.20}
 
 
 static func apply(groups: Array, a: Dictionary, skeleton: Array, opts: Dictionary, beat: float) -> Array:
@@ -163,6 +162,8 @@ static func apply(groups: Array, a: Dictionary, skeleton: Array, opts: Dictionar
 	var pos := 0
 	var idx := 0
 	var peaks: Array = a.get("attacks", [])
+	var detail: Dictionary = a.get("support", {}).get("details", {})
+	var extra: bool = opts.difficulty == "extra"
 	var k := 0
 	var nearest := 0
 	var grid: bool = not advanced and a.tempo_map.overall_mode == "grid" and not a.get("variable_tempo_supported", false)
@@ -174,6 +175,8 @@ static func apply(groups: Array, a: Dictionary, skeleton: Array, opts: Dictionar
 		var pool := []
 		var existing := 0
 		var hot: bool = p.kind in Plan.HOT
+		var sparse: bool = advanced and not detail.is_empty() and p.kind != "rest" and p.power >= 0.44 and p.rate < 3.65
+		var supported := 0
 		var keep_drums: bool = p.active and p.focus != "auto"
 		var groove: Dictionary = a.get("groove", {})
 		var drum_led: bool = keep_drums and groove.get("style") == "drums"
@@ -208,7 +211,7 @@ static func apply(groups: Array, a: Dictionary, skeleton: Array, opts: Dictionar
 			idx += 1
 			if anchor.time_sec < origin or anchor.time_sec > a.duration_sec - 0.18:
 				continue
-			if not hot and not keep_drums and not (advanced and p.active):
+			if not hot and not keep_drums and not sparse and not (advanced and p.active):
 				continue
 			var entry := _candidate(anchor, p, advanced)
 			if entry.is_empty():
@@ -224,13 +227,17 @@ static func apply(groups: Array, a: Dictionary, skeleton: Array, opts: Dictionar
 		while k < peaks.size() and peaks[k][0] < p.end:
 			var t := float(peaks[k][0])
 			k += 1
-			if not advanced or not (hot or drum_led) or t < origin or t > a.duration_sec - 0.18:
+			var evidence := float(detail.get(k - 1, 0.0)) if sparse or hot else 0.0
+			if evidence < (0.51 if extra else 0.78):
+				evidence = 0.0
+			if not advanced or not (hot or drum_led or evidence > 0.0) or t < origin or t > a.duration_sec - 0.18:
 				continue
 			while nearest < skeleton.size() and skeleton[nearest].time_sec < t:
 				nearest += 1
-			var accent := _attack(peaks, k - 1, p, skeleton, nearest)
+			var accent := _attack(peaks, k - 1, p, skeleton, nearest, evidence)
 			if not accent.is_empty():
 				pool.append(accent)
+				supported += int(evidence > 0.0)
 		var limit := existing
 		var span := float(p.end - p.start)
 		if profile.has(p.kind):
@@ -239,7 +246,10 @@ static func apply(groups: Array, a: Dictionary, skeleton: Array, opts: Dictionar
 				limit = mini(limit, existing + 1)
 		elif p.active:
 			limit += ceili(span * (0.55 if advanced else 0.20))
-		var gap := floor_gap if hot or p.active else float(opts.min_global_gap_ms) * 0.001
+		if sparse and not hot and p.kind != "build" and supported > 0:
+			var budget := ceili(span * (0.95 if extra else 0.38))
+			limit = maxi(limit, existing + mini(supported, budget))
+		var gap := floor_gap if hot or p.active or sparse else float(opts.min_global_gap_ms) * 0.001
 		var chosen := []
 		pool.sort_custom(_louder)
 		for g: Dictionary in pool:

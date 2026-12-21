@@ -48,8 +48,8 @@ func _initialize() -> void:
 	interrupted[3].type = "hold"
 	interrupted[3].duration_sec = 0.5
 	check(Runs.apply(interrupted, options, 0.48).figures == 0, "Cannot rewrite a hold")
-	options.difficulty = "mid"
-	check(Runs.apply(_sequence(4, 0.15), options, 0.60).figures == 0, "No fast jacks in Mid")
+	options.difficulty = "low"
+	check(Runs.apply(_sequence(4, 0.15), options, 0.60).figures == 0, "No fast jacks in Low")
 	options.difficulty = "high"
 	check(Runs.apply(_sequence(4, 0.12), options, 0.48).figures == 0, "Slower High limit")
 	check(Runs.apply(_sequence(4, 0.15), options, 0.60).longest == 4, "Four attacks in High")

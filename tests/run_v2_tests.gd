@@ -62,7 +62,8 @@ func _test_representation() -> void:
 	_check(bool(metal.get("ok", false)), "Metal Riff full representation prepares")
 	if not bool(metal.get("ok", false)):
 		return
-	_check(int(metal.get("analysis_version", 0)) == 2, "analysis artifact carries version 2")
+	_check(metal.bass_body_curve.size() == metal.energy_curve.size(), "Bass envelope shares the analysis clock")
+	_check(int(metal.get("analysis_version", 0)) == Analyzer.ANALYSIS_VERSION, "analysis artifact carries current version")
 	_check(not String(metal.get("source_sha256", "")).is_empty(), "analysis artifact carries source SHA-256")
 	var events: Array = metal.get("events", [])
 	_check(events.size() >= 20, "Metal Riff produces musical events (%d)" % events.size())
