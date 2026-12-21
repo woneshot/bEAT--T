@@ -122,17 +122,24 @@ func _measure(path: String, inject: bool, snapshot: String) -> Dictionary:
 					"ms": elapsed, "hash": chart.chart_hash, "id": chart.chart_id,
 					"repeat": repeat.ok and repeat.chart.chart_id == chart.chart_id and repeat.chart.notes == chart.notes,
 					"notes": _notes(chart), "rhythm": chart.generation.get("rhythm", {}),
-				"memory": chart.generation.get("performance_memory", {}),
-				"layers": chart.generation.get("layers", {}),
-				"transfers": chart.generation.transfer_pair_count,
-				"rating": chart.generation.rating,
-				"readability": chart.generation.layout.readability,
-				"strain": chart.generation.strain.short_term_fatigue,
-				"impossible": chart.generation.strain.impossible,
-				"figures": chart.notes.map(func(n: Dictionary): return n.get("figure", "")),
+					"memory": chart.generation.get("performance_memory", {}),
+					"layers": chart.generation.get("layers", {}),
+					"transfers": chart.generation.transfer_pair_count,
+					"rating": chart.generation.rating,
+					"quality": chart.generation.quality,
+					"readability": chart.generation.layout.readability,
+					"strain": chart.generation.strain.short_term_fatigue,
+					"impossible": chart.generation.strain.impossible,
+					"figures": chart.notes.map(func(n: Dictionary): return n.get("figure", "")),
 				}
 				if difficulty in ["high", "extra"] and speed in ["fast", "extra"] and not data.attacks.is_empty():
-					var control := Generator.generate(without, path, options)
+					# Compare the same pre-repair heads. Record every insertion explicitly
+					# so an unrelated dropped or extra group still fails the timing audit.
+					row.restored = []
+					for index in chart.notes.size():
+						if String(chart.notes[index].get("mapping_reason", "")).begins_with("restored_"):
+							row.restored.append(index)
+					var control := Generator.generate(without, path, options.merged({"disable_repair": true}))
 					if not control.ok:
 						printerr(control.error)
 						return {}

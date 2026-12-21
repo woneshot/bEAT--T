@@ -166,6 +166,8 @@ static func apply(groups: Array, a: Dictionary, skeleton: Array, opts: Dictionar
 	var extra: bool = opts.difficulty == "extra"
 	var k := 0
 	var nearest := 0
+	var support_event := 0
+	var support_peak := 0
 	var grid: bool = not advanced and a.tempo_map.overall_mode == "grid" and not a.get("variable_tempo_supported", false)
 	var step := beat / maxf(a.tempo_map.grid_divisions, 1)
 	var zero := float(a.beat_zero_sec)
@@ -184,6 +186,17 @@ static func apply(groups: Array, a: Dictionary, skeleton: Array, opts: Dictionar
 			var g: Dictionary = groups[pos]
 			pos += 1
 			var source: Dictionary = by_id.get(g.get("source_event_index", -1), {})
+			# A quiet tail may carry an existing hold, but its grid alone
+			# cannot justify a fresh attack. Leave atomic transfers and rolls intact.
+			if source.is_empty() and g.get("mapping_reason") == "pattern_support" and g.pattern == "" \
+					and g.type != "chord" and g.strength < 0.15 and not skeleton.is_empty():
+				while support_event < skeleton.size() and skeleton[support_event].time_sec < g.time - 0.065:
+					support_event += 1
+				while support_peak < peaks.size() and peaks[support_peak][0] < g.time - 0.065:
+					support_peak += 1
+				if (support_event >= skeleton.size() or skeleton[support_event].time_sec > g.time + 0.065) \
+						and (support_peak >= peaks.size() or peaks[support_peak][0] > g.time + 0.065):
+					continue
 			var rank := 0.20 + 0.18 * float(g.get("strength", 0.5))
 			if drum_led and g.type == "tap" and g.pattern == "" and g.time > origin:
 				if source.is_empty() or (source.role in Plan.VOICES and not source.get("shared_drum", false)

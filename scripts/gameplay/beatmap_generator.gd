@@ -14,7 +14,9 @@ const GENERATOR_VERSION := 2
 const PerformanceArranger = preload("res://scripts/gameplay/performance_arranger.gd")
 const HoldPhrasing = preload("res://scripts/gameplay/hold_phrasing.gd")
 const PhraseFigures = preload("res://scripts/gameplay/phrase_figures.gd")
-const GRAMMAR_VERSION := 21
+const GRAMMAR_VERSION := 22
+const Critic = preload("res://scripts/gameplay/chart_critic.gd")
+const Repair = preload("res://scripts/gameplay/local_repair.gd")
 const COMPOSITION_BEATS := {"low": 4.0, "high": 4.0, "extra": 2.0}
 const Layout = preload("res://scripts/gameplay/scan_layout.gd")
 const Rating = preload("res://scripts/gameplay/chart_rating.gd")
@@ -65,6 +67,8 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		options["double_interval_ms"] = overrides.get("min_same_lane_interval_ms", 145.0 if difficulty == "extra" else 170.0)
 		options["hand_phrases"] = int(overrides.get("max_consecutive_same_lane", 2)) >= 2
 	analysis = analysis.duplicate()
+	analysis.diagnostics = bool(overrides.get("diagnostics", false))
+	analysis.repair_enabled = not overrides.get("disable_repair", false)
 	analysis.run_candidates = HandRuns.calls(raw_events, options)
 	options["beats_per_pass"] = beats_per_pass
 	options["roll_input_mode"] = roll_input_mode
@@ -1071,14 +1075,14 @@ static func generate(analysis: Dictionary, audio_path: String, overrides: Dictio
 		"chart_hash": chart_hash,
 		"notes": notes,
 	}
-	return _validate_chart(raw_chart, musical_structure.sections, difficulty, beat_period, overrides)
+	return _validate_chart(raw_chart, analysis, difficulty, beat_period, overrides)
 
 
-static func _validate_chart(raw_chart: Dictionary, sections: Array, difficulty: String, beat_period: float, overrides: Dictionary) -> Dictionary:
+static func _validate_chart(raw_chart: Dictionary, analysis: Dictionary, difficulty: String, beat_period: float, overrides: Dictionary) -> Dictionary:
 	var generation_metadata: Dictionary = raw_chart.generation
 	var notes: Array = raw_chart.notes
 	var duration_sec := float(raw_chart.duration_sec)
-	generation_metadata.strain = Strain.measure(notes, sections, difficulty, beat_period, duration_sec)
+	generation_metadata.strain = Strain.measure(notes, analysis.musical_structure.sections, difficulty, beat_period, duration_sec)
 	generation_metadata.composition_beats = COMPOSITION_BEATS[difficulty]
 	var validation: Dictionary = Loader.validate(raw_chart)
 	if not bool(validation["ok"]):
@@ -1089,6 +1093,10 @@ static func _validate_chart(raw_chart: Dictionary, sections: Array, difficulty: 
 		generation_metadata.options.roll_input_mode == "hold_both")
 	generation_metadata.rating = Rating.measure(chart.notes, generation_metadata.strain, generation_metadata.layout.readability)
 	chart["generation"] = generation_metadata
+	var audit := Critic.inspect(chart, analysis, analysis.diagnostics)
+	if not audit.ok:
+		return _failure("Invalid generated chart: %s" % str(audit.error))
+	generation_metadata.quality = audit
 	return {
 		"ok": true,
 		"error": "",
@@ -1666,7 +1674,7 @@ static func _generate_onset_chart(
 		"chart_hash": chart_hash,
 		"notes": notes,
 	}
-	return _validate_chart(raw_chart, musical_structure.sections, difficulty, beat_period, overrides)
+	return _validate_chart(raw_chart, analysis, difficulty, beat_period, overrides)
 
 
 static func _perform(notes: Array, analysis: Dictionary, passes: Array[Dictionary], options: Dictionary,
@@ -1687,6 +1695,8 @@ static func _perform(notes: Array, analysis: Dictionary, passes: Array[Dictionar
 	rhythm.figures = PhraseFigures.apply(notes, analysis, options, beat_period)
 	if not simple:
 		rhythm.holds = HoldPhrasing.apply(notes, analysis, options, beat_period, arrangement)
+	if analysis.repair_enabled:
+		rhythm.repair = Repair.apply(notes, analysis, options, beat_period, analysis.diagnostics)
 	return rhythm
 
 

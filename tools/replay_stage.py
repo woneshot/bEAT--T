@@ -78,6 +78,12 @@ def summarize(work, source):
             for difficulty in ("low", "high", "extra") if data.get("grammar", 0) >= 21 else ("low", "mid", "high", "extra"):
                 metric["level_" + difficulty] = data["charts"][difficulty + "/extra/101"]["rating"]["level"]
             metric["extra_transfers"] = extra_chart["transfers"]
+        if "quality" in extra_chart:
+            charts = list(data["charts"].values())
+            for key in ("groups", "supported", "silent", "stream_deviations"):
+                metric["final_" + key] = sum(c["quality"]["info"][key] for c in charts)
+            metric["repaired_heads"] = sum(c["rhythm"]["repair"]["restored"] for c in charts)
+            metric["weak_attacks"] = sum(c["quality"]["counts"].get("weak_attack_support", 0) for c in charts)
         summary.append(metric)
     with (work / "results/summary.csv").open("w", newline="", encoding="utf8") as out:
         writer = csv.DictWriter(out, fieldnames=list(summary[0]), lineterminator="\n")

@@ -2,14 +2,15 @@ extends SceneTree
 
 # Developer diagnostic for a single generated V2 chart.
 # Prints timing/focus metadata, note provenance and basic alignment metrics;
-# optionally exports the validated chart JSON and a compact report.
+# optionally exports the validated chart JSON and a diagnostic report.
 #
 # Usage:
 #   godot --headless --path . --script res://tools/inspect_chart.gd -- \
 #       --track=res://assets/audio/fixtures/intelligence/ambient_pad.wav \
-#       --difficulty=extra --seed=202 --notes=8
+#       --difficulty=extra --speed=fast --notes=8 --report=user://report.json
 
-const Analyzer = preload("res://scripts/audio/audio_analyzer.gd")
+const Bridge = preload("res://scripts/audio/advanced_analyzer_bridge.gd")
+const Settings = preload("res://scripts/gameplay/game_settings.gd")
 const Intelligence = preload("res://scripts/audio/music_intelligence.gd")
 const Generator = preload("res://scripts/gameplay/beatmap_generator.gd")
 const Loader = preload("res://scripts/gameplay/chart_loader.gd")
@@ -23,7 +24,6 @@ func _run() -> void:
 	var track_path := "res://assets/audio/fixtures/intelligence/ambient_pad.wav"
 	var difficulty := "low"
 	var speed := "mid"
-	var seed_value := 101
 	var note_limit := 12
 	var output_path := ""
 	var report_path := ""
@@ -35,15 +35,16 @@ func _run() -> void:
 			difficulty = arg.trim_prefix("--difficulty=")
 		elif arg.begins_with("--speed="):
 			speed = arg.trim_prefix("--speed=")
-		elif arg.begins_with("--seed="):
-			seed_value = int(arg.trim_prefix("--seed="))
 		elif arg.begins_with("--notes="):
 			note_limit = maxi(0, int(arg.trim_prefix("--notes=")))
 		elif arg.begins_with("--output="):
 			output_path = arg.trim_prefix("--output=")
 		elif arg.begins_with("--report="):
 			report_path = arg.trim_prefix("--report=")
-	var analysis := Analyzer.analyze_file(track_path)
+	difficulty = Settings.normalize_difficulty(difficulty)
+	speed = Settings.normalize_speed(difficulty, speed)
+	var result := Bridge.analyze_for_chart(track_path)
+	var analysis: Dictionary = result.get("analysis", {})
 	if not bool(analysis.get("ok", false)):
 		push_error(String(analysis.get("error", "analysis failed")))
 		quit(1)
@@ -54,7 +55,7 @@ func _run() -> void:
 		"artist": "Diagnostic",
 		"difficulty": difficulty,
 		"speed": speed,
-		"seed": seed_value,
+		"diagnostics": not report_path.is_empty(),
 	})
 	if not bool(generated.get("ok", false)):
 		push_error(String(generated.get("error", "generation failed")))
@@ -66,11 +67,9 @@ func _run() -> void:
 	var generation: Dictionary = chart["generation"]
 	var scan: Dictionary = chart["scan"]
 	print("TRACK: %s" % track_path)
-	print("CHART: %s | %s | seed %d (%s) | %s | %s" % [
+	print("CHART: %s | %s | %s | %s" % [
 		String(chart.get("chart_id", "")),
 		difficulty.to_upper(),
-		seed_value,
-		String(generation.get("seed_profile", "")),
 		speed.to_upper(),
 		String(generation.get("chart_focus", "AUTO")),
 	])
@@ -126,7 +125,6 @@ func _run() -> void:
 			"chart_hash": String(chart.get("chart_hash", "")),
 			"difficulty": difficulty,
 			"speed": speed,
-			"seed": seed_value,
 			"stats": chart["stats"],
 			"generation": generation,
 			"mapped_roles": tone_counts,

@@ -205,11 +205,18 @@ def groups(notes):
 
 def regular_windows(c):
     # Pair by group ordinal only when event identity and order are unchanged.
-    before, after = groups(c["control"]), groups(c["notes"])
+    restored = set(c.get("restored", []))
+    if len(restored) != c.get("rhythm", {}).get("repair", {}).get("restored", 0):
+        raise ValueError("Inconsistent repair accounting")
+    times = [c["notes"][i][0] for i in restored]
+    before = groups(c["control"])
+    after = groups(n for i, n in enumerate(c["notes"]) if i not in restored)
     if len(before) != len(after):
         raise ValueError("Unmatched rhythmic groups")
     for i in range(len(before) - 3):
         a, b = before[i:i+4], after[i:i+4]
+        if any(b[0][0][0] < t < b[-1][0][0] for t in times):
+            continue  # No longer a continuous stream in the final chart.
         if any(len(g) != 1 or g[0][2] or g[0][3] for g in a + b):
             continue
         if any(x[0][4] != y[0][4] for x, y in zip(a, b)):

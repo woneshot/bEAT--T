@@ -60,6 +60,17 @@ class AuditTest(unittest.TestCase):
         changed[1][4] = 42
         self.assertFalse(list(regular_windows(case)))
 
+    def test_only_accounted_repairs_can_change_group_count(self):
+        notes = [tap(4 + i * .25, i % 2, i) for i in range(6)]
+        case = dict(control=notes, notes=notes[:1] + [tap(4.125, 1, 7)] + notes[1:])
+        with self.assertRaises(ValueError):
+            list(regular_windows(case))
+        case["restored"] = [1]
+        with self.assertRaises(ValueError):
+            list(regular_windows(case))
+        case["rhythm"] = {"repair": {"restored": 1}}
+        self.assertEqual(len(list(regular_windows(case))), 2)
+
     def test_chord_is_one_time_but_not_a_single_tap(self):
         notes = [tap(4 + i * .25, i % 2, i) for i in range(4)]
         changed = [*notes, tap(4.75, 0, 3)]
