@@ -1,0 +1,203 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/apps/project_folders.tscn" id="folders"]
+[ext_resource type="Script" path="res://scripts/apps/studio.gd" id="script"]
+
+[node name="Studio" type="VBoxContainer"]
+theme_override_constants/separation = 12
+script = ExtResource("script")
+
+[node name="Toolbar" type="HBoxContainer" parent="."]
+custom_minimum_size = Vector2(0, 50)
+theme_override_constants/separation = 12
+
+[node name="Explorer" type="Button" parent="Toolbar"]
+unique_name_in_owner = true
+text = "Проводник"
+custom_minimum_size = Vector2(176, 0)
+tooltip_text = "Показать папку в Проводнике"
+
+[node name="Help" type="Button" parent="Toolbar"]
+unique_name_in_owner = true
+text = "Управление"
+custom_minimum_size = Vector2(176, 0)
+toggle_mode = true
+
+[node name="Spacer" type="Control" parent="Toolbar"]
+size_flags_horizontal = 3
+
+[node name="Play" type="Button" parent="Toolbar"]
+text = "▶   Play"
+custom_minimum_size = Vector2(156, 0)
+disabled = true
+tooltip_text = "Сначала откройте проект"
+
+[node name="Timer" type="Label" parent="Toolbar"]
+text = "00:00"
+custom_minimum_size = Vector2(120, 0)
+horizontal_alignment = 1
+
+[node name="Info" type="Label" parent="Toolbar"]
+text = "Проект не открыт"
+size_flags_horizontal = 3
+horizontal_alignment = 2
+theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
+
+[node name="Divider" type="HSeparator" parent="."]
+
+[node name="Main" type="HBoxContainer" parent="."]
+theme_override_constants/separation = 14
+size_flags_vertical = 3
+
+[node name="Library" type="VBoxContainer" parent="Main"]
+custom_minimum_size = Vector2(246, 0)
+theme_override_constants/separation = 12
+
+[node name="Cover" type="PanelContainer" parent="Main/Library"]
+custom_minimum_size = Vector2(0, 196)
+theme_type_variation = &"Inset"
+
+[node name="Empty" type="Label" parent="Main/Library/Cover"]
+text = "Нет обложки"
+theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
+horizontal_alignment = 1
+vertical_alignment = 1
+theme_override_font_sizes/font_size = 19
+
+[node name="Folders" parent="Main/Library" instance=ExtResource("folders")]
+unique_name_in_owner = true
+
+[node name="Empty" type="Label" parent="Main/Library"]
+text = "Нет проектов"
+theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
+theme_override_font_sizes/font_size = 19
+horizontal_alignment = 1
+custom_minimum_size = Vector2(0, 60)
+vertical_alignment = 1
+
+[node name="Work" type="VBoxContainer" parent="Main"]
+size_flags_horizontal = 3
+theme_override_constants/separation = 12
+
+[node name="Top" type="HBoxContainer" parent="Main/Work"]
+size_flags_vertical = 3
+theme_override_constants/separation = 10
+
+[node name="Field" type="PanelContainer" parent="Main/Work/Top"]
+size_flags_horizontal = 3
+theme_type_variation = &"Inset"
+
+[node name="Center" type="VBoxContainer" parent="Main/Work/Top/Field"]
+alignment = 1
+theme_override_constants/separation = 20
+
+[node name="Folder" type="Label" parent="Main/Work/Top/Field/Center"]
+unique_name_in_owner = true
+text = "От артистов"
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 28
+
+[node name="Hint" type="Label" parent="Main/Work/Top/Field/Center"]
+unique_name_in_owner = true
+text = "В папке пока нет проектов"
+horizontal_alignment = 1
+theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
+
+[node name="ShowFolder" type="Button" parent="Main/Work/Top/Field/Center"]
+unique_name_in_owner = true
+text = "Открыть папку"
+custom_minimum_size = Vector2(224, 48)
+size_flags_horizontal = 4
+
+[node name="Instructions" type="Label" parent="Main/Work/Top/Field/Center"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(480, 0)
+visible = false
+autowrap_mode = 3
+horizontal_alignment = 1
+text = "Нажимайте F для левой половины и J для правой, когда линия пересекает ноту. Для двух нот одновременно нажмите обе клавиши."
+
+[node name="Rank" type="PanelContainer" parent="Main/Work/Top"]
+theme_type_variation = &"Surface"
+custom_minimum_size = Vector2(106, 0)
+
+[node name="Readout" type="VBoxContainer" parent="Main/Work/Top/Rank"]
+theme_override_constants/separation = 14
+
+[node name="Title" type="Label" parent="Main/Work/Top/Rank/Readout"]
+text = "Ранг"
+theme_override_font_sizes/font_size = 19
+horizontal_alignment = 1
+theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
+
+[node name="Level" type="ProgressBar" parent="Main/Work/Top/Rank/Readout"]
+fill_mode = 3
+show_percentage = false
+size_flags_vertical = 3
+size_flags_horizontal = 4
+custom_minimum_size = Vector2(22, 0)
+
+[node name="Value" type="Label" parent="Main/Work/Top/Rank/Readout"]
+text = "—"
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 26
+
+[node name="Modules" type="HBoxContainer" parent="Main/Work"]
+theme_override_constants/separation = 8
+custom_minimum_size = Vector2(0, 114)
+
+[node name="Slot1" type="PanelContainer" parent="Main/Work/Modules"]
+size_flags_horizontal = 3
+theme_type_variation = &"Surface"
+
+[node name="Label" type="Label" parent="Main/Work/Modules/Slot1"]
+horizontal_alignment = 1
+vertical_alignment = 1
+theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
+theme_override_font_sizes/font_size = 20
+text = "LOW"
+
+[node name="Slot2" type="PanelContainer" parent="Main/Work/Modules"]
+size_flags_horizontal = 3
+theme_type_variation = &"Surface"
+
+[node name="Label" type="Label" parent="Main/Work/Modules/Slot2"]
+horizontal_alignment = 1
+vertical_alignment = 1
+theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
+theme_override_font_sizes/font_size = 20
+text = "MID"
+
+[node name="Slot3" type="PanelContainer" parent="Main/Work/Modules"]
+size_flags_horizontal = 3
+theme_type_variation = &"Surface"
+
+[node name="Label" type="Label" parent="Main/Work/Modules/Slot3"]
+horizontal_alignment = 1
+vertical_alignment = 1
+theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
+theme_override_font_sizes/font_size = 20
+text = "HIGH"
+
+[node name="Slot4" type="PanelContainer" parent="Main/Work/Modules"]
+size_flags_horizontal = 3
+theme_type_variation = &"Surface"
+
+[node name="Label" type="Label" parent="Main/Work/Modules/Slot4"]
+horizontal_alignment = 1
+vertical_alignment = 1
+theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
+theme_override_font_sizes/font_size = 20
+text = "XTRA"
+
+[node name="Slot5" type="PanelContainer" parent="Main/Work/Modules"]
+size_flags_horizontal = 3
+theme_type_variation = &"Surface"
+size_flags_stretch_ratio = 1.45
+
+[node name="Label" type="Label" parent="Main/Work/Modules/Slot5"]
+horizontal_alignment = 1
+vertical_alignment = 1
+theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
+theme_override_font_sizes/font_size = 20
+text = "REAL EQ"

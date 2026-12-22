@@ -37,6 +37,20 @@ bg_color = Color(0.11, 0.13, 0.16, 1)
 [sub_resource type="StyleBoxFlat" id="segment"]
 bg_color = Color(0.65, 0.78, 0.92, 1)
 
+[sub_resource type="StyleBoxFlat" id="surface"]
+bg_color = Color(0.19, 0.215, 0.245, 1)
+content_margin_left = 20.0
+content_margin_top = 16.0
+content_margin_right = 20.0
+content_margin_bottom = 16.0
+
+[sub_resource type="StyleBoxFlat" id="inset"]
+bg_color = Color(0.09, 0.105, 0.125, 1)
+content_margin_left = 16.0
+content_margin_top = 8.0
+content_margin_right = 16.0
+content_margin_bottom = 8.0
+
 [resource]
 default_font_size = 22
 PanelContainer/styles/panel = SubResource("panel")
@@ -44,6 +58,10 @@ AppFrame/base_type = &"PanelContainer"
 AppFrame/styles/panel = SubResource("frame")
 Taskbar/base_type = &"PanelContainer"
 Taskbar/styles/panel = SubResource("bar")
+Surface/base_type = &"PanelContainer"
+Surface/styles/panel = SubResource("surface")
+Inset/base_type = &"PanelContainer"
+Inset/styles/panel = SubResource("inset")
 Button/styles/pressed = SubResource("active")
 Button/styles/hover_pressed = SubResource("active")
 Primary/base_type = &"Button"

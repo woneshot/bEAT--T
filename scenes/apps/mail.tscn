@@ -1,0 +1,105 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/apps/mail.gd" id="script"]
+
+[node name="Mail" type="VBoxContainer"]
+theme_override_constants/separation = 10
+script = ExtResource("script")
+
+[node name="Account" type="HBoxContainer" parent="."]
+theme_override_constants/separation = 20
+custom_minimum_size = Vector2(0, 50)
+
+[node name="Title" type="Label" parent="Account"]
+text = "Почта"
+theme_override_font_sizes/font_size = 30
+
+[node name="User" type="Label" parent="Account"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+clip_text = true
+text_overrun_behavior = 3
+horizontal_alignment = 2
+theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
+
+[node name="Line" type="HSeparator" parent="."]
+
+[node name="Split" type="HBoxContainer" parent="."]
+theme_override_constants/separation = 14
+size_flags_vertical = 3
+
+[node name="Folders" type="VBoxContainer" parent="Split"]
+custom_minimum_size = Vector2(220, 0)
+theme_override_constants/separation = 6
+
+[node name="Inbox" type="Button" parent="Split/Folders"]
+unique_name_in_owner = true
+text = "Входящие"
+alignment = 0
+custom_minimum_size = Vector2(0, 48)
+toggle_mode = true
+
+[node name="Sent" type="Button" parent="Split/Folders"]
+unique_name_in_owner = true
+text = "Отправленные"
+alignment = 0
+custom_minimum_size = Vector2(0, 48)
+toggle_mode = true
+
+[node name="Page" type="PanelContainer" parent="Split"]
+size_flags_horizontal = 3
+theme_type_variation = &"Surface"
+
+[node name="Messages" type="VBoxContainer" parent="Split/Page"]
+unique_name_in_owner = true
+theme_override_constants/separation = 12
+
+[node name="Title" type="Label" parent="Split/Page/Messages"]
+text = "Входящие"
+theme_override_font_sizes/font_size = 26
+
+[node name="Divider" type="HSeparator" parent="Split/Page/Messages"]
+
+[node name="Letter" type="Button" parent="Split/Page/Messages"]
+unique_name_in_owner = true
+text = "Саша      На связи?"
+custom_minimum_size = Vector2(0, 62)
+alignment = 0
+
+[node name="Empty" type="Label" parent="Split/Page"]
+unique_name_in_owner = true
+text = "Отправленных писем пока нет"
+horizontal_alignment = 1
+vertical_alignment = 1
+theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
+visible = false
+
+[node name="Reader" type="VBoxContainer" parent="Split/Page"]
+unique_name_in_owner = true
+theme_override_constants/separation = 12
+visible = false
+
+[node name="Subject" type="Label" parent="Split/Page/Reader"]
+text = "На связи?"
+theme_override_font_sizes/font_size = 28
+
+[node name="From" type="Label" parent="Split/Page/Reader"]
+text = "От кого    Саша"
+theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
+
+[node name="Divider" type="HSeparator" parent="Split/Page/Reader"]
+
+[node name="Scroll" type="ScrollContainer" parent="Split/Page/Reader"]
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Body" type="Label" parent="Split/Page/Reader/Scroll"]
+unique_name_in_owner = true
+autowrap_mode = 3
+size_flags_horizontal = 3
+
+[node name="Return" type="Button" parent="Split/Page/Reader"]
+unique_name_in_owner = true
+text = "К входящим"
+custom_minimum_size = Vector2(180, 46)
+size_flags_horizontal = 0

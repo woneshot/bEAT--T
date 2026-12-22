@@ -30,6 +30,10 @@ func _bounded(cell: Vector2i) -> Vector2i:
 	return cell.clamp(Vector2i.ZERO, Vector2i((size - STEP) / STEP))
 
 
+func set_title(id: String, title: String) -> void:
+	get_node(id).text = title
+
+
 func _on_input(event: InputEvent, button: Button, id: String) -> void:
 	if event.is_action_pressed("ui_accept") and not event.is_echo():
 		launched.emit(id)

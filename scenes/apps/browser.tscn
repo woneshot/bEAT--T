@@ -1,0 +1,86 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://scenes/apps/mail.tscn" id="mail"]
+[ext_resource type="Script" path="res://scripts/apps/browser.gd" id="script"]
+
+[node name="Browser" type="VBoxContainer"]
+theme_override_constants/separation = 12
+script = ExtResource("script")
+
+[node name="Navigation" type="HBoxContainer" parent="."]
+theme_override_constants/separation = 8
+custom_minimum_size = Vector2(0, 46)
+
+[node name="Back" type="Button" parent="Navigation"]
+unique_name_in_owner = true
+text = "←"
+custom_minimum_size = Vector2(52, 0)
+tooltip_text = "Назад"
+
+[node name="Forward" type="Button" parent="Navigation"]
+unique_name_in_owner = true
+text = "→"
+custom_minimum_size = Vector2(52, 0)
+tooltip_text = "Вперёд"
+
+[node name="Home" type="Button" parent="Navigation"]
+unique_name_in_owner = true
+text = "Главная"
+custom_minimum_size = Vector2(132, 0)
+
+[node name="Address" type="LineEdit" parent="Navigation"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+max_length = 128
+select_all_on_focus = true
+context_menu_enabled = false
+
+[node name="Go" type="Button" parent="Navigation"]
+unique_name_in_owner = true
+text = "Перейти"
+custom_minimum_size = Vector2(132, 0)
+
+[node name="Start" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+size_flags_vertical = 3
+theme_type_variation = &"Surface"
+
+[node name="Links" type="VBoxContainer" parent="Start"]
+theme_override_constants/separation = 16
+
+[node name="Title" type="Label" parent="Start/Links"]
+text = "Избранное"
+theme_override_font_sizes/font_size = 30
+
+[node name="Divider" type="HSeparator" parent="Start/Links"]
+
+[node name="Inbox" type="Button" parent="Start/Links"]
+unique_name_in_owner = true
+text = "Почта"
+custom_minimum_size = Vector2(0, 58)
+alignment = 0
+
+[node name="Mail" parent="." instance=ExtResource("mail")]
+unique_name_in_owner = true
+size_flags_vertical = 3
+visible = false
+
+[node name="Missing" type="PanelContainer" parent="."]
+unique_name_in_owner = true
+size_flags_vertical = 3
+theme_type_variation = &"Surface"
+visible = false
+
+[node name="Info" type="VBoxContainer" parent="Missing"]
+theme_override_constants/separation = 16
+alignment = 1
+
+[node name="Title" type="Label" parent="Missing/Info"]
+text = "Страница не найдена"
+theme_override_font_sizes/font_size = 28
+horizontal_alignment = 1
+
+[node name="Hint" type="Label" parent="Missing/Info"]
+text = "Проверьте адрес или вернитесь на главную."
+horizontal_alignment = 1
+theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)

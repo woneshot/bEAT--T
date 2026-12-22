@@ -43,7 +43,7 @@
 
 ## 2026-12-22 · X-Pression
 
-F5 opens `scenes/system/computer.tscn`. The old rhythm harness remains independently runnable via F6 on `scenes/main/main.tscn`. See the latest entry in `docs/codex-handoff.md` for the stage boundary and the owner's updated concept. Desktop blockout awaits review.
+F5 opens `scenes/system/computer.tscn`. The old rhythm harness remains independently runnable via F6 on `scenes/main/main.tscn`. Stage 2 adds local webmail and navigation between Explorer and DAW. The first order and gameplay integration are pending. See the latest entry in `docs/codex-handoff.md` before proceeding.
 
 ## Project note · 2026-12-19
 

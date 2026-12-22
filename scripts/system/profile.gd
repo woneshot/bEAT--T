@@ -7,6 +7,7 @@ var nickname := ""
 var brightness := 100
 var volume := 80
 var shortcuts: Dictionary[String, Vector2i] = {}
+var read_messages := PackedStringArray()
 var _path: String
 
 
@@ -28,6 +29,9 @@ func read() -> Error:
 		return ERR_FILE_CORRUPT
 	brightness = _read_level(config, "brightness", 40, brightness)
 	volume = _read_level(config, "volume", 0, volume)
+	var read_ids: Variant = config.get_value("mail", "read", PackedStringArray())
+	if read_ids is PackedStringArray:
+		read_messages = read_ids
 	if config.has_section("shortcuts"):
 		for id in config.get_section_keys("shortcuts"):
 			var cell: Variant = config.get_value("shortcuts", id)
@@ -48,6 +52,7 @@ func save() -> Error:
 	config.set_value("user", "name", nickname)
 	config.set_value("settings", "brightness", brightness)
 	config.set_value("settings", "volume", volume)
+	config.set_value("mail", "read", read_messages)
 	for id in shortcuts:
 		config.set_value("shortcuts", id, shortcuts[id])
 	var temporary := _path + ".tmp"

@@ -5,9 +5,15 @@ signal levels_changed(brightness: int, volume: int)
 
 const Profile = preload("res://scripts/system/profile.gd")
 const LevelsScene := preload("res://scenes/system/levels.tscn")
+const ExplorerScene := preload("res://scenes/apps/explorer.tscn")
+const BrowserScene := preload("res://scenes/apps/browser.tscn")
+const StudioScene := preload("res://scenes/apps/studio.tscn")
 
 var _profile: Profile
 var _titles: Dictionary[String, String] = {}
+var _browser: Control
+var _explorer: Control
+var _studio: Control
 
 
 func _ready() -> void:
@@ -33,10 +39,22 @@ func configure(profile: Profile) -> void:
 	%Username.text = profile.nickname
 	%Username.tooltip_text = profile.nickname
 	$Taskbar.update_levels(profile.brightness, profile.volume)
-	# The application owns its content, the window manager only owns the frame.
-	_register("explorer", "Проводник", Control.new(), Rect2(280, 126, 860, 530))
-	_register("browser", "Браузер", Control.new(), Rect2(430, 200, 1020, 660))
-	_register("studio", "DAW", Control.new(), Rect2(315, 78, 1290, 850))
+	_explorer = ExplorerScene.instantiate()
+	_browser = BrowserScene.instantiate()
+	_studio = StudioScene.instantiate()
+	_register("explorer", "Проводник", _explorer, Rect2(280, 126, 980, 580))
+	_register("browser", "Браузер", _browser, Rect2(430, 200, 1080, 680))
+	_register("studio", "DAW", _studio, Rect2(315, 78, 1290, 850))
+	_explorer.studio_requested.connect(_open_studio)
+	_explorer.mail_requested.connect(_launch.bind("mail"))
+	_studio.explorer_requested.connect(_open_explorer)
+	_browser.configure(profile.nickname, profile.read_messages)
+	_browser.message_read.connect(_on_message_read)
+	_register_settings(profile)
+	_add_shortcut("mail", _browser.mail_title())
+
+
+func _register_settings(profile: Profile) -> void:
 	var levels := LevelsScene.instantiate()
 	var center := CenterContainer.new()
 	center.add_child(levels)
@@ -46,9 +64,13 @@ func configure(profile: Profile) -> void:
 
 
 func _register(id: String, title: String, content: Control, rect: Rect2) -> void:
-	var cell := Vector2i(0, _titles.size())
 	_titles[id] = title
 	%Windows.register(id, title, content, rect)
+	_add_shortcut(id, title)
+
+
+func _add_shortcut(id: String, title: String) -> void:
+	var cell := Vector2i(0, %Apps.get_child_count())
 	%Shortcuts.add_shortcut(id, title, _profile.shortcuts.get(id, cell))
 	var item := Button.new()
 	item.text = title
@@ -65,7 +87,28 @@ func _add_task(id: String) -> void:
 
 func _launch(id: String) -> void:
 	_set_menu(false)
+	if id == "mail":
+		_browser.open_mail()
+		id = "browser"
 	%Windows.show_app(id)
+
+
+func _open_studio(folder: String) -> void:
+	_studio.open_folder(folder)
+	_launch("studio")
+
+
+func _open_explorer(folder: String) -> void:
+	_explorer.open_folder(folder)
+	_launch("explorer")
+
+
+func _on_message_read(id: String) -> void:
+	_profile.read_messages.append(id)
+	var title: String = _browser.mail_title()
+	%Shortcuts.set_title("mail", title)
+	%Apps.get_node("mail").text = title
+	_save()
 
 
 func _set_menu(open: bool) -> void:

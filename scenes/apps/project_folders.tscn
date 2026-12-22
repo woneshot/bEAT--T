@@ -1,0 +1,29 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/apps/project_folders.gd" id="script"]
+
+[node name="Folders" type="VBoxContainer"]
+custom_minimum_size = Vector2(230, 0)
+theme_override_constants/separation = 6
+script = ExtResource("script")
+
+[node name="Caption" type="Label" parent="."]
+text = "Проекты"
+theme_override_font_sizes/font_size = 24
+custom_minimum_size = Vector2(0, 44)
+vertical_alignment = 1
+
+[node name="Artists" type="Button" parent="."]
+unique_name_in_owner = true
+text = "От артистов"
+toggle_mode = true
+custom_minimum_size = Vector2(0, 48)
+alignment = 0
+button_pressed = true
+
+[node name="Personal" type="Button" parent="."]
+unique_name_in_owner = true
+text = "Мои проекты"
+toggle_mode = true
+custom_minimum_size = Vector2(0, 48)
+alignment = 0
