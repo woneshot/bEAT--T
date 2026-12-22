@@ -1,36 +1,45 @@
 extends VBoxContainer
 
 signal studio_requested(folder: String)
+signal project_requested(project: Project)
 signal mail_requested
 
 const Folders = preload("res://scripts/apps/project_folders.gd")
 const Project = preload("res://scripts/apps/artist_project.gd")
-var _project: Project
+const Row := preload("res://scenes/apps/project_row.tscn")
+var _projects: Array[Project] = []
 
 
 func _ready() -> void:
 	%Folders.selected.connect(_refresh)
 	%Studio.pressed.connect(func(): studio_requested.emit(%Folders.current))
 	%Mail.pressed.connect(mail_requested.emit)
-	%Track.pressed.connect(studio_requested.emit.bind(Folders.ARTISTS))
 	_refresh(%Folders.current)
 
 
-func set_project(project: Project) -> void:
-	_project = project
-	_project.record_changed.connect(_update_list)
+func configure(projects: Array[Project]) -> void:
+	_projects = projects
+	for project in projects:
+		var row := Row.instantiate()
+		row.name = project.id
+		%Tracks.add_child(row)
+		row.pressed.connect(project_requested.emit.bind(project))
+		project.record_changed.connect(_update_list)
 	_update_list()
 
 
 func _update_list() -> void:
-	var show_track: bool = _project != null and _project.available and %Folders.current == Folders.ARTISTS
-	%Track.visible = show_track
-	%Empty.visible = not show_track
-	%Count.text = "Проектов в папке    %d" % int(show_track)
-	if show_track:
-		%Title.text = _project.track.title
-		%Artist.text = _project.track.artist
-		%Best.text = _project.best
+	var count := 0
+	for project in _projects:
+		var row := %Tracks.get_node(project.id)
+		row.visible = project.available and %Folders.current == Folders.ARTISTS
+		if row.visible:
+			count += 1
+			row.get_node("%Title").text = project.track.title
+			row.get_node("%Artist").text = project.track.artist
+			row.get_node("%Best").text = project.best
+	%Empty.visible = count == 0
+	%Count.text = "Проектов в папке    %d" % count
 
 
 func open_folder(folder: String) -> void:

@@ -43,7 +43,7 @@
 
 ## 2026-12-22 · X-Pression
 
-F5 opens `scenes/system/computer.tscn`. Webmail unlocks Loopster for Explorer and DAW. The entire first performance runs in the DAW window, including results and retry. F6 on `scenes/main/main.tscn` is a test harness using the same playback and chart controllers. The artist reply remains pending. Read the latest entry in `docs/codex-handoff.md` before proceeding.
+F5 opens `scenes/system/computer.tscn`. The first two orders run inside the DAW. Deliver Loopster via «Далее» or «Отправить работу» to open webmail and unlock Voxel Revolution. Delivery is stored separately from replay scores. F6 on `scenes/main/main.tscn` is a test harness using the same playback and chart controllers. Read the latest entry in `docs/codex-handoff.md` before proceeding.
 
 ## Project note · 2026-12-19
 

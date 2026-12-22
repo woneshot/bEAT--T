@@ -9,6 +9,7 @@ var volume := 80
 var shortcuts: Dictionary[String, Vector2i] = {}
 var read_messages := PackedStringArray()
 var projects := PackedStringArray()
+var delivered := PackedStringArray()
 var _path: String
 
 
@@ -36,6 +37,9 @@ func read() -> Error:
 	var ids: Variant = config.get_value("library", "projects", PackedStringArray())
 	if ids is PackedStringArray:
 		projects = ids
+	var sent: Variant = config.get_value("mail", "delivered", PackedStringArray())
+	if sent is PackedStringArray:
+		delivered = sent
 	if config.has_section("shortcuts"):
 		for id in config.get_section_keys("shortcuts"):
 			var cell: Variant = config.get_value("shortcuts", id)
@@ -57,6 +61,7 @@ func save() -> Error:
 	config.set_value("settings", "brightness", brightness)
 	config.set_value("settings", "volume", volume)
 	config.set_value("mail", "read", read_messages)
+	config.set_value("mail", "delivered", delivered)
 	config.set_value("library", "projects", projects)
 	for id in shortcuts:
 		config.set_value("shortcuts", id, shortcuts[id])

@@ -82,11 +82,10 @@ horizontal_alignment = 1
 custom_minimum_size = Vector2(0, 60)
 vertical_alignment = 1
 
-[node name="Project" type="Button" parent="Main/Library"]
+[node name="Projects" type="VBoxContainer" parent="Main/Library"]
 unique_name_in_owner = true
 visible = false
-custom_minimum_size = Vector2(0, 54)
-text = "Loopster"
+theme_override_constants/separation = 6
 
 [node name="Stats" type="Label" parent="Main/Library"]
 unique_name_in_owner = true
@@ -127,6 +126,14 @@ theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
 unique_name_in_owner = true
 text = "Открыть папку"
 custom_minimum_size = Vector2(224, 48)
+size_flags_horizontal = 4
+
+[node name="Send" type="Button" parent="Main/Work/Top/Field/Center"]
+unique_name_in_owner = true
+visible = false
+theme_type_variation = &"Primary"
+text = "Отправить работу"
+custom_minimum_size = Vector2(264, 46)
 size_flags_horizontal = 4
 
 [node name="Instructions" type="Label" parent="Main/Work/Top/Field/Center"]

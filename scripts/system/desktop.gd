@@ -5,7 +5,7 @@ signal levels_changed(brightness: int, volume: int)
 
 const Profile = preload("res://scripts/system/profile.gd")
 const Project = preload("res://scripts/apps/artist_project.gd")
-const Folders = preload("res://scripts/apps/project_folders.gd")
+const Orders = preload("res://scripts/apps/artist_orders.gd")
 const LevelsScene := preload("res://scenes/system/levels.tscn")
 const ExplorerScene := preload("res://scenes/apps/explorer.tscn")
 const BrowserScene := preload("res://scenes/apps/browser.tscn")
@@ -51,13 +51,14 @@ func configure(profile: Profile) -> void:
 	_explorer.mail_requested.connect(_launch.bind("mail"))
 	_studio.explorer_requested.connect(_open_explorer)
 	_studio.mail_requested.connect(_launch.bind("mail"))
-	var project := Project.new(profile)
-	_explorer.set_project(project)
-	_studio.set_project(project)
-	_browser.set_project(project)
-	_browser.project_requested.connect(_open_studio.bind(Folders.ARTISTS))
+	var orders := Orders.new(profile)
+	_explorer.configure(orders.projects)
+	_studio.configure(orders.projects)
+	_explorer.project_requested.connect(_open_project)
+	_browser.project_requested.connect(_open_project)
+	_studio.delivered.connect(_open_reply)
 	%Windows.active_changed.connect(_on_active_changed)
-	_browser.configure(profile.nickname, profile.read_messages)
+	_browser.configure(orders, profile.nickname, profile.read_messages)
 	_browser.message_read.connect(_on_message_read)
 	_register_settings(profile)
 	_add_shortcut("mail", _browser.mail_title())
@@ -105,6 +106,16 @@ func _launch(id: String) -> void:
 func _open_studio(folder: String) -> void:
 	_studio.open_folder(folder)
 	_launch("studio")
+
+
+func _open_project(project: Project) -> void:
+	_studio.select_project(project)
+	_launch("studio")
+
+
+func _open_reply(id: String) -> void:
+	_browser.open_reply(id)
+	_launch("browser")
 
 
 func _open_explorer(folder: String) -> void:

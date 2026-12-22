@@ -2,6 +2,7 @@ extends "res://scripts/gameplay/performance.gd"
 
 ## Local presentation and shortcuts only. The standalone scene uses the same performance.
 signal transport_changed
+signal delivery_requested
 signal stats_changed(seconds: int, score: int, accuracy: float, combo: int, rank: String)
 
 const Project = preload("res://scripts/apps/artist_project.gd")
@@ -17,6 +18,7 @@ func _ready() -> void:
 	%Resume.pressed.connect(_resume)
 	%Retry.pressed.connect(_start_game)
 	%Leave.pressed.connect(_go_to_menu)
+	%Next.pressed.connect(delivery_requested.emit)
 	player_changed.connect(_update_view)
 	resized.connect(_fit_scan)
 	get_window().focus_exited.connect(pause)
@@ -26,6 +28,8 @@ func _ready() -> void:
 func prepare(project: Project) -> void:
 	if in_session() or _is_analyzing or not project.available:
 		return
+	if _project != project:
+		_chart = {}
 	_project = project
 	_loaded_track_path = project.track.path
 	_track_title = project.track.title
@@ -34,6 +38,23 @@ func prepare(project: Project) -> void:
 	_difficulty = Project.DIFFICULTY
 	_speed = Project.SPEED
 	_start_calculation()
+
+
+func preparing_or_loaded(project: Project) -> bool:
+	return _project == project
+
+
+func leave_result() -> void:
+	if _screen == ScreenState.RESULT:
+		_go_to_menu()
+
+
+func show_delivery_error() -> void:
+	%Summary.text = "Не удалось сохранить отправку. Попробуй ещё раз."
+
+
+func offer_switch(title: String) -> void:
+	%Leave.text = "К проекту" if title.is_empty() else "Открыть " + title
 
 
 func set_active(active: bool) -> void:
@@ -128,6 +149,8 @@ func _update_view() -> void:
 	_scan.visible = running() or _screen == ScreenState.PAUSED
 	%Overlay.visible = _screen in [ScreenState.PAUSED, ScreenState.RESULT]
 	%Resume.visible = _screen == ScreenState.PAUSED
+	%Next.hide()
+	offer_switch("")
 	%Countdown.visible = _screen == ScreenState.COUNTDOWN
 	%Feedback.visible = running()
 	if running():
@@ -146,6 +169,7 @@ func _show_result() -> void:
 	var saved := bool(_last_result.get("ok", false))
 	if saved:
 		_project.refresh_record()
+	%Next.visible = _project.can_deliver()
 	%Heading.text = "%s    /    %s" % [_track_title, _session.rank()]
 	%Summary.text = (
 		"%d очков      %.2f%%      Макс. комбо  %d\n\n" % [

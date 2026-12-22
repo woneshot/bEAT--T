@@ -1,7 +1,7 @@
 extends VBoxContainer
 
 signal message_read(id: String)
-signal project_requested
+signal project_requested(project: RefCounted)
 
 const HOME := "start.local"
 const Mail = preload("res://scripts/apps/mail.gd")
@@ -23,12 +23,14 @@ func _ready() -> void:
 	navigate(HOME)
 
 
-func set_project(project: RefCounted) -> void:
-	%Mail.set_project(project)
+func configure(orders: RefCounted, nickname: String, read_ids: PackedStringArray) -> void:
+	%Mail.configure(orders, nickname, read_ids)
+	_update_link()
 
 
-func configure(nickname: String, read_ids: PackedStringArray) -> void:
-	%Mail.configure(nickname, read_ids)
+func open_reply(project_id: String) -> void:
+	%Mail.refresh()
+	navigate(Mail.INBOX + "/reply_" + project_id)
 	_update_link()
 
 
@@ -38,11 +40,11 @@ func _on_message_read(id: String) -> void:
 
 
 func _update_link() -> void:
-	%Inbox.text = "Почта     •     1 новое письмо" if %Mail.unread else "Почта"
+	%Inbox.text = "Почта     •     Новых писем   %d" % %Mail.unread_count if %Mail.unread else "Почта"
 
 
 func mail_title() -> String:
-	return "Почта (1)" if %Mail.unread else "Почта"
+	return "Почта (%d)" % %Mail.unread_count if %Mail.unread else "Почта"
 
 
 func open_mail() -> void:

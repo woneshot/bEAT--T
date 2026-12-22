@@ -227,7 +227,7 @@ func _test_browser(desktop: Control) -> void:
 	_check(mail.get_node("%Messages").is_visible_in_tree(), "mail lands on inbox")
 	_check(mail.unread and shortcut.text == "Почта (1)", "inbox alone does not mark mail read")
 	await _capture("inbox")
-	await _click(mail.get_node("%Letter"))
+	await _click(mail.get_node("%List/order_loopster"))
 	_check(mail.get_node("%Reader").is_visible_in_tree(), "read message")
 	_check(mail.get_node("%Body").text.contains("Музыкант"), "profile in message")
 	_check(not mail.unread and shortcut.text == "Почта", "unread counter cleared")

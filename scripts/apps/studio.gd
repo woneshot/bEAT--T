@@ -2,11 +2,14 @@ extends VBoxContainer
 
 signal explorer_requested(folder: String)
 signal mail_requested
+signal delivered(id: String)
 
 const Folders = preload("res://scripts/apps/project_folders.gd")
 const Project = preload("res://scripts/apps/artist_project.gd")
 
 var _project: Project
+var _projects: Array[Project] = []
+var _pending_switch: Project
 var _active := false
 
 
@@ -14,18 +17,67 @@ func _ready() -> void:
 	%Folders.selected.connect(_folder_selected)
 	%Explorer.pressed.connect(_show_in_explorer)
 	%ShowFolder.pressed.connect(_center_action)
-	%Project.pressed.connect(open_folder.bind(Folders.ARTISTS))
+	%Send.pressed.connect(_deliver)
 	%Help.toggled.connect(func(_on: bool): _refresh())
 	%Play.pressed.connect(_play)
-	%Player.transport_changed.connect(_refresh)
+	%Player.delivery_requested.connect(_deliver)
+	%Player.transport_changed.connect(_transport_changed)
 	%Player.stats_changed.connect(_on_stats)
 	_refresh()
 
 
-func set_project(project: Project) -> void:
-	_project = project
-	project.downloaded.connect(_refresh)
+func configure(projects: Array[Project]) -> void:
+	_projects = projects
+	for project in projects:
+		var button := Button.new()
+		button.name = project.id
+		button.text = project.track.get("title", project.id)
+		button.custom_minimum_size.y = 50
+		button.toggle_mode = true
+		button.pressed.connect(select_project.bind(project))
+		%Projects.add_child(button)
+		project.downloaded.connect(_refresh)
+		if project.available or _project == null:
+			_project = project
 	_refresh()
+
+
+func select_project(project: Project) -> void:
+	if not project.available:
+		return
+	if %Player.paused():
+		# Opening a different file must not silently discard the paused run.
+		_pending_switch = project if project != _project else null
+		%Player.offer_switch(project.track.title if _pending_switch else "")
+		return
+	%Player.leave_result()
+	_project = project
+	open_folder(Folders.ARTISTS)
+
+
+func _transport_changed() -> void:
+	if _pending_switch and not %Player.paused():
+		var requested := _pending_switch
+		_pending_switch = null
+		if not %Player.in_session():
+			select_project(requested)
+			return
+	_prepare_if_needed()
+	_refresh()
+
+
+func _deliver() -> void:
+	if not _project.can_deliver():
+		return
+	if _project.deliver() != OK:
+		if %Player.in_session():
+			%Player.show_delivery_error()
+		else:
+			%Hint.text = "Не удалось сохранить отправку. Попробуй ещё раз."
+		return
+	%Player.leave_result()
+	_refresh()
+	delivered.emit(_project.id)
 
 
 func set_active(active: bool) -> void:
@@ -39,7 +91,7 @@ func _has_track() -> bool:
 
 
 func _prepare_if_needed() -> void:
-	if _active and _has_track() and not %Player.ready_to_play() and not %Player.failed():
+	if _active and _has_track() and not %Player.busy() and not %Player.preparing_or_loaded(_project):
 		%Player.prepare(_project)
 
 
@@ -86,13 +138,16 @@ func _refresh() -> void:
 	%Stats.visible = playing
 	%Explorer.disabled = playing
 	%Help.disabled = playing
-	%Project.visible = loaded and not playing
+	%Projects.visible = loaded and not playing
+	for item in _projects:
+		var button := %Projects.get_node(item.id)
+		button.visible = item.available
+		button.set_pressed_no_signal(item == _project)
 	%Empty.visible = not loaded and not playing
 	%Details.text = "Нет обложки"
 	%Info.text = "Проект не открыт"
 	if loaded:
 		var track := _project.track
-		%Project.text = track.title
 		%Details.text = "%s\n%s\n\n%s   ·   %s\n%s" % [
 			track.title, track.artist, track.length_hint.right(5), track.genre, track.license]
 		%Info.text = "Сложность %s    Скорость %s" % [Project.DIFFICULTY.to_upper(), Project.SPEED.to_upper()]
@@ -109,6 +164,7 @@ func _refresh() -> void:
 	%Instructions.visible = %Help.button_pressed
 	%Hint.visible = not %Help.button_pressed
 	%ShowFolder.visible = not %Help.button_pressed
+	%Send.visible = loaded and not %Help.button_pressed and _project.can_deliver()
 	%Folder.text = Folders.TITLES[%Folders.current]
 	%Hint.text = "В папке пока нет проектов"
 	%ShowFolder.text = "Открыть папку"
@@ -122,6 +178,8 @@ func _refresh() -> void:
 			+ "Длинную ноту держи до конца.\n\nЛичный рекорд    " + _project.best
 		)
 		%ShowFolder.text = "▶   Играть"
+		if _project.delivered():
+			%Folder.text += "    ·    Сдано"
 		if %Player.busy():
 			%Hint.text = "Подготовка карты…"
 			%ShowFolder.hide()

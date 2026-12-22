@@ -55,16 +55,15 @@ unique_name_in_owner = true
 theme_override_constants/separation = 12
 
 [node name="Title" type="Label" parent="Split/Page/Messages"]
+unique_name_in_owner = true
 text = "Входящие"
 theme_override_font_sizes/font_size = 26
 
 [node name="Divider" type="HSeparator" parent="Split/Page/Messages"]
 
-[node name="Letter" type="Button" parent="Split/Page/Messages"]
+[node name="List" type="VBoxContainer" parent="Split/Page/Messages"]
 unique_name_in_owner = true
-text = "Саша      Loopster — проект на сведение"
-custom_minimum_size = Vector2(0, 62)
-alignment = 0
+theme_override_constants/separation = 8
 
 [node name="Empty" type="Label" parent="Split/Page"]
 unique_name_in_owner = true
@@ -80,25 +79,39 @@ theme_override_constants/separation = 12
 visible = false
 
 [node name="Subject" type="Label" parent="Split/Page/Reader"]
+unique_name_in_owner = true
 text = "Loopster — проект на сведение"
 theme_override_font_sizes/font_size = 28
 
 [node name="From" type="Label" parent="Split/Page/Reader"]
+unique_name_in_owner = true
 text = "От кого    Саша"
 theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
 
 [node name="Divider" type="HSeparator" parent="Split/Page/Reader"]
 
 [node name="Scroll" type="ScrollContainer" parent="Split/Page/Reader"]
+unique_name_in_owner = true
 size_flags_vertical = 3
 horizontal_scroll_mode = 0
 
-[node name="Body" type="Label" parent="Split/Page/Reader/Scroll"]
+[node name="Thread" type="VBoxContainer" parent="Split/Page/Reader/Scroll"]
+size_flags_horizontal = 3
+theme_override_constants/separation = 18
+
+[node name="Quoted" type="Label" parent="Split/Page/Reader/Scroll/Thread"]
+unique_name_in_owner = true
+autowrap_mode = 3
+theme_override_colors/font_color = Color(0.73, 0.8, 0.88, 1)
+visible = false
+
+[node name="Body" type="Label" parent="Split/Page/Reader/Scroll/Thread"]
 unique_name_in_owner = true
 autowrap_mode = 3
 size_flags_horizontal = 3
 
 [node name="AttachmentBox" type="PanelContainer" parent="Split/Page/Reader"]
+unique_name_in_owner = true
 theme_type_variation = &"Inset"
 
 [node name="Row" type="HBoxContainer" parent="Split/Page/Reader/AttachmentBox"]
@@ -115,8 +128,17 @@ theme_type_variation = &"Primary"
 disabled = true
 text = "Скачать"
 
-[node name="Return" type="Button" parent="Split/Page/Reader"]
+[node name="Actions" type="HBoxContainer" parent="Split/Page/Reader"]
+theme_override_constants/separation = 12
+
+[node name="Return" type="Button" parent="Split/Page/Reader/Actions"]
 unique_name_in_owner = true
 text = "К входящим"
 custom_minimum_size = Vector2(180, 46)
 size_flags_horizontal = 0
+
+[node name="NextOrder" type="Button" parent="Split/Page/Reader/Actions"]
+unique_name_in_owner = true
+theme_type_variation = &"Primary"
+text = "Открыть следующий заказ"
+visible = false

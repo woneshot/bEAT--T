@@ -77,3 +77,11 @@ text = "Повтор"
 unique_name_in_owner = true
 custom_minimum_size = Vector2(174, 54)
 text = "К проекту"
+
+[node name="Next" type="Button" parent="Overlay/Center/Panel/Actions"]
+unique_name_in_owner = true
+visible = false
+theme_type_variation = &"Primary"
+custom_minimum_size = Vector2(164, 54)
+text = "Далее"
+tooltip_text = "Отправить работу и открыть переписку"
