@@ -1,0 +1,85 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/system/desktop.gd" id="1"]
+[ext_resource type="Script" path="res://scripts/system/window_manager.gd" id="2"]
+[ext_resource type="Script" path="res://scripts/system/shortcuts.gd" id="3"]
+[ext_resource type="PackedScene" path="res://scenes/system/taskbar.tscn" id="4"]
+
+[node name="Desktop" type="ColorRect"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0.18, 0.215, 0.25, 1)
+script = ExtResource("1")
+
+[node name="Workspace" type="Control" parent="."]
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_bottom = -66.0
+
+[node name="Shortcuts" type="Control" parent="Workspace"]
+unique_name_in_owner = true
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("3")
+
+[node name="Windows" type="Control" parent="Workspace"]
+unique_name_in_owner = true
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+script = ExtResource("2")
+
+[node name="Taskbar" parent="." instance=ExtResource("4")]
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_top = -66.0
+grow_vertical = 0
+
+[node name="Menu" type="PanelContainer" parent="."]
+anchor_top = 1.0
+anchor_bottom = 1.0
+offset_left = 8.0
+offset_right = 388.0
+offset_bottom = -72.0
+offset_top = -72.0
+grow_vertical = 0
+visible = false
+mouse_filter = 0
+
+[node name="Items" type="VBoxContainer" parent="Menu"]
+theme_override_constants/separation = 8
+
+[node name="Username" type="Label" parent="Menu/Items"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 52)
+theme_override_font_sizes/font_size = 26
+text_overrun_behavior = 3
+clip_text = true
+vertical_alignment = 1
+
+[node name="Divider" type="HSeparator" parent="Menu/Items"]
+
+[node name="Apps" type="VBoxContainer" parent="Menu/Items"]
+unique_name_in_owner = true
+theme_override_constants/separation = 6
+
+[node name="Bottom" type="HSeparator" parent="Menu/Items"]
+
+[node name="Shutdown" type="Button" parent="Menu/Items"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+text = "Завершить работу"
+
+[node name="SaveError" type="Label" parent="."]
+visible = false
+anchor_left = 0.3
+anchor_right = 0.7
+offset_top = 8.0
+text = "Не удалось сохранить настройки"
+horizontal_alignment = 1
+theme_override_colors/font_color = Color(1, 0.65, 0.55, 1)
+
+[node name="SaveDelay" type="Timer" parent="."]
+one_shot = true
+wait_time = 0.25

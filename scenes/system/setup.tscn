@@ -1,0 +1,50 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/system/setup.gd" id="1"]
+[ext_resource type="PackedScene" path="res://scenes/system/levels.tscn" id="2"]
+
+[node name="Setup" type="ColorRect"]
+color = Color(0.18, 0.215, 0.25, 1)
+anchor_right = 1.0
+anchor_bottom = 1.0
+script = ExtResource("1")
+
+[node name="Center" type="CenterContainer" parent="."]
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Panel" type="PanelContainer" parent="Center"]
+custom_minimum_size = Vector2(680, 0)
+
+[node name="Form" type="VBoxContainer" parent="Center/Panel"]
+theme_override_constants/separation = 16
+
+[node name="Title" type="Label" parent="Center/Panel/Form"]
+theme_override_font_sizes/font_size = 34
+text = "Добро пожаловать в X-Pression"
+
+[node name="Hint" type="Label" parent="Center/Panel/Form"]
+text = "Имя пользователя станет вашим музыкальным псевдонимом."
+theme_override_font_sizes/font_size = 20
+
+[node name="Nickname" type="LineEdit" parent="Center/Panel/Form"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+placeholder_text = "Имя пользователя"
+max_length = 24
+
+[node name="Divider" type="HSeparator" parent="Center/Panel/Form"]
+
+[node name="Levels" parent="Center/Panel/Form" instance=ExtResource("2")]
+unique_name_in_owner = true
+
+[node name="Error" type="Label" parent="Center/Panel/Form"]
+unique_name_in_owner = true
+theme_override_font_sizes/font_size = 19
+
+[node name="Continue" type="Button" parent="Center/Panel/Form"]
+theme_type_variation = &"Primary"
+unique_name_in_owner = true
+custom_minimum_size = Vector2(200, 48)
+size_flags_horizontal = 8
+text = "Продолжить"

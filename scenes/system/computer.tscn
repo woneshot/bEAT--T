@@ -1,0 +1,51 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/system/computer.gd" id="1"]
+[ext_resource type="Theme" path="res://scenes/system/system_theme.tres" id="2"]
+[ext_resource type="Texture2D" path="res://assets/system/x_pression.jpeg" id="3"]
+
+[node name="Computer" type="Control"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+theme = ExtResource("2")
+script = ExtResource("1")
+
+[node name="Screen" type="Control" parent="."]
+anchor_right = 1.0
+anchor_bottom = 1.0
+
+[node name="Boot" type="ColorRect" parent="."]
+anchor_right = 1.0
+anchor_bottom = 1.0
+color = Color(0, 0, 0, 1)
+
+[node name="Logo" type="TextureRect" parent="Boot"]
+texture_filter = 4
+anchor_left = 0.22
+anchor_top = 0.18
+anchor_right = 0.78
+anchor_bottom = 0.74
+expand_mode = 1
+stretch_mode = 5
+texture = ExtResource("3")
+
+[node name="Progress" type="ProgressBar" parent="Boot"]
+anchor_left = 0.43
+anchor_right = 0.57
+anchor_top = 0.61
+anchor_bottom = 0.61
+offset_bottom = 12.0
+indeterminate = true
+show_percentage = false
+
+[node name="Error" type="Label" parent="Boot"]
+anchor_right = 1.0
+anchor_top = 0.7
+anchor_bottom = 0.8
+horizontal_alignment = 1
+
+[node name="Dimmer" type="ColorRect" parent="."]
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+color = Color(0, 0, 0, 0)

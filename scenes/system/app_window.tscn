@@ -1,0 +1,57 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/system/app_window.gd" id="1"]
+
+[node name="AppWindow" type="PanelContainer"]
+theme_type_variation = &"AppFrame"
+offset_right = 800.0
+offset_bottom = 540.0
+mouse_filter = 0
+script = ExtResource("1")
+
+[node name="Rows" type="VBoxContainer" parent="."]
+
+[node name="Header" type="ColorRect" parent="Rows"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(0, 48)
+color = Color(0.19, 0.35, 0.55, 1)
+
+[node name="Caption" type="HBoxContainer" parent="Rows/Header"]
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = 10.0
+offset_top = 4.0
+offset_right = -4.0
+offset_bottom = -4.0
+mouse_filter = 2
+
+[node name="Title" type="Label" parent="Rows/Header/Caption"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+text = "Приложение"
+
+[node name="Minimize" type="Button" parent="Rows/Header/Caption"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(46, 0)
+tooltip_text = "Свернуть"
+text = "−"
+
+[node name="Maximize" type="Button" parent="Rows/Header/Caption"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(46, 0)
+tooltip_text = "Развернуть"
+text = "□"
+
+[node name="Close" type="Button" parent="Rows/Header/Caption"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(46, 0)
+tooltip_text = "Закрыть"
+text = "×"
+
+[node name="Content" type="MarginContainer" parent="Rows"]
+unique_name_in_owner = true
+size_flags_vertical = 3
+theme_override_constants/margin_left = 16
+theme_override_constants/margin_right = 16
+theme_override_constants/margin_top = 16
+theme_override_constants/margin_bottom = 16

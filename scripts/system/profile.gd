@@ -1,0 +1,57 @@
+extends RefCounted
+
+## Independent from rhythm settings, chart identities and personal records.
+const DEFAULT_PATH := "user://x_pression.cfg"
+
+var nickname := ""
+var brightness := 100
+var volume := 80
+var shortcuts: Dictionary[String, Vector2i] = {}
+var _path: String
+
+
+func _init(path: String = DEFAULT_PATH) -> void:
+	_path = path
+
+
+func read() -> Error:
+	if not FileAccess.file_exists(_path):
+		return OK
+	var config := ConfigFile.new()
+	var error := config.load(_path)
+	if error != OK:
+		return error
+	if typeof(config.get_value("user", "name", "")) != TYPE_STRING:
+		return ERR_FILE_CORRUPT
+	nickname = String(config.get_value("user", "name", "")).strip_edges()
+	if nickname.is_empty():
+		return ERR_FILE_CORRUPT
+	brightness = _read_level(config, "brightness", 40, brightness)
+	volume = _read_level(config, "volume", 0, volume)
+	if config.has_section("shortcuts"):
+		for id in config.get_section_keys("shortcuts"):
+			var cell: Variant = config.get_value("shortcuts", id)
+			if cell is Vector2i:
+				shortcuts[id] = cell
+	return OK
+
+
+func _read_level(config: ConfigFile, key: String, minimum: int, fallback: int) -> int:
+	var value: Variant = config.get_value("settings", key, fallback)
+	return clampi(value, minimum, 100) if value is int else fallback
+
+
+func save() -> Error:
+	if nickname.strip_edges().is_empty():
+		return ERR_INVALID_DATA
+	var config := ConfigFile.new()
+	config.set_value("user", "name", nickname)
+	config.set_value("settings", "brightness", brightness)
+	config.set_value("settings", "volume", volume)
+	for id in shortcuts:
+		config.set_value("shortcuts", id, shortcuts[id])
+	var temporary := _path + ".tmp"
+	var error := config.save(temporary)
+	if error != OK:
+		return error
+	return DirAccess.rename_absolute(temporary, _path)

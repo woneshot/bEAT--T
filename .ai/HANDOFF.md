@@ -41,6 +41,10 @@
 - Inspect the uncommitted files listed above and verify them against `git diff` before editing.
 <!-- t3:project-intelligence:end -->
 
+## 2026-12-22 · X-Pression
+
+F5 opens `scenes/system/computer.tscn`. The old rhythm harness remains independently runnable via F6 on `scenes/main/main.tscn`. See the latest entry in `docs/codex-handoff.md` for the stage boundary and the owner's updated concept. Desktop blockout awaits review.
+
 ## Project note · 2026-12-19
 
 Owner accepted [BeatDesk v6 / Metalchrome](../docs/metalchrome/README.md) as the evolving visual baseline. Read [the short brief](../docs/metalchrome/chat.md) when resuming a previous thread. The prototype is separate from Godot. This approval covers the visual direction only.

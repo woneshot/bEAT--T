@@ -1,0 +1,52 @@
+[gd_resource type="Theme" format=3]
+
+[sub_resource type="StyleBoxFlat" id="panel"]
+bg_color = Color(0.15, 0.17, 0.2, 1)
+content_margin_left = 28.0
+content_margin_top = 24.0
+content_margin_right = 28.0
+content_margin_bottom = 24.0
+
+[sub_resource type="StyleBoxFlat" id="frame"]
+bg_color = Color(0.145, 0.16, 0.18, 1)
+content_margin_left = 5.0
+content_margin_top = 5.0
+content_margin_right = 5.0
+content_margin_bottom = 5.0
+border_width_left = 2
+border_width_top = 2
+border_width_right = 2
+border_width_bottom = 2
+border_color = Color(0.4, 0.45, 0.5, 1)
+
+[sub_resource type="StyleBoxFlat" id="bar"]
+bg_color = Color(0.11, 0.12, 0.14, 1)
+content_margin_left = 10.0
+content_margin_right = 10.0
+content_margin_top = 9.0
+content_margin_bottom = 9.0
+
+[sub_resource type="StyleBoxFlat" id="active"]
+bg_color = Color(0.19, 0.35, 0.55, 1)
+content_margin_left = 10.0
+content_margin_right = 10.0
+
+[sub_resource type="StyleBoxFlat" id="loading"]
+bg_color = Color(0.11, 0.13, 0.16, 1)
+
+[sub_resource type="StyleBoxFlat" id="segment"]
+bg_color = Color(0.65, 0.78, 0.92, 1)
+
+[resource]
+default_font_size = 22
+PanelContainer/styles/panel = SubResource("panel")
+AppFrame/base_type = &"PanelContainer"
+AppFrame/styles/panel = SubResource("frame")
+Taskbar/base_type = &"PanelContainer"
+Taskbar/styles/panel = SubResource("bar")
+Button/styles/pressed = SubResource("active")
+Button/styles/hover_pressed = SubResource("active")
+Primary/base_type = &"Button"
+Primary/styles/normal = SubResource("active")
+ProgressBar/styles/background = SubResource("loading")
+ProgressBar/styles/fill = SubResource("segment")
