@@ -81,6 +81,10 @@ func present(frame: Frame) -> void:
 	_following.text = " / ".join(following)
 
 
+func current_cue() -> Label:
+	return _judgment if _judgment.visible else _cue
+
+
 static func timing_hint(judgment: Dictionary) -> String:
 	var delta := float(judgment.get("delta_ms", 0.0))
 	if judgment.get("grade", "") not in ["good", "hit"] or is_zero_approx(delta):

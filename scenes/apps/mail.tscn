@@ -62,7 +62,7 @@ theme_override_font_sizes/font_size = 26
 
 [node name="Letter" type="Button" parent="Split/Page/Messages"]
 unique_name_in_owner = true
-text = "Саша      На связи?"
+text = "Саша      Loopster — проект на сведение"
 custom_minimum_size = Vector2(0, 62)
 alignment = 0
 
@@ -80,7 +80,7 @@ theme_override_constants/separation = 12
 visible = false
 
 [node name="Subject" type="Label" parent="Split/Page/Reader"]
-text = "На связи?"
+text = "Loopster — проект на сведение"
 theme_override_font_sizes/font_size = 28
 
 [node name="From" type="Label" parent="Split/Page/Reader"]
@@ -97,6 +97,23 @@ horizontal_scroll_mode = 0
 unique_name_in_owner = true
 autowrap_mode = 3
 size_flags_horizontal = 3
+
+[node name="AttachmentBox" type="PanelContainer" parent="Split/Page/Reader"]
+theme_type_variation = &"Inset"
+
+[node name="Row" type="HBoxContainer" parent="Split/Page/Reader/AttachmentBox"]
+
+[node name="File" type="Label" parent="Split/Page/Reader/AttachmentBox/Row"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+text = "Loopster"
+
+[node name="Attachment" type="Button" parent="Split/Page/Reader/AttachmentBox/Row"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(214, 46)
+theme_type_variation = &"Primary"
+disabled = true
+text = "Скачать"
 
 [node name="Return" type="Button" parent="Split/Page/Reader"]
 unique_name_in_owner = true

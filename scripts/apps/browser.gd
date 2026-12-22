@@ -1,6 +1,7 @@
 extends VBoxContainer
 
 signal message_read(id: String)
+signal project_requested
 
 const HOME := "start.local"
 const Mail = preload("res://scripts/apps/mail.gd")
@@ -18,7 +19,12 @@ func _ready() -> void:
 	%Inbox.pressed.connect(open_mail)
 	%Mail.page_requested.connect(navigate)
 	%Mail.message_read.connect(_on_message_read)
+	%Mail.project_requested.connect(project_requested.emit)
 	navigate(HOME)
+
+
+func set_project(project: RefCounted) -> void:
+	%Mail.set_project(project)
 
 
 func configure(nickname: String, read_ids: PackedStringArray) -> void:

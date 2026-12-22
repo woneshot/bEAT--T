@@ -4,6 +4,8 @@ signal shutdown_requested
 signal levels_changed(brightness: int, volume: int)
 
 const Profile = preload("res://scripts/system/profile.gd")
+const Project = preload("res://scripts/apps/artist_project.gd")
+const Folders = preload("res://scripts/apps/project_folders.gd")
 const LevelsScene := preload("res://scenes/system/levels.tscn")
 const ExplorerScene := preload("res://scenes/apps/explorer.tscn")
 const BrowserScene := preload("res://scenes/apps/browser.tscn")
@@ -48,6 +50,13 @@ func configure(profile: Profile) -> void:
 	_explorer.studio_requested.connect(_open_studio)
 	_explorer.mail_requested.connect(_launch.bind("mail"))
 	_studio.explorer_requested.connect(_open_explorer)
+	_studio.mail_requested.connect(_launch.bind("mail"))
+	var project := Project.new(profile)
+	_explorer.set_project(project)
+	_studio.set_project(project)
+	_browser.set_project(project)
+	_browser.project_requested.connect(_open_studio.bind(Folders.ARTISTS))
+	%Windows.active_changed.connect(_on_active_changed)
 	_browser.configure(profile.nickname, profile.read_messages)
 	_browser.message_read.connect(_on_message_read)
 	_register_settings(profile)
@@ -113,9 +122,14 @@ func _on_message_read(id: String) -> void:
 
 func _set_menu(open: bool) -> void:
 	$Menu.visible = open
+	_on_active_changed(%Windows.active)
 	$Taskbar.set_menu_open(open)
 	if open:
 		%Apps.get_child(0).grab_focus()
+
+
+func _on_active_changed(id: String) -> void:
+	_studio.set_active(id == "studio" and not $Menu.visible)
 
 
 func _input(event: InputEvent) -> void:

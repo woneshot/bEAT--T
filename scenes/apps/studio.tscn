@@ -2,6 +2,7 @@
 
 [ext_resource type="PackedScene" path="res://scenes/apps/project_folders.tscn" id="folders"]
 [ext_resource type="Script" path="res://scripts/apps/studio.gd" id="script"]
+[ext_resource type="PackedScene" path="res://scenes/apps/studio_player.tscn" id="player"]
 
 [node name="Studio" type="VBoxContainer"]
 theme_override_constants/separation = 12
@@ -27,17 +28,21 @@ toggle_mode = true
 size_flags_horizontal = 3
 
 [node name="Play" type="Button" parent="Toolbar"]
-text = "▶   Play"
+unique_name_in_owner = true
+theme_type_variation = &"Primary"
+text = "▶   Играть"
 custom_minimum_size = Vector2(156, 0)
 disabled = true
 tooltip_text = "Сначала откройте проект"
 
 [node name="Timer" type="Label" parent="Toolbar"]
+unique_name_in_owner = true
 text = "00:00"
 custom_minimum_size = Vector2(120, 0)
 horizontal_alignment = 1
 
 [node name="Info" type="Label" parent="Toolbar"]
+unique_name_in_owner = true
 text = "Проект не открыт"
 size_flags_horizontal = 3
 horizontal_alignment = 2
@@ -57,7 +62,8 @@ theme_override_constants/separation = 12
 custom_minimum_size = Vector2(0, 196)
 theme_type_variation = &"Inset"
 
-[node name="Empty" type="Label" parent="Main/Library/Cover"]
+[node name="Details" type="Label" parent="Main/Library/Cover"]
+unique_name_in_owner = true
 text = "Нет обложки"
 theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
 horizontal_alignment = 1
@@ -68,12 +74,25 @@ theme_override_font_sizes/font_size = 19
 unique_name_in_owner = true
 
 [node name="Empty" type="Label" parent="Main/Library"]
+unique_name_in_owner = true
 text = "Нет проектов"
 theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
 theme_override_font_sizes/font_size = 19
 horizontal_alignment = 1
 custom_minimum_size = Vector2(0, 60)
 vertical_alignment = 1
+
+[node name="Project" type="Button" parent="Main/Library"]
+unique_name_in_owner = true
+visible = false
+custom_minimum_size = Vector2(0, 54)
+text = "Loopster"
+
+[node name="Stats" type="Label" parent="Main/Library"]
+unique_name_in_owner = true
+visible = false
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 24
 
 [node name="Work" type="VBoxContainer" parent="Main"]
 size_flags_horizontal = 3
@@ -88,6 +107,7 @@ size_flags_horizontal = 3
 theme_type_variation = &"Inset"
 
 [node name="Center" type="VBoxContainer" parent="Main/Work/Top/Field"]
+unique_name_in_owner = true
 alignment = 1
 theme_override_constants/separation = 20
 
@@ -117,6 +137,10 @@ autowrap_mode = 3
 horizontal_alignment = 1
 text = "Нажимайте F для левой половины и J для правой, когда линия пересекает ноту. Для двух нот одновременно нажмите обе клавиши."
 
+[node name="Player" parent="Main/Work/Top/Field" instance=ExtResource("player")]
+unique_name_in_owner = true
+visible = false
+
 [node name="Rank" type="PanelContainer" parent="Main/Work/Top"]
 theme_type_variation = &"Surface"
 custom_minimum_size = Vector2(106, 0)
@@ -131,6 +155,7 @@ horizontal_alignment = 1
 theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
 
 [node name="Level" type="ProgressBar" parent="Main/Work/Top/Rank/Readout"]
+unique_name_in_owner = true
 fill_mode = 3
 show_percentage = false
 size_flags_vertical = 3
@@ -138,11 +163,13 @@ size_flags_horizontal = 4
 custom_minimum_size = Vector2(22, 0)
 
 [node name="Value" type="Label" parent="Main/Work/Top/Rank/Readout"]
+unique_name_in_owner = true
 text = "—"
 horizontal_alignment = 1
 theme_override_font_sizes/font_size = 26
 
 [node name="Modules" type="HBoxContainer" parent="Main/Work"]
+unique_name_in_owner = true
 theme_override_constants/separation = 8
 custom_minimum_size = Vector2(0, 114)
 
