@@ -95,3 +95,56 @@ Use short imperative commit subjects such as `Add title screen scene`. Pull requ
 Before making changes, read `.ai/START_HERE.md`, `.ai/PROJECT_STATE.md`, `.ai/ARCHITECTURE.md`, and `.ai/HANDOFF.md`.
 Check `.ai/ACTIVE_WORK.json` for in-flight work and `.ai/BLOCKERS.json` for active blockers. Record durable architectural decisions in `.ai/DECISIONS.jsonl` instead of keeping them only in chat.
 <!-- t3:project-intelligence:agents:end -->
+
+<!-- t3:project-memory:begin -->
+## Project memory
+- Last updated: 2026-12-24
+
+### What this project is
+- bEAT-!T is a Godot 4.7.2 rhythm game (Forward+, Jolt Physics). The main entry is the X-Pression desktop in `scenes/system/computer.tscn`; it hosts a local artist-order vertical slice around keyboard-only 2-key Active Scan (F left, J right).
+- Audio analysis and chart generation are local and deterministic for WAV/MP3/OGG. `docs/game-concept.md` sets the long-term direction; player-owned projects, DEMO creation, publishing, releases, career time and audience reaction are not implemented.
+
+### Architecture and entry points
+- Shell: `scripts/system/computer.gd` handles splash, first-run setup, brightness/volume and desktop startup. `desktop.gd` wires apps; `window_manager.gd` owns single-instance windows, focus and geometry normalization; `app_window.gd` owns window chrome; `shortcuts.gd`, `taskbar.gd` and `system_icons.gd` own desktop controls.
+- Saved state lives in `scripts/system/profile.gd` at `user://x_pression.cfg`: nickname, brightness, volume, shortcut cells, `mail/read`, `library/projects`, `mail/delivered` and `library/slot_tracks`. Later fields are optional for backward compatibility.
+- `scripts/audio/track_library.gd` supplies the active game only with root MP3/WAV/OGG files from ignored `assets/audio/local/` (`snake_eyes.mp3` first, then deterministic filename order). There is no runtime fallback to `assets/audio/library/` or `assets/audio/real_test/`. Tests may point `TrackLibrary.local_dir` at committed fixtures.
+- `scripts/apps/artist_orders.gd` and `artist_project.gd` own local orders, downloads, delivery and mail state. Stable slot IDs `loopster` and `voxel_revolution` bind once through `Profile.slot_tracks` to local track IDs, yielding 0/1/2 orders for 0/1/2+ files; a missing bound file hides only that slot and never rebinds to another track.
+- Apps: `mail.gd` renders local webmail and attachments; `browser.gd` hosts mail/replies; `explorer.gd` lists downloaded projects; `studio.gd` opens a project in the DAW and handles play/delivery; `studio_player.gd` embeds gameplay. Both `studio_player.gd` and `scripts/main.gd` use shared `scripts/gameplay/performance.gd`.
+- Shared gameplay: `chart_controller.gd` runs analysis/generation in a worker, caches charts and owns `ScreenState`; `performance.gd` owns countdown, clock, F/J input, pause, practice, scoring and results; `game_session.gd`/`game_rules.gd` own session rules; `result_store.gd` writes `user://beat_results_v2.json`.
+- During a DAW game session, the window auto-maximizes, `Toolbar`/`Divider`/`Library`/`Rank` hide and `Field` uses the full area; exit restores the prior size and panels only when maximization was automatic. Visual scan code is in `scenes/ui/active_scan.tscn`, `scripts/ui/scan/` and `scripts/ui/stage_skin.gd`; `scenes/main/main.tscn` (F6) remains the standalone hub/test entry.
+
+### Commands and verification
+- Refresh imports: `godot --headless --path . --import`.
+- Core and X-Pression checks:
+  ```sh
+  godot --headless --path . --script res://tests/run_tests.gd
+  godot --headless --path . --script res://tests/run_app_flow.gd
+  godot --headless --path . --script res://tests/run_v2_tests.gd
+  godot --headless --path . --script res://tests/run_desktop.gd
+  godot --headless --path . --script res://tests/run_order.gd
+  godot --headless --path . --script res://tests/run_story.gd
+  ```
+- Full-chart order smoke test: `godot --headless --path . --script res://tests/run_order.gd -- --full`.
+- Latest verification after merging `origin/main` (2026-12-24): `run_tests` 683, `run_desktop` 76, `run_order` 44, `run_story` 59, `run_app_flow` 148, `run_v2_tests` 127 — 1137 checks, 0 failures. `run_order` reports the 976.0x569.3 field at 1280x720; the earlier Forward+ capture verified the non-overlapping HUD.
+
+### Conventions and invariants
+- Before gameplay, mapping or generator work, read `docs/game-concept.md` and `docs/mapping-engine.md`. Generator stages 0-10 are complete (grammar 22; Low/High/Extra; Mid/Fast/Extra), currently paused; further generator work requires owner request and preserved baseline measurements.
+- Keep gameplay rules and timing separate from rendering. OS/app work must reuse `chart_controller.gd` and `performance.gd`; resizing scales only the Active Scan presentation.
+- Keep X-Pression state separate: `ArtistOrders` owns mail/replies, `library/projects` owns downloads, `mail/delivered` is one-time delivery, `ResultStore` holds scores, and `library/slot_tracks` holds slot-to-track bindings. Do not duplicate state in scenes or fold delivery into score records.
+- Delivery needs a cleared Low result, saves atomically, and repeats never resend mail. Order mail, attachments and replies stay local. Pause offers a choice before opening another project; focus loss or leaving DAW pauses game; app windows are single-instance.
+- Keep active menu/orders free of bundled/fallback music. Preserve old profile loading, stable slot IDs, missing-file behavior and standalone `scenes/main/main.tscn`.
+- Owner approved keeping the restored green Xbox-era XP theme for the current shell. The two orders, Саша, texts and current skin are prototype content; no career rules, deadlines or rewards without owner confirmation.
+
+### Current state and next steps
+- `main` contains the X-Pression vertical slice and has been merged with `origin/main`'s README update (`7f34539`, `13a93c6`). Completed work covers X-Pression shell and early-2000s app layouts, local tracks, DAW gameplay field, two playable orders, result/reply/next-order flow, stable slots and shared performance.
+- Concept art is archived in `concepts/os-concepts/` and `docs/metalchrome/liquid-chrome-pod-1920x1080.{html,png}`. `README.md` is the concise overview; `docs/project-details.md` holds the detailed project description.
+- The older T3 worktree `t3/enhance-agent-chat-performance` still contains uncommitted pre-XP-blue-theme UI prototypes and benchmark screenshots. Treat it as historical work and do not discard it without owner confirmation.
+- Manual playtest with real audio remains open (sync, F/J comfort, pacing, HUD and temporary texts). Ask the owner before expanding orders or career systems; player projects/DEMO, publishing and audience reaction remain unspecified. Generator remains paused.
+
+### Useful references
+- Current handoff and history: top entries of `docs/codex-handoff.md` and `docs/dev-log.md`; `README.md` is the concise overview and `docs/project-details.md` describes the runnable flow.
+- Visual baseline: `docs/metalchrome/README.md`, `docs/metalchrome/desktop-v6.png`, `docs/metalchrome/ui.md` and `docs/metalchrome/chat.md`.
+- Product rules and next system boundaries: `docs/game-concept.md` sections 05-10, 24, 26-27.
+- Mapping rules and musical pipeline: `docs/mapping-engine.md`, `docs/architecture/musical-intelligence-v2.md`, `docs/benchmarks/stage10.md`.
+- `.ai/PROJECT_STATE.md` and other generated `.ai` snapshots are stale (2026-12-16); verify live state with Git and the handoff log.
+<!-- t3:project-memory:end -->
