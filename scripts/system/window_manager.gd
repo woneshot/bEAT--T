@@ -33,7 +33,16 @@ func show_app(id: String) -> void:
 		_open[id] = true
 		task_opened.emit(id)
 	windows[id].show()
+	windows[id].fit_workspace()
+	_fit_after_show.call_deferred(windows[id])
 	_activate(id)
+
+
+func _fit_after_show(frame: Frame) -> void:
+	# Hidden containers defer their minimum size until after they become visible.
+	await get_tree().process_frame
+	if is_instance_valid(frame) and frame.visible:
+		frame.fit_workspace()
 
 
 func toggle_task(id: String) -> void:

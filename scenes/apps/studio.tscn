@@ -46,7 +46,7 @@ unique_name_in_owner = true
 text = "Проект не открыт"
 size_flags_horizontal = 3
 horizontal_alignment = 2
-theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
+theme_override_colors/font_color = Color(0.24, 0.31, 0.41, 1)
 
 [node name="Divider" type="HSeparator" parent="."]
 
@@ -65,7 +65,7 @@ theme_type_variation = &"Inset"
 [node name="Details" type="Label" parent="Main/Library/Cover"]
 unique_name_in_owner = true
 text = "Нет обложки"
-theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
+theme_override_colors/font_color = Color(0.24, 0.31, 0.41, 1)
 horizontal_alignment = 1
 vertical_alignment = 1
 theme_override_font_sizes/font_size = 19
@@ -76,7 +76,7 @@ unique_name_in_owner = true
 [node name="Empty" type="Label" parent="Main/Library"]
 unique_name_in_owner = true
 text = "Нет проектов"
-theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
+theme_override_colors/font_color = Color(0.24, 0.31, 0.41, 1)
 theme_override_font_sizes/font_size = 19
 horizontal_alignment = 1
 custom_minimum_size = Vector2(0, 60)
@@ -103,7 +103,7 @@ theme_override_constants/separation = 10
 
 [node name="Field" type="PanelContainer" parent="Main/Work/Top"]
 size_flags_horizontal = 3
-theme_type_variation = &"Inset"
+theme_type_variation = &"DisplayPanel"
 
 [node name="Center" type="VBoxContainer" parent="Main/Work/Top/Field"]
 unique_name_in_owner = true
@@ -115,12 +115,13 @@ unique_name_in_owner = true
 text = "От артистов"
 horizontal_alignment = 1
 theme_override_font_sizes/font_size = 28
+theme_override_colors/font_color = Color(0.83, 0.91, 1, 1)
 
 [node name="Hint" type="Label" parent="Main/Work/Top/Field/Center"]
 unique_name_in_owner = true
 text = "В папке пока нет проектов"
 horizontal_alignment = 1
-theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
+theme_override_colors/font_color = Color(0.83, 0.91, 1, 1)
 
 [node name="ShowFolder" type="Button" parent="Main/Work/Top/Field/Center"]
 unique_name_in_owner = true
@@ -143,6 +144,7 @@ visible = false
 autowrap_mode = 3
 horizontal_alignment = 1
 text = "Нажимайте F для левой половины и J для правой, когда линия пересекает ноту. Для двух нот одновременно нажмите обе клавиши."
+theme_override_colors/font_color = Color(0.83, 0.91, 1, 1)
 
 [node name="Player" parent="Main/Work/Top/Field" instance=ExtResource("player")]
 unique_name_in_owner = true
@@ -159,7 +161,7 @@ theme_override_constants/separation = 14
 text = "Ранг"
 theme_override_font_sizes/font_size = 19
 horizontal_alignment = 1
-theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
+theme_override_colors/font_color = Color(0.24, 0.31, 0.41, 1)
 
 [node name="Level" type="ProgressBar" parent="Main/Work/Top/Rank/Readout"]
 unique_name_in_owner = true
@@ -187,7 +189,7 @@ theme_type_variation = &"Surface"
 [node name="Label" type="Label" parent="Main/Work/Modules/Slot1"]
 horizontal_alignment = 1
 vertical_alignment = 1
-theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
+theme_override_colors/font_color = Color(0.24, 0.31, 0.41, 1)
 theme_override_font_sizes/font_size = 20
 text = "LOW"
 
@@ -198,7 +200,7 @@ theme_type_variation = &"Surface"
 [node name="Label" type="Label" parent="Main/Work/Modules/Slot2"]
 horizontal_alignment = 1
 vertical_alignment = 1
-theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
+theme_override_colors/font_color = Color(0.24, 0.31, 0.41, 1)
 theme_override_font_sizes/font_size = 20
 text = "MID"
 
@@ -209,7 +211,7 @@ theme_type_variation = &"Surface"
 [node name="Label" type="Label" parent="Main/Work/Modules/Slot3"]
 horizontal_alignment = 1
 vertical_alignment = 1
-theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
+theme_override_colors/font_color = Color(0.24, 0.31, 0.41, 1)
 theme_override_font_sizes/font_size = 20
 text = "HIGH"
 
@@ -220,7 +222,7 @@ theme_type_variation = &"Surface"
 [node name="Label" type="Label" parent="Main/Work/Modules/Slot4"]
 horizontal_alignment = 1
 vertical_alignment = 1
-theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
+theme_override_colors/font_color = Color(0.24, 0.31, 0.41, 1)
 theme_override_font_sizes/font_size = 20
 text = "XTRA"
 
@@ -232,6 +234,6 @@ size_flags_stretch_ratio = 1.45
 [node name="Label" type="Label" parent="Main/Work/Modules/Slot5"]
 horizontal_alignment = 1
 vertical_alignment = 1
-theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
+theme_override_colors/font_color = Color(0.24, 0.31, 0.41, 1)
 theme_override_font_sizes/font_size = 20
 text = "REAL EQ"

@@ -5,15 +5,18 @@ signal project_requested(project: RefCounted)
 
 const HOME := "start.local"
 const Mail = preload("res://scripts/apps/mail.gd")
+const Icons = preload("res://scripts/system/system_icons.gd")
 
 var _history: Array[String] = []
 var _index := -1
 
 
 func _ready() -> void:
+	Icons.assign(%Inbox, "mail", 24)
 	%Back.pressed.connect(_step.bind(-1))
 	%Forward.pressed.connect(_step.bind(1))
 	%Home.pressed.connect(navigate.bind(HOME))
+	%Refresh.pressed.connect(refresh)
 	%Address.text_submitted.connect(navigate)
 	%Go.pressed.connect(func(): navigate(%Address.text))
 	%Inbox.pressed.connect(open_mail)
@@ -40,7 +43,10 @@ func _on_message_read(id: String) -> void:
 
 
 func _update_link() -> void:
-	%Inbox.text = "Почта     •     Новых писем   %d" % %Mail.unread_count if %Mail.unread else "Почта"
+	%Inbox.text = "Почта (%d)" % %Mail.unread_count if %Mail.unread else "Почта"
+	%Inbox.tooltip_text = (
+		"mail.local — новых писем: %d" % %Mail.unread_count if %Mail.unread else "Открыть mail.local"
+	)
 
 
 func mail_title() -> String:
@@ -49,6 +55,16 @@ func mail_title() -> String:
 
 func open_mail() -> void:
 	navigate(Mail.INBOX)
+
+
+func refresh() -> void:
+	if _index < 0:
+		return
+	var page := _history[_index]
+	if page == Mail.INBOX or page == Mail.SENT or page.begins_with(Mail.INBOX + "/"):
+		%Mail.refresh()
+		_update_link()
+	_render()
 
 
 # Only in-game addresses are resolved. History also covers missing pages.
@@ -76,3 +92,9 @@ func _render() -> void:
 	%Start.visible = page == HOME
 	%Mail.visible = %Mail.show_page(page)
 	%Missing.visible = not %Start.visible and not %Mail.visible
+	if page == HOME:
+		%Status.text = "Готово"
+	elif %Mail.visible:
+		%Status.text = "Открыто: " + page
+	else:
+		%Status.text = "Не удалось открыть " + page

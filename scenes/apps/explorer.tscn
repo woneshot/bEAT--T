@@ -4,90 +4,137 @@
 [ext_resource type="Script" path="res://scripts/apps/explorer.gd" id="script"]
 
 [node name="Explorer" type="VBoxContainer"]
-theme_override_constants/separation = 14
+theme_override_constants/separation = 0
 script = ExtResource("script")
 
-[node name="Location" type="HBoxContainer" parent="."]
-theme_override_constants/separation = 12
-custom_minimum_size = Vector2(0, 46)
+[node name="CommandBar" type="PanelContainer" parent="."]
+theme_type_variation = &"Toolbar"
 
-[node name="Path" type="PanelContainer" parent="Location"]
-theme_type_variation = &"Inset"
+[node name="Row" type="HBoxContainer" parent="CommandBar"]
+theme_override_constants/separation = 6
+
+[node name="Studio" type="Button" parent="CommandBar/Row"]
+unique_name_in_owner = true
+theme_type_variation = &"ToolButton"
+text = "Открыть в DAW"
+custom_minimum_size = Vector2(164, 34)
+tooltip_text = "Открыть текущую папку в DAW"
+
+[node name="Mail" type="Button" parent="CommandBar/Row"]
+unique_name_in_owner = true
+theme_type_variation = &"ToolButton"
+text = "Проверить почту"
+custom_minimum_size = Vector2(172, 34)
+tooltip_text = "Открыть входящие письма"
+
+[node name="CommandDivider" type="VSeparator" parent="CommandBar/Row"]
+
+[node name="AddressLabel" type="Label" parent="CommandBar/Row"]
+text = "Адрес:"
+
+[node name="PathBox" type="PanelContainer" parent="CommandBar/Row"]
 size_flags_horizontal = 3
+theme_type_variation = &"Inset"
 
-[node name="Path" type="Label" parent="Location/Path"]
+[node name="Path" type="Label" parent="CommandBar/Row/PathBox"]
 unique_name_in_owner = true
 text = "Проекты   /   От артистов"
 clip_text = true
 text_overrun_behavior = 3
 
-[node name="Studio" type="Button" parent="Location"]
-unique_name_in_owner = true
-text = "Открыть в DAW"
-custom_minimum_size = Vector2(220, 0)
-
 [node name="Split" type="HBoxContainer" parent="."]
 size_flags_vertical = 3
-theme_override_constants/separation = 14
+theme_override_constants/separation = 6
 
-[node name="Folders" parent="Split" instance=ExtResource("folders")]
+[node name="Sidebar" type="PanelContainer" parent="Split"]
+custom_minimum_size = Vector2(218, 0)
+theme_type_variation = &"Inset"
+
+[node name="Tree" type="VBoxContainer" parent="Split/Sidebar"]
+theme_override_constants/separation = 8
+
+[node name="Folders" parent="Split/Sidebar/Tree" instance=ExtResource("folders")]
 unique_name_in_owner = true
 
+[node name="Spacer" type="Control" parent="Split/Sidebar/Tree"]
+size_flags_vertical = 3
+
+[node name="LocationInfo" type="Label" parent="Split/Sidebar/Tree"]
+text = "Проекты\nЛокальные файлы"
+theme_override_colors/font_color = Color(0.28, 0.35, 0.45, 1)
+theme_override_font_sizes/font_size = 15
+
 [node name="List" type="PanelContainer" parent="Split"]
-theme_type_variation = &"Surface"
 size_flags_horizontal = 3
+theme_type_variation = &"Surface"
 
 [node name="Rows" type="VBoxContainer" parent="Split/List"]
-theme_override_constants/separation = 10
+theme_override_constants/separation = 0
 
 [node name="Headings" type="HBoxContainer" parent="Split/List/Rows"]
-theme_override_constants/separation = 16
+theme_override_constants/separation = 12
+custom_minimum_size = Vector2(0, 28)
 
 [node name="Project" type="Label" parent="Split/List/Rows/Headings"]
 text = "Название"
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
-theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(0.24, 0.31, 0.41, 1)
+theme_override_font_sizes/font_size = 16
+vertical_alignment = 1
 
 [node name="Artist" type="Label" parent="Split/List/Rows/Headings"]
 text = "Исполнитель"
 size_flags_horizontal = 3
-theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
-theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(0.24, 0.31, 0.41, 1)
+theme_override_font_sizes/font_size = 16
+vertical_alignment = 1
 
 [node name="Record" type="Label" parent="Split/List/Rows/Headings"]
 custom_minimum_size = Vector2(110, 0)
-horizontal_alignment = 1
+horizontal_alignment = 2
+vertical_alignment = 1
 text = "Рекорд"
-theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
-theme_override_font_sizes/font_size = 20
+theme_override_colors/font_color = Color(0.24, 0.31, 0.41, 1)
+theme_override_font_sizes/font_size = 16
 
 [node name="Divider" type="HSeparator" parent="Split/List/Rows"]
 
-[node name="Tracks" type="VBoxContainer" parent="Split/List/Rows"]
+[node name="ListScroll" type="ScrollContainer" parent="Split/List/Rows"]
+size_flags_vertical = 3
+horizontal_scroll_mode = 0
+
+[node name="Tracks" type="VBoxContainer" parent="Split/List/Rows/ListScroll"]
 unique_name_in_owner = true
-theme_override_constants/separation = 8
+size_flags_horizontal = 3
+theme_override_constants/separation = 0
 
 [node name="Empty" type="VBoxContainer" parent="Split/List/Rows"]
 unique_name_in_owner = true
 size_flags_vertical = 3
 alignment = 1
-theme_override_constants/separation = 16
+theme_override_constants/separation = 10
 
 [node name="Hint" type="Label" parent="Split/List/Rows/Empty"]
 unique_name_in_owner = true
 text = "В этой папке пока нет проектов"
 vertical_alignment = 1
 horizontal_alignment = 1
+theme_override_colors/font_color = Color(0.24, 0.31, 0.41, 1)
 
-[node name="Mail" type="Button" parent="Split/List/Rows/Empty"]
-unique_name_in_owner = true
-text = "Проверить почту"
-size_flags_horizontal = 4
-custom_minimum_size = Vector2(240, 44)
+[node name="Status" type="PanelContainer" parent="."]
+theme_type_variation = &"StatusBar"
 
-[node name="Count" type="Label" parent="."]
+[node name="Row" type="HBoxContainer" parent="Status"]
+theme_override_constants/separation = 10
+
+[node name="Count" type="Label" parent="Status/Row"]
 unique_name_in_owner = true
-text = "Проектов в папке    0"
-theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
-theme_override_font_sizes/font_size = 19
+size_flags_horizontal = 3
+text = "Объектов: 0"
+theme_override_colors/font_color = Color(0.17, 0.24, 0.34, 1)
+theme_override_font_sizes/font_size = 16
+
+[node name="Zone" type="Label" parent="Status/Row"]
+text = "Проекты"
+theme_override_colors/font_color = Color(0.25, 0.32, 0.42, 1)
+theme_override_font_sizes/font_size = 16

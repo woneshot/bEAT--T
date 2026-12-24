@@ -4,6 +4,7 @@ signal shutdown_requested
 signal levels_changed(brightness: int, volume: int)
 
 const Profile = preload("res://scripts/system/profile.gd")
+const Icons = preload("res://scripts/system/system_icons.gd")
 const Project = preload("res://scripts/apps/artist_project.gd")
 const Orders = preload("res://scripts/apps/artist_orders.gd")
 const LevelsScene := preload("res://scenes/system/levels.tscn")
@@ -25,6 +26,7 @@ func _ready() -> void:
 	%Shortcuts.launched.connect(_launch)
 	%Shortcuts.moved.connect(_on_shortcut_moved)
 	$Taskbar.task_selected.connect(%Windows.toggle_task)
+	$Taskbar.launch_requested.connect(_launch)
 	$Taskbar.menu_toggled.connect(_set_menu)
 	$Taskbar.settings_requested.connect(_launch.bind("settings"))
 	%Shutdown.pressed.connect(shutdown_requested.emit)
@@ -62,6 +64,7 @@ func configure(profile: Profile) -> void:
 	_browser.message_read.connect(_on_message_read)
 	_register_settings(profile)
 	_add_shortcut("mail", _browser.mail_title())
+	$Taskbar.set_mail_title(_browser.mail_title())
 
 
 func _register_settings(profile: Profile) -> void:
@@ -85,8 +88,10 @@ func _add_shortcut(id: String, title: String) -> void:
 	var item := Button.new()
 	item.text = title
 	item.name = id
+	item.theme_type_variation = &"MenuEntry"
+	Icons.assign(item, id, 38)
 	item.alignment = HORIZONTAL_ALIGNMENT_LEFT
-	item.custom_minimum_size.y = 48
+	item.custom_minimum_size.y = 54
 	item.pressed.connect(_launch.bind(id))
 	%Apps.add_child(item)
 
@@ -128,6 +133,7 @@ func _on_message_read(id: String) -> void:
 	var title: String = _browser.mail_title()
 	%Shortcuts.set_title("mail", title)
 	%Apps.get_node("mail").text = title
+	$Taskbar.set_mail_title(title)
 	_save()
 
 

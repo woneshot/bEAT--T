@@ -2,6 +2,13 @@
 
 [ext_resource type="Script" path="res://scripts/system/setup.gd" id="1"]
 [ext_resource type="PackedScene" path="res://scenes/system/levels.tscn" id="2"]
+[ext_resource type="PackedScene" path="res://scenes/system/wallpaper.tscn" id="wall"]
+
+[ext_resource type="Texture2D" path="res://assets/stage/beatdesk_icons.png" id="icons"]
+
+[sub_resource type="AtlasTexture" id="pc"]
+atlas = ExtResource("icons")
+region = Rect2(0, 0, 96, 96)
 
 [node name="Setup" type="ColorRect"]
 color = Color(0.18, 0.215, 0.25, 1)
@@ -9,42 +16,89 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 script = ExtResource("1")
 
+[node name="Wallpaper" parent="." instance=ExtResource("wall")]
+
 [node name="Center" type="CenterContainer" parent="."]
 anchor_right = 1.0
 anchor_bottom = 1.0
 
 [node name="Panel" type="PanelContainer" parent="Center"]
-custom_minimum_size = Vector2(680, 0)
+theme_type_variation = &"AppFrame"
+custom_minimum_size = Vector2(674, 0)
 
-[node name="Form" type="VBoxContainer" parent="Center/Panel"]
+[node name="Rows" type="VBoxContainer" parent="Center/Panel"]
+theme_override_constants/separation = 4
+
+[node name="Caption" type="PanelContainer" parent="Center/Panel/Rows"]
+theme_type_variation = &"UserBand"
+
+[node name="Title" type="Label" parent="Center/Panel/Rows/Caption"]
+theme_type_variation = &"Caption"
+text = "Первый запуск X-Pression"
+
+[node name="Welcome" type="PanelContainer" parent="Center/Panel/Rows"]
+theme_type_variation = &"Surface"
+
+[node name="Banner" type="HBoxContainer" parent="Center/Panel/Rows/Welcome"]
+theme_override_constants/separation = 20
+
+[node name="Computer" type="TextureRect" parent="Center/Panel/Rows/Welcome/Banner"]
+texture = SubResource("pc")
+custom_minimum_size = Vector2(92, 92)
+expand_mode = 1
+stretch_mode = 5
+
+[node name="Intro" type="VBoxContainer" parent="Center/Panel/Rows/Welcome/Banner"]
+size_flags_horizontal = 3
+alignment = 1
+theme_override_constants/separation = 8
+
+[node name="Welcome" type="Label" parent="Center/Panel/Rows/Welcome/Banner/Intro"]
+theme_type_variation = &"Caption"
+theme_override_font_sizes/font_size = 27
+text = "Добро пожаловать!"
+
+[node name="Hint" type="Label" parent="Center/Panel/Rows/Welcome/Banner/Intro"]
+autowrap_mode = 3
+text = "Выберите имя для переписки с артистами и настройте экран и звук."
+
+[node name="Margin" type="MarginContainer" parent="Center/Panel/Rows"]
+theme_override_constants/margin_left = 24
+theme_override_constants/margin_right = 24
+theme_override_constants/margin_top = 18
+theme_override_constants/margin_bottom = 12
+
+[node name="Form" type="VBoxContainer" parent="Center/Panel/Rows/Margin"]
 theme_override_constants/separation = 16
 
-[node name="Title" type="Label" parent="Center/Panel/Form"]
-theme_override_font_sizes/font_size = 34
-text = "Добро пожаловать в X-Pression"
+[node name="Account" type="HBoxContainer" parent="Center/Panel/Rows/Margin/Form"]
+theme_override_constants/separation = 16
 
-[node name="Hint" type="Label" parent="Center/Panel/Form"]
-text = "Имя пользователя станет вашим музыкальным псевдонимом."
-theme_override_font_sizes/font_size = 20
+[node name="Prompt" type="Label" parent="Center/Panel/Rows/Margin/Form/Account"]
+text = "Псевдоним"
 
-[node name="Nickname" type="LineEdit" parent="Center/Panel/Form"]
+[node name="Nickname" type="LineEdit" parent="Center/Panel/Rows/Margin/Form/Account"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 48)
-placeholder_text = "Имя пользователя"
+custom_minimum_size = Vector2(0, 38)
+size_flags_horizontal = 3
 max_length = 24
 
-[node name="Divider" type="HSeparator" parent="Center/Panel/Form"]
+[node name="Divider" type="HSeparator" parent="Center/Panel/Rows/Margin/Form"]
 
-[node name="Levels" parent="Center/Panel/Form" instance=ExtResource("2")]
+[node name="Levels" parent="Center/Panel/Rows/Margin/Form" instance=ExtResource("2")]
 unique_name_in_owner = true
 
-[node name="Error" type="Label" parent="Center/Panel/Form"]
-unique_name_in_owner = true
-theme_override_font_sizes/font_size = 19
+[node name="Bottom" type="HSeparator" parent="Center/Panel/Rows/Margin/Form"]
 
-[node name="Continue" type="Button" parent="Center/Panel/Form"]
+[node name="Footer" type="HBoxContainer" parent="Center/Panel/Rows/Margin/Form"]
+
+[node name="Error" type="Label" parent="Center/Panel/Rows/Margin/Form/Footer"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(0.65, 0.13, 0.04, 1)
+
+[node name="Continue" type="Button" parent="Center/Panel/Rows/Margin/Form/Footer"]
 theme_type_variation = &"Primary"
 unique_name_in_owner = true
-custom_minimum_size = Vector2(200, 48)
-size_flags_horizontal = 8
+custom_minimum_size = Vector2(184, 44)
 text = "Продолжить"

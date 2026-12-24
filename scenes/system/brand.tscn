@@ -1,0 +1,28 @@
+[gd_scene format=3]
+
+[ext_resource type="Texture2D" path="res://assets/system/x_pression.jpeg" id="logo"]
+
+[sub_resource type="AtlasTexture" id="letter"]
+atlas = ExtResource("logo")
+region = Rect2(167, 486, 1016, 542)
+
+[sub_resource type="Shader" id="key"]
+code = "shader_type canvas_item;
+void fragment() {
+	vec3 rgb = texture(TEXTURE, UV).rgb;
+	// The dash beside the X is outside the diagonal of its right stroke.
+	vec2 p = (UV * vec2(2688., 1512.) - vec2(167., 486.)) / vec2(1016., 542.);
+	float mask = step(p.x, 0.66 + 0.87 * abs(p.y - 0.5));
+	COLOR = vec4(rgb, mask * smoothstep(0.035, 0.11, rgb.b));
+}"
+
+[sub_resource type="ShaderMaterial" id="chrome"]
+shader = SubResource("key")
+
+[node name="Brand" type="TextureRect"]
+material = SubResource("chrome")
+mouse_filter = 2
+texture_filter = 4
+texture = SubResource("letter")
+expand_mode = 1
+stretch_mode = 5

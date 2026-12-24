@@ -4,6 +4,8 @@
 [ext_resource type="Script" path="res://scripts/system/window_manager.gd" id="2"]
 [ext_resource type="Script" path="res://scripts/system/shortcuts.gd" id="3"]
 [ext_resource type="PackedScene" path="res://scenes/system/taskbar.tscn" id="4"]
+[ext_resource type="PackedScene" path="res://scenes/system/wallpaper.tscn" id="wall"]
+[ext_resource type="Texture2D" path="res://assets/system/power.svg" id="power"]
 
 [node name="Desktop" type="ColorRect"]
 anchor_right = 1.0
@@ -11,10 +13,12 @@ anchor_bottom = 1.0
 color = Color(0.18, 0.215, 0.25, 1)
 script = ExtResource("1")
 
+[node name="Wallpaper" parent="." instance=ExtResource("wall")]
+
 [node name="Workspace" type="Control" parent="."]
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_bottom = -66.0
+offset_bottom = -54.0
 
 [node name="Shortcuts" type="Control" parent="Workspace"]
 unique_name_in_owner = true
@@ -33,16 +37,17 @@ script = ExtResource("2")
 anchor_top = 1.0
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_top = -66.0
+offset_top = -54.0
 grow_vertical = 0
 
 [node name="Menu" type="PanelContainer" parent="."]
+theme_type_variation = &"StartMenu"
 anchor_top = 1.0
 anchor_bottom = 1.0
-offset_left = 8.0
-offset_right = 388.0
-offset_bottom = -72.0
-offset_top = -72.0
+offset_left = 4.0
+offset_right = 338.0
+offset_bottom = -54.0
+offset_top = -54.0
 grow_vertical = 0
 visible = false
 mouse_filter = 0
@@ -50,10 +55,14 @@ mouse_filter = 0
 [node name="Items" type="VBoxContainer" parent="Menu"]
 theme_override_constants/separation = 8
 
-[node name="Username" type="Label" parent="Menu/Items"]
+[node name="UserBand" type="PanelContainer" parent="Menu/Items"]
+theme_type_variation = &"UserBand"
+
+[node name="Username" type="Label" parent="Menu/Items/UserBand"]
+theme_type_variation = &"Caption"
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 52)
-theme_override_font_sizes/font_size = 26
+theme_override_font_sizes/font_size = 21
 text_overrun_behavior = 3
 clip_text = true
 vertical_alignment = 1
@@ -62,11 +71,15 @@ vertical_alignment = 1
 
 [node name="Apps" type="VBoxContainer" parent="Menu/Items"]
 unique_name_in_owner = true
-theme_override_constants/separation = 6
+theme_override_constants/separation = 1
 
 [node name="Bottom" type="HSeparator" parent="Menu/Items"]
 
 [node name="Shutdown" type="Button" parent="Menu/Items"]
+icon = ExtResource("power")
+theme_override_constants/icon_max_width = 32
+theme_type_variation = &"MenuEntry"
+alignment = 0
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 48)
 text = "Завершить работу"

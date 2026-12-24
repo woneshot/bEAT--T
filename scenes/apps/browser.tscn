@@ -4,61 +4,127 @@
 [ext_resource type="Script" path="res://scripts/apps/browser.gd" id="script"]
 
 [node name="Browser" type="VBoxContainer"]
-theme_override_constants/separation = 12
+theme_override_constants/separation = 0
 script = ExtResource("script")
 
-[node name="Navigation" type="HBoxContainer" parent="."]
-theme_override_constants/separation = 8
-custom_minimum_size = Vector2(0, 46)
+[node name="Navigation" type="PanelContainer" parent="."]
+theme_type_variation = &"Toolbar"
 
-[node name="Back" type="Button" parent="Navigation"]
+[node name="Row" type="HBoxContainer" parent="Navigation"]
+theme_override_constants/separation = 4
+
+[node name="Back" type="Button" parent="Navigation/Row"]
 unique_name_in_owner = true
-text = "←"
-custom_minimum_size = Vector2(52, 0)
+theme_type_variation = &"ToolButton"
+text = "◀  Назад"
+custom_minimum_size = Vector2(94, 34)
 tooltip_text = "Назад"
 
-[node name="Forward" type="Button" parent="Navigation"]
+[node name="Forward" type="Button" parent="Navigation/Row"]
 unique_name_in_owner = true
-text = "→"
-custom_minimum_size = Vector2(52, 0)
+theme_type_variation = &"ToolButton"
+text = "Вперёд  ▶"
+custom_minimum_size = Vector2(104, 34)
 tooltip_text = "Вперёд"
 
-[node name="Home" type="Button" parent="Navigation"]
-unique_name_in_owner = true
-text = "Главная"
-custom_minimum_size = Vector2(132, 0)
+[node name="NavigationDivider" type="VSeparator" parent="Navigation/Row"]
 
-[node name="Address" type="LineEdit" parent="Navigation"]
+[node name="Home" type="Button" parent="Navigation/Row"]
+unique_name_in_owner = true
+theme_type_variation = &"ToolButton"
+text = "Главная"
+custom_minimum_size = Vector2(88, 34)
+tooltip_text = "Домашняя страница"
+
+[node name="Refresh" type="Button" parent="Navigation/Row"]
+unique_name_in_owner = true
+theme_type_variation = &"ToolButton"
+text = "Обновить"
+custom_minimum_size = Vector2(96, 34)
+tooltip_text = "Обновить страницу"
+
+[node name="AddressDivider" type="VSeparator" parent="Navigation/Row"]
+
+[node name="AddressLabel" type="Label" parent="Navigation/Row"]
+text = "Адрес:"
+
+[node name="Address" type="LineEdit" parent="Navigation/Row"]
 unique_name_in_owner = true
 size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 34)
 max_length = 128
 select_all_on_focus = true
 context_menu_enabled = false
 
-[node name="Go" type="Button" parent="Navigation"]
+[node name="Go" type="Button" parent="Navigation/Row"]
 unique_name_in_owner = true
 text = "Перейти"
-custom_minimum_size = Vector2(132, 0)
+custom_minimum_size = Vector2(88, 34)
+tooltip_text = "Открыть адрес"
+
+[node name="Divider" type="HSeparator" parent="."]
 
 [node name="Start" type="PanelContainer" parent="."]
 unique_name_in_owner = true
 size_flags_vertical = 3
 theme_type_variation = &"Surface"
 
-[node name="Links" type="VBoxContainer" parent="Start"]
+[node name="Layout" type="HBoxContainer" parent="Start"]
 theme_override_constants/separation = 16
 
-[node name="Title" type="Label" parent="Start/Links"]
+[node name="Favorites" type="PanelContainer" parent="Start/Layout"]
+custom_minimum_size = Vector2(214, 0)
+theme_type_variation = &"Inset"
+
+[node name="Links" type="VBoxContainer" parent="Start/Layout/Favorites"]
+theme_override_constants/separation = 8
+
+[node name="Title" type="Label" parent="Start/Layout/Favorites/Links"]
 text = "Избранное"
-theme_override_font_sizes/font_size = 30
+theme_override_font_sizes/font_size = 18
 
-[node name="Divider" type="HSeparator" parent="Start/Links"]
+[node name="Divider" type="HSeparator" parent="Start/Layout/Favorites/Links"]
 
-[node name="Inbox" type="Button" parent="Start/Links"]
+[node name="Inbox" type="Button" parent="Start/Layout/Favorites/Links"]
 unique_name_in_owner = true
+theme_type_variation = &"TreeEntry"
 text = "Почта"
-custom_minimum_size = Vector2(0, 58)
+custom_minimum_size = Vector2(0, 38)
 alignment = 0
+tooltip_text = "Открыть mail.local"
+
+[node name="Spacer" type="Control" parent="Start/Layout/Favorites/Links"]
+size_flags_vertical = 3
+
+[node name="Local" type="Label" parent="Start/Layout/Favorites/Links"]
+text = "Локальные страницы\nX-Pression"
+theme_override_colors/font_color = Color(0.27, 0.34, 0.44, 1)
+theme_override_font_sizes/font_size = 16
+
+[node name="Welcome" type="VBoxContainer" parent="Start/Layout"]
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(360, 0)
+theme_override_constants/separation = 10
+
+[node name="Title" type="Label" parent="Start/Layout/Welcome"]
+text = "X-Pression"
+theme_override_font_sizes/font_size = 32
+
+[node name="Subtitle" type="Label" parent="Start/Layout/Welcome"]
+text = "Домашняя страница"
+theme_override_colors/font_color = Color(0.25, 0.32, 0.42, 1)
+theme_override_font_sizes/font_size = 18
+
+[node name="Divider" type="HSeparator" parent="Start/Layout/Welcome"]
+
+[node name="Text" type="Label" parent="Start/Layout/Welcome"]
+autowrap_mode = 3
+custom_minimum_size = Vector2(360, 0)
+text = "Почта и рабочие материалы доступны из локальной сети компьютера.\n\nОткройте «Почта» слева или введите mail.local в адресную строку."
+theme_override_colors/font_color = Color(0.14, 0.21, 0.31, 1)
+
+[node name="Spacer" type="Control" parent="Start/Layout/Welcome"]
+size_flags_vertical = 3
 
 [node name="Mail" parent="." instance=ExtResource("mail")]
 unique_name_in_owner = true
@@ -72,7 +138,7 @@ theme_type_variation = &"Surface"
 visible = false
 
 [node name="Info" type="VBoxContainer" parent="Missing"]
-theme_override_constants/separation = 16
+theme_override_constants/separation = 12
 alignment = 1
 
 [node name="Title" type="Label" parent="Missing/Info"]
@@ -83,4 +149,23 @@ horizontal_alignment = 1
 [node name="Hint" type="Label" parent="Missing/Info"]
 text = "Проверьте адрес или вернитесь на главную."
 horizontal_alignment = 1
-theme_override_colors/font_color = Color(0.69, 0.75, 0.82, 1)
+theme_override_colors/font_color = Color(0.24, 0.31, 0.41, 1)
+
+[node name="StatusBar" type="PanelContainer" parent="."]
+theme_type_variation = &"StatusBar"
+
+[node name="Row" type="HBoxContainer" parent="StatusBar"]
+theme_override_constants/separation = 10
+
+[node name="Status" type="Label" parent="StatusBar/Row"]
+unique_name_in_owner = true
+size_flags_horizontal = 3
+text = "Готово"
+clip_text = true
+theme_override_colors/font_color = Color(0.17, 0.24, 0.34, 1)
+theme_override_font_sizes/font_size = 16
+
+[node name="Zone" type="Label" parent="StatusBar/Row"]
+text = "Локальная сеть"
+theme_override_colors/font_color = Color(0.25, 0.32, 0.42, 1)
+theme_override_font_sizes/font_size = 16

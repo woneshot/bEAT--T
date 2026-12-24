@@ -7,10 +7,13 @@ signal mail_requested
 const Folders = preload("res://scripts/apps/project_folders.gd")
 const Project = preload("res://scripts/apps/artist_project.gd")
 const Row := preload("res://scenes/apps/project_row.tscn")
+const Icons = preload("res://scripts/system/system_icons.gd")
 var _projects: Array[Project] = []
 
 
 func _ready() -> void:
+	Icons.assign(%Studio, "studio", 24)
+	Icons.assign(%Mail, "mail", 24)
 	%Folders.selected.connect(_refresh)
 	%Studio.pressed.connect(func(): studio_requested.emit(%Folders.current))
 	%Mail.pressed.connect(mail_requested.emit)
@@ -39,7 +42,7 @@ func _update_list() -> void:
 			row.get_node("%Artist").text = project.track.artist
 			row.get_node("%Best").text = project.best
 	%Empty.visible = count == 0
-	%Count.text = "Проектов в папке    %d" % count
+	%Count.text = "Объектов: %d" % count
 
 
 func open_folder(folder: String) -> void:

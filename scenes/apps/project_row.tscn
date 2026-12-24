@@ -1,7 +1,8 @@
 [gd_scene format=3]
 
 [node name="Track" type="Button"]
-custom_minimum_size = Vector2(0, 56)
+theme_type_variation = &"ListEntry"
+custom_minimum_size = Vector2(0, 38)
 visible = false
 tooltip_text = "Открыть проект в DAW"
 
@@ -9,21 +10,26 @@ tooltip_text = "Открыть проект в DAW"
 anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
-theme_override_constants/separation = 16
+offset_left = 8.0
+offset_right = -8.0
+theme_override_constants/separation = 12
 
 [node name="Title" type="Label" parent="Cells"]
 unique_name_in_owner = true
 size_flags_horizontal = 3
 text_overrun_behavior = 3
 clip_text = true
+vertical_alignment = 1
 
 [node name="Artist" type="Label" parent="Cells"]
 unique_name_in_owner = true
 size_flags_horizontal = 3
 text_overrun_behavior = 3
 clip_text = true
+vertical_alignment = 1
 
 [node name="Best" type="Label" parent="Cells"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(110, 0)
 horizontal_alignment = 1
+vertical_alignment = 1

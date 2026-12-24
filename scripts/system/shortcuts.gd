@@ -3,8 +3,9 @@ extends Control
 signal launched(id: String)
 signal moved(id: String, cell: Vector2i)
 
-const STEP := Vector2(200, 86)
-const INSET := Vector2(20, 20)
+const Icons = preload("res://scripts/system/system_icons.gd")
+const STEP := Vector2(132, 126)
+const INSET := Vector2(9, 12)
 var _cells: Dictionary[String, Vector2i] = {}
 var _grab := Vector2.ZERO
 var _dragging := ""
@@ -13,6 +14,13 @@ var _dragging := ""
 func add_shortcut(id: String, title: String, preferred: Vector2i) -> void:
 	var button := Button.new()
 	button.name = id
+	button.theme_type_variation = &"DesktopIcon"
+	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
+	button.add_theme_constant_override("outline_size", 4)
+	button.add_theme_color_override("font_outline_color", Color("#06172cbf"))
+	button.add_theme_constant_override("h_separation", 4)
+	Icons.assign(button, id, 68)
 	button.text = title
 	button.size = STEP - INSET
 	button.gui_input.connect(_on_input.bind(button, id))

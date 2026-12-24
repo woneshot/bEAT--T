@@ -10,43 +10,58 @@ mouse_filter = 0
 script = ExtResource("1")
 
 [node name="Rows" type="VBoxContainer" parent="."]
+theme_override_constants/separation = 0
 
-[node name="Header" type="ColorRect" parent="Rows"]
+[node name="Header" type="Panel" parent="Rows"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 48)
-color = Color(0.19, 0.35, 0.55, 1)
+theme_type_variation = &"TitleBar"
+custom_minimum_size = Vector2(0, 38)
 
 [node name="Caption" type="HBoxContainer" parent="Rows/Header"]
 anchor_right = 1.0
 anchor_bottom = 1.0
-offset_left = 10.0
+offset_left = 6.0
 offset_top = 4.0
 offset_right = -4.0
 offset_bottom = -4.0
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Icon" type="TextureRect" parent="Rows/Header/Caption"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(28, 0)
+expand_mode = 1
+stretch_mode = 5
 mouse_filter = 2
 
 [node name="Title" type="Label" parent="Rows/Header/Caption"]
 unique_name_in_owner = true
 size_flags_horizontal = 3
 text = "Приложение"
+theme_type_variation = &"Caption"
+mouse_filter = 2
 
 [node name="Minimize" type="Button" parent="Rows/Header/Caption"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(46, 0)
+custom_minimum_size = Vector2(32, 0)
+theme_type_variation = &"SystemKey"
 tooltip_text = "Свернуть"
-text = "−"
+theme_override_constants/icon_max_width = 22
 
 [node name="Maximize" type="Button" parent="Rows/Header/Caption"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(46, 0)
+custom_minimum_size = Vector2(32, 0)
+theme_type_variation = &"SystemKey"
 tooltip_text = "Развернуть"
-text = "□"
+theme_override_constants/icon_max_width = 22
 
 [node name="Close" type="Button" parent="Rows/Header/Caption"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(46, 0)
+custom_minimum_size = Vector2(32, 0)
+theme_type_variation = &"CloseKey"
+theme_override_font_sizes/font_size = 23
 tooltip_text = "Закрыть"
-text = "×"
+theme_override_constants/icon_max_width = 22
 
 [node name="Content" type="MarginContainer" parent="Rows"]
 unique_name_in_owner = true

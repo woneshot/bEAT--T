@@ -91,7 +91,7 @@ func show_page(address: String) -> bool:
 	%Quoted.text = letter.get("quoted", "")
 	%Body.text = letter.body
 	%Scroll.scroll_vertical = 0
-	%Return.text = "К отправленным" if sent else "К входящим"
+	%Return.text = "◀  К отправленным" if sent else "◀  К входящим"
 	_next = letter.get("next", "")
 	%NextOrder.visible = not _next.is_empty()
 	_project = letter.get("project")
@@ -113,6 +113,8 @@ func _show_folder(sent: bool) -> void:
 	_select_folder(sent)
 	%Reader.hide()
 	%Title.text = "Отправленные" if sent else "Входящие"
+	%Messages.get_node("Columns/From").text = "Кому" if sent else "От кого"
+	%Empty.text = "Отправленных писем пока нет" if sent else "Входящих писем пока нет"
 	for row in %List.get_children():
 		%List.remove_child(row)
 		row.queue_free()
@@ -123,11 +125,41 @@ func _show_folder(sent: bool) -> void:
 		if letter.get("sent", false) != sent:
 			continue
 		var row := Button.new()
+		row.theme_type_variation = &"ListEntry"
 		row.name = id
 		row.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		row.custom_minimum_size.y = 58
-		var prefix := "Кому  " if sent else ("●   " if id not in _read else "")
-		row.text = "%s%s        %s" % [prefix, letter.sender, letter.subject]
+		row.custom_minimum_size.y = 36
+		row.tooltip_text = String(letter.subject)
+		var cells := HBoxContainer.new()
+		cells.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		cells.offset_left = 8
+		cells.offset_right = -8
+		cells.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		cells.add_theme_constant_override("separation", 12)
+		var from := Label.new()
+		from.custom_minimum_size.x = 126
+		from.text = letter.sender
+		from.clip_text = true
+		from.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		cells.add_child(from)
+		var subject := Label.new()
+		subject.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		subject.text = letter.subject
+		subject.clip_text = true
+		subject.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		if not sent and id not in _read:
+			subject.add_theme_color_override("font_color", Color("#0d2f56"))
+		cells.add_child(subject)
+		var state := Label.new()
+		state.custom_minimum_size.x = 110
+		state.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		state.text = "Отправлено" if sent else ("● Новое" if id not in _read else "Прочитано")
+		state.add_theme_color_override(
+			"font_color",
+			Color("#215b91") if not sent and id not in _read else Color("#56677b")
+		)
+		cells.add_child(state)
+		row.add_child(cells)
 		row.pressed.connect(page_requested.emit.bind(INBOX + "/" + id))
 		%List.add_child(row)
 	%Empty.visible = %List.get_child_count() == 0

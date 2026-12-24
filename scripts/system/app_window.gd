@@ -1,5 +1,8 @@
 extends PanelContainer
 
+const Icons = preload("res://scripts/system/system_icons.gd")
+const SYMBOLS = preload("res://assets/system/window_buttons.svg")
+
 signal minimized
 signal closed
 
@@ -10,6 +13,9 @@ var _grab := Vector2.ZERO
 
 
 func _ready() -> void:
+	%Minimize.icon = _symbol(0)
+	%Maximize.icon = _symbol(1)
+	%Close.icon = _symbol(3)
 	%Minimize.pressed.connect(minimized.emit)
 	%Maximize.pressed.connect(toggle_maximized)
 	%Close.pressed.connect(closed.emit)
@@ -17,22 +23,35 @@ func _ready() -> void:
 	visibility_changed.connect(_stop_drag)
 
 
+func _symbol(index: int) -> AtlasTexture:
+	var symbol := AtlasTexture.new()
+	symbol.atlas = SYMBOLS
+	symbol.region = Rect2(index * 24, 0, 24, 24)
+	return symbol
+
+
 func configure(title: String, content: Control, rect: Rect2) -> void:
 	%Title.text = title
+	%Icon.texture = Icons.texture(name)
 	%Content.add_child(content)
 	_normal = rect
 	fit_workspace()
+	# Complex scenes settle their minimum size after the first layout pass.
+	fit_workspace.call_deferred()
 
 
 func set_active(active: bool) -> void:
-	%Header.color = Color("#30598c") if active else Color("#657482")
+	%Header.theme_type_variation = &"TitleBar" if active else &"InactiveBar"
+	%Title.add_theme_color_override("font_color", Color("#0c2038") if active else Color("#56667a"))
+	%Close.self_modulate = Color.WHITE if active else Color("#c4cfdf")
+	%Close.theme_type_variation = &"CloseKey" if active else &"SystemKey"
 
 
 func toggle_maximized() -> void:
 	_stop_drag()
 	maximized = not maximized
 	%Maximize.tooltip_text = "Восстановить" if maximized else "Развернуть"
-	%Maximize.text = "❐" if maximized else "□"
+	%Maximize.icon = _symbol(2 if maximized else 1)
 	fit_workspace()
 
 

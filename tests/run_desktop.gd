@@ -177,6 +177,12 @@ func _run() -> void:
 	_check(desktop.get_node("%Shortcuts/mail").text == "Почта", "read status persisted")
 	_check(desktop.get_node("%Apps/mail").text == "Почта", "start menu persisted")
 	_check(desktop.get_node("Taskbar/Row/Tasks").get_child_count() == 0, "restart with a clean desktop")
+	await _click(desktop.get_node("Taskbar/Row/Quick/explorer"))
+	_check(desktop.get_node("%Windows").active == "explorer", "quick launch explorer")
+	await _click(desktop.get_node("Taskbar/Row/Quick/browser"))
+	_check(desktop.get_node("%Windows").active == "browser", "quick launch browser")
+	await _click(desktop.get_node("Taskbar/Row/Quick/studio"))
+	_check(desktop.get_node("%Windows").active == "studio", "quick launch DAW")
 	desktop.shutdown_requested.disconnect(computer._shutdown)
 	desktop.shutdown_requested.connect(func(): _shutdown = true)
 	await _click(desktop.get_node("Taskbar/Row/Start"))
@@ -253,6 +259,11 @@ func _test_browser(desktop: Control) -> void:
 	_check(tasks.get_child_count() == total and not tasks.has_node("mail"), "mail shares browser task")
 	await _click(browser.get_node("%Home"))
 	_check(browser.get_node("%Start").visible, "home")
+	await _click(browser.get_node("%Refresh"))
+	_check(
+		browser.get_node("%Start").visible and browser.get_node("%Status").text == "Готово",
+		"refresh home"
+	)
 	await _click(browser.get_node("%Inbox"))
 	_check(mail.get_node("%Messages").is_visible_in_tree(), "inbox from favourites")
 	browser.get_node("%Address").text = "https://example.invalid"
