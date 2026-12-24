@@ -18,7 +18,7 @@ func add_shortcut(id: String, title: String, preferred: Vector2i) -> void:
 	button.icon_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	button.vertical_icon_alignment = VERTICAL_ALIGNMENT_TOP
 	button.add_theme_constant_override("outline_size", 4)
-	button.add_theme_color_override("font_outline_color", Color("#06172cbf"))
+	button.add_theme_color_override("font_outline_color", Color("#041004e0"))
 	button.add_theme_constant_override("h_separation", 4)
 	Icons.assign(button, id, 68)
 	button.text = title

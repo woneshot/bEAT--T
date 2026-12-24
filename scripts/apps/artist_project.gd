@@ -1,6 +1,6 @@
 extends RefCounted
 
-## The attachment refers to a bundled track. Downloading only unlocks it locally.
+## The attachment refers to a local licensed track. Downloading only unlocks it locally.
 signal downloaded
 signal record_changed
 

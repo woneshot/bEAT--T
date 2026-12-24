@@ -348,7 +348,7 @@ func _refresh_library_info() -> void:
 		_library_info_label.text = "   /   ".join(details)
 		_use_track_button.disabled = _is_analyzing
 	else:
-		_library_info_label.text = "Select a bundled track, or use LOAD FILE... to choose MP3 / WAV / OGG."
+		_library_info_label.text = "Select a local licensed track from assets/audio/local/, or use LOAD FILE..."
 		_use_track_button.disabled = true
 	if _track_index >= 0 and _track_index < _tracks.size():
 		_library_current_label.text = "CURRENT: %d/%d   %s" % [

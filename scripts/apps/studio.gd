@@ -11,9 +11,12 @@ var _project: Project
 var _projects: Array[Project] = []
 var _pending_switch: Project
 var _active := false
+var _expanded_for_session := false
+var _field_panel_style: StyleBox
 
 
 func _ready() -> void:
+	_field_panel_style = %Field.get_theme_stylebox("panel")
 	%Folders.selected.connect(_folder_selected)
 	%Explorer.pressed.connect(_show_in_explorer)
 	%ShowFolder.pressed.connect(_center_action)
@@ -128,12 +131,53 @@ func _play() -> void:
 	%Player.play()
 
 
+func _host_window() -> Node:
+	var node: Node = get_parent()
+	while node != null:
+		if node.has_method("toggle_maximized"):
+			for property in node.get_property_list():
+				if String(property.get("name", "")) == "maximized":
+					return node
+		node = node.get_parent()
+	return null
+
+
+func _set_session_frame(playing: bool) -> void:
+	var frame := _host_window()
+	if playing and not _expanded_for_session:
+		if frame != null and not bool(frame.get("maximized")):
+			frame.call("toggle_maximized")
+			_expanded_for_session = true
+	elif not playing and _expanded_for_session:
+		if frame != null and bool(frame.get("maximized")):
+			frame.call("toggle_maximized")
+		_expanded_for_session = false
+	if playing:
+		var compact: StyleBox
+		if _field_panel_style != null:
+			compact = _field_panel_style.duplicate() as StyleBox
+		else:
+			compact = StyleBoxEmpty.new()
+		compact.content_margin_left = 0.0
+		compact.content_margin_top = 0.0
+		compact.content_margin_right = 0.0
+		compact.content_margin_bottom = 0.0
+		%Field.add_theme_stylebox_override("panel", compact)
+	else:
+		%Field.remove_theme_stylebox_override("panel")
+
+
 func _refresh() -> void:
 	var playing: bool = %Player.in_session()
 	var loaded := _has_track()
+	_set_session_frame(playing)
+	%Toolbar.visible = not playing
+	%Divider.visible = not playing
 	%Center.visible = not playing
 	%Player.visible = playing
 	%Modules.visible = not playing
+	%Library.visible = not playing
+	%Rank.visible = not playing
 	%Folders.visible = not playing
 	%Stats.visible = playing
 	%Explorer.disabled = playing
@@ -148,8 +192,11 @@ func _refresh() -> void:
 	%Info.text = "Проект не открыт"
 	if loaded:
 		var track := _project.track
-		%Details.text = "%s\n%s\n\n%s   ·   %s\n%s" % [
-			track.title, track.artist, track.length_hint.right(5), track.genre, track.license]
+		var length_hint := String(track.get("length_hint", "")).right(5)
+		var genre := String(track.get("genre", ""))
+		var meta := "%s   ·   %s" % [length_hint, genre] if not length_hint.is_empty() else genre
+		%Details.text = "%s\n%s\n\n%s\n%s" % [
+			track.title, track.artist, meta, String(track.get("license", ""))]
 		%Info.text = "Сложность %s    Скорость %s" % [Project.DIFFICULTY.to_upper(), Project.SPEED.to_upper()]
 	%Play.text = "▶   Играть"
 	%Play.disabled = not loaded or not %Player.ready_to_play()

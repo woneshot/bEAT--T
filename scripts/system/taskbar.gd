@@ -35,7 +35,7 @@ func _update_time() -> void:
 
 func update_levels(brightness: int, volume: int) -> void:
 	$Row/Levels.tooltip_text = "Яркость %d%%     Звук %d%%" % [brightness, volume]
-	$Row/Levels.self_modulate = Color("#919ba9") if volume == 0 else Color.WHITE
+	$Row/Levels.self_modulate = Color("#8f9e86") if volume == 0 else Color.WHITE
 
 
 func set_mail_title(title: String) -> void:
@@ -55,6 +55,7 @@ func add_task(id: String, title: String) -> void:
 	var button := Button.new()
 	button.name = id
 	button.text = title
+	button.theme_type_variation = &"TaskButton"
 	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	Icons.assign(button, id, 26)
 	button.custom_minimum_size.x = 212

@@ -42,8 +42,9 @@ func configure(title: String, content: Control, rect: Rect2) -> void:
 
 func set_active(active: bool) -> void:
 	%Header.theme_type_variation = &"TitleBar" if active else &"InactiveBar"
-	%Title.add_theme_color_override("font_color", Color("#0c2038") if active else Color("#56667a"))
-	%Close.self_modulate = Color.WHITE if active else Color("#c4cfdf")
+	%Title.add_theme_color_override("font_color", Color("#f4ffe7") if active else Color("#c1d3b1"))
+	%Title.add_theme_color_override("font_shadow_color", Color("#153b02") if active else Color("#050b04"))
+	%Close.self_modulate = Color.WHITE if active else Color("#aebda6")
 	%Close.theme_type_variation = &"CloseKey" if active else &"SystemKey"
 
 

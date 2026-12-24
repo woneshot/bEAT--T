@@ -193,18 +193,23 @@ func _on_track_file_selected(path: String) -> void:
 
 
 func _load_default_track() -> void:
-	if _menu_tracks.is_empty() and FileAccess.file_exists(Settings.DEFAULT_FALLBACK_AUDIO):
-		_menu_tracks.append({
-			"id": "fallback_monkeys",
-			"path": Settings.DEFAULT_FALLBACK_AUDIO,
-			"title": "Monkeys Spinning Monkeys",
-			"artist": "Kevin MacLeod",
-			"genre": "Comedy / Test fallback",
-			"bpm_hint": 0,
-			"length_hint": "",
-			"license": "CC BY 4.0",
-			"source_url": "",
-		})
+	if _menu_tracks.is_empty():
+		_audio.stop()
+		_audio.stream_paused = false
+		_audio.stream = null
+		_audio_track_path = ""
+		_loaded_track_path = ""
+		_track_title = ""
+		_track_artist = ""
+		_track_genre = ""
+		_track_index = -1
+		_session = null
+		_chart = {}
+		_analysis = {}
+		_clear_session_cache()
+		_error_message = "Локальные треки не найдены. Добавьте MP3 / WAV / OGG в assets/audio/local/ или откройте файл клавишей O."
+		_refresh_hub()
+		return
 	var config := ConfigFile.new()
 	config.load(Settings.SETTINGS_PATH)
 	var last := String(config.get_value("library", "selected", ""))
@@ -215,7 +220,7 @@ func _load_default_track() -> void:
 		preferred_index = 0
 	if preferred_index >= 0 and _select_track_index(preferred_index):
 		return
-	_error_message = "No playable MP3/WAV/OGG track found. Use O to load a track."
+	_error_message = "Не удалось открыть локальный трек. Проверьте файл в assets/audio/local/."
 	_refresh_hub()
 
 

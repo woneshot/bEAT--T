@@ -6,6 +6,9 @@ const Settings = preload("res://scripts/gameplay/game_settings.gd")
 const LOCAL_DIR := "res://assets/audio/local/"
 const CATALOG_PATH := "res://assets/audio/library/catalog.json"
 const LIBRARY_DIR := "res://assets/audio/library/"
+const LOCAL_LICENSE := "Локальная лицензированная запись"
+
+static var local_dir := LOCAL_DIR
 
 
 static func load_bundled_tracks() -> Array[Dictionary]:
@@ -42,42 +45,68 @@ static func load_bundled_tracks() -> Array[Dictionary]:
 
 static func local_files() -> PackedStringArray:
 	var paths := PackedStringArray()
-	if DirAccess.dir_exists_absolute(LOCAL_DIR):
-		for file in DirAccess.get_files_at(LOCAL_DIR):
-			if file.get_extension().to_lower() in ["mp3", "wav", "ogg"]:
-				paths.append(LOCAL_DIR + file)
+	if not DirAccess.dir_exists_absolute(local_dir):
+		return paths
+	var names: Array[String] = []
+	for file in DirAccess.get_files_at(local_dir):
+		if file.begins_with("."):
+			continue
+		if file.get_extension().to_lower() in ["mp3", "wav", "ogg"]:
+			names.append(file)
+	names.sort()
+	for file in names:
+		if file.to_lower() == "snake_eyes.mp3":
+			paths.append(local_dir.path_join(file))
+	for file in names:
+		if file.to_lower() != "snake_eyes.mp3":
+			paths.append(local_dir.path_join(file))
 	return paths
 
 
 static func build_menu_tracks() -> Array[Dictionary]:
 	var tracks: Array[Dictionary] = []
 	for path in local_files():
-		if path == Settings.LOCAL_SNAKE_EYES_AUDIO:
-			continue
-		var stem := path.get_file().get_basename().replace("_", " ").strip_edges()
-		var tags := _local_tags(path)
-		var parts := stem.split(" - ", false, 1)
-		tracks.append({
-			"id": "local_" + path.md5_text(), "path": path,
-			"title": tags.get("title", parts[-1] if not parts.is_empty() else stem),
-			"artist": tags.get("artist", parts[0] if parts.size() == 2 else "Local"),
-			"genre": path.get_extension().to_upper(), "bpm_hint": 0,
-			"length_hint": "", "license": "", "source_url": "",
-		})
-	tracks.append_array(load_bundled_tracks())
-	if FileAccess.file_exists(Settings.LOCAL_SNAKE_EYES_AUDIO):
-		tracks.push_front({
-			"id": "local_snake_eyes",
-			"path": Settings.LOCAL_SNAKE_EYES_AUDIO,
-			"title": Settings.SNAKE_EYES_TITLE,
-			"artist": Settings.SNAKE_EYES_ARTIST,
-			"genre": "Drum & Bass",
-			"bpm_hint": 0,
-			"length_hint": "",
-			"license": "Local licensed copy",
-			"source_url": "",
-		})
+		tracks.append(local_track(path))
 	return tracks
+
+
+static func local_track(path: String) -> Dictionary:
+	var file_name := path.get_file()
+	var is_snake_eyes := file_name.to_lower() == "snake_eyes.mp3"
+	var tags := _local_tags(path)
+	var title := String(tags.get("title", "")).strip_edges()
+	var artist := String(tags.get("artist", "")).strip_edges()
+	if is_snake_eyes:
+		if title.is_empty():
+			title = Settings.SNAKE_EYES_TITLE
+		if artist.is_empty():
+			artist = Settings.SNAKE_EYES_ARTIST
+	var stem := file_name.get_basename().replace("_", " ").strip_edges()
+	if title.is_empty():
+		var parts := stem.split(" - ", false, 1)
+		title = parts[1] if parts.size() == 2 else stem
+		if artist.is_empty() and parts.size() == 2:
+			artist = parts[0]
+	elif artist.is_empty():
+		var separator := title.find(" - ")
+		if separator > 1:
+			artist = title.substr(0, separator).strip_edges()
+			title = title.substr(separator + 3).strip_edges()
+	if title.is_empty():
+		title = file_name.get_basename()
+	if artist.is_empty():
+		artist = "Локальная запись"
+	return {
+		"id": "local_snake_eyes" if is_snake_eyes else "local_" + path.md5_text(),
+		"path": path,
+		"title": title,
+		"artist": artist,
+		"genre": path.get_extension().to_upper(),
+		"bpm_hint": 0,
+		"length_hint": "",
+		"license": LOCAL_LICENSE,
+		"source_url": "",
+	}
 
 
 static func index_of_path(tracks: Array[Dictionary], path: String) -> int:

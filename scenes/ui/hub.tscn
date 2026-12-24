@@ -562,7 +562,7 @@ text = "0 TRACKS IN LIBRARY"
 layout_mode = 2
 theme_override_font_sizes/font_size = 16
 theme_override_colors/font_color = Color(1, 0.86, 0.93, 0.68)
-text = "Select a bundled licensed track and use it, or load your own MP3 / WAV / OGG."
+text = "Select a local licensed track from assets/audio/local/, or load your own MP3 / WAV / OGG."
 autowrap_mode = 3
 
 [node name="TrackList" type="ItemList" parent="PageMargin/MainLayout/Body/ContentStack/LibraryPage/LibraryBox" unique_id=979788858]
@@ -607,7 +607,7 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 15
 theme_override_colors/font_color = Color(0.45882353, 0.9019608, 1, 1)
-text = "Select a bundled track."
+text = "Select a local licensed track."
 autowrap_mode = 3
 
 [node name="SettingsPage" type="PanelContainer" parent="PageMargin/MainLayout/Body/ContentStack" unique_id=1911879685]

@@ -1,6 +1,6 @@
 [gd_scene format=3]
 
-[ext_resource type="Texture2D" path="res://assets/stage/liquid_alloy.png" id="wall"]
+[ext_resource type="Texture2D" path="res://assets/system/xp_green_wallpaper.svg" id="wall"]
 
 [node name="Wallpaper" type="TextureRect"]
 anchor_right = 1.0

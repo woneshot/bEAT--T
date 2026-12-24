@@ -11,7 +11,7 @@ atlas = ExtResource("icons")
 region = Rect2(0, 0, 96, 96)
 
 [node name="Setup" type="ColorRect"]
-color = Color(0.18, 0.215, 0.25, 1)
+color = Color(0.02, 0.055, 0.016, 1)
 anchor_right = 1.0
 anchor_bottom = 1.0
 script = ExtResource("1")
@@ -33,7 +33,7 @@ theme_override_constants/separation = 4
 theme_type_variation = &"UserBand"
 
 [node name="Title" type="Label" parent="Center/Panel/Rows/Caption"]
-theme_type_variation = &"Caption"
+theme_type_variation = &"HeaderCaption"
 text = "Первый запуск X-Pression"
 
 [node name="Welcome" type="PanelContainer" parent="Center/Panel/Rows"]
@@ -62,11 +62,8 @@ text = "Добро пожаловать!"
 autowrap_mode = 3
 text = "Выберите имя для переписки с артистами и настройте экран и звук."
 
-[node name="Margin" type="MarginContainer" parent="Center/Panel/Rows"]
-theme_override_constants/margin_left = 24
-theme_override_constants/margin_right = 24
-theme_override_constants/margin_top = 18
-theme_override_constants/margin_bottom = 12
+[node name="Margin" type="PanelContainer" parent="Center/Panel/Rows"]
+theme_type_variation = &"WindowBody"
 
 [node name="Form" type="VBoxContainer" parent="Center/Panel/Rows/Margin"]
 theme_override_constants/separation = 16

@@ -1,5 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32">
-  <linearGradient id="metal" x2=".3" y2="1"><stop stop-color="#ffffff"/><stop offset=".45" stop-color="#d1dfed"/><stop offset=".53" stop-color="#748ead"/><stop offset="1" stop-color="#f2fbff"/></linearGradient>
-  <path fill="url(#metal)" stroke="#172a45" stroke-width="1.6" d="M2 11H8L16 4V28L8 21H2ZM8 11V21"/>
-  <path fill="none" stroke="#14395e" stroke-width="2.3" stroke-linecap="round" d="M20 12Q24 16 20 20M24 8Q32 16 24 24"/>
+  <linearGradient id="metal" x2=".3" y2="1">
+    <stop stop-color="#efffd9"/><stop offset=".45" stop-color="#a8d96a"/>
+    <stop offset=".54" stop-color="#3f7417"/><stop offset="1" stop-color="#b9e57d"/>
+  </linearGradient>
+  <path fill="url(#metal)" stroke="#112907" stroke-width="1.6" d="M2 11H8L16 4V28L8 21H2ZM8 11V21"/>
+  <path fill="none" stroke="#b9f04f" stroke-width="2.3" stroke-linecap="round" d="M20 12Q24 16 20 20M24 8Q32 16 24 24"/>
 </svg>

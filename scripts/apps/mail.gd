@@ -58,7 +58,12 @@ func _update_attachment() -> void:
 		%File.text = "Проект"
 		%Attachment.text = "Файл недоступен"
 		return
-	%File.text = "%s   ·   %s" % [_project.track.title, _project.track.length_hint.right(5)]
+	var length_hint := String(_project.track.get("length_hint", "")).right(5)
+	%File.text = (
+		"%s   ·   %s" % [_project.track.title, length_hint]
+		if not length_hint.is_empty()
+		else String(_project.track.title)
+	)
 	%Attachment.text = "Открыть в DAW" if _project.available else "Скачать"
 
 
@@ -148,7 +153,7 @@ func _show_folder(sent: bool) -> void:
 		subject.clip_text = true
 		subject.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		if not sent and id not in _read:
-			subject.add_theme_color_override("font_color", Color("#0d2f56"))
+			subject.add_theme_color_override("font_color", Color("#173e08"))
 		cells.add_child(subject)
 		var state := Label.new()
 		state.custom_minimum_size.x = 110
@@ -156,7 +161,7 @@ func _show_folder(sent: bool) -> void:
 		state.text = "Отправлено" if sent else ("● Новое" if id not in _read else "Прочитано")
 		state.add_theme_color_override(
 			"font_color",
-			Color("#215b91") if not sent and id not in _read else Color("#56677b")
+			Color("#2c7615") if not sent and id not in _read else Color("#5f7055")
 		)
 		cells.add_child(state)
 		row.add_child(cells)

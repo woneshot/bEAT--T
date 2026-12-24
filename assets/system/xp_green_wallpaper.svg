@@ -1,0 +1,187 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080">
+  <defs>
+    <radialGradient id="bgGlow" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#9eff35" stop-opacity=".72"/>
+      <stop offset=".22" stop-color="#3bd500" stop-opacity=".48"/>
+      <stop offset=".58" stop-color="#0c5200" stop-opacity=".24"/>
+      <stop offset="1" stop-color="#010501" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="mist" cx=".5" cy=".5" r=".5">
+      <stop offset="0" stop-color="#d8ff7a" stop-opacity=".34"/>
+      <stop offset=".42" stop-color="#63e000" stop-opacity=".2"/>
+      <stop offset="1" stop-color="#071b00" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="edgeGreen" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#143c00" stop-opacity="0"/>
+      <stop offset=".34" stop-color="#64e400" stop-opacity=".42"/>
+      <stop offset=".58" stop-color="#c9ff5a" stop-opacity=".82"/>
+      <stop offset=".76" stop-color="#58d600" stop-opacity=".48"/>
+      <stop offset="1" stop-color="#0e2e00" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="edgeSoft" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2f7d00" stop-opacity="0"/>
+      <stop offset=".46" stop-color="#80f400" stop-opacity=".26"/>
+      <stop offset=".72" stop-color="#8dff11" stop-opacity=".14"/>
+      <stop offset="1" stop-color="#071c00" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#000300" stop-opacity="0"/>
+      <stop offset=".48" stop-color="#020a02" stop-opacity=".34"/>
+      <stop offset="1" stop-color="#000200" stop-opacity=".92"/>
+    </linearGradient>
+    <radialGradient id="greenMoon" cx=".4" cy=".34" r=".68">
+      <stop offset="0" stop-color="#f0ffd1" stop-opacity=".9"/>
+      <stop offset=".32" stop-color="#a4ff31" stop-opacity=".62"/>
+      <stop offset=".7" stop-color="#2b9c00" stop-opacity=".3"/>
+      <stop offset="1" stop-color="#0b3800" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="shell" x1="0" y1="0" x2=".35" y2="1">
+      <stop offset="0" stop-color="#f9fff3"/>
+      <stop offset=".13" stop-color="#c4cdbb"/>
+      <stop offset=".34" stop-color="#4c574a"/>
+      <stop offset=".56" stop-color="#080d09"/>
+      <stop offset=".76" stop-color="#1b231c"/>
+      <stop offset=".9" stop-color="#7a8878"/>
+      <stop offset="1" stop-color="#020402"/>
+    </linearGradient>
+    <linearGradient id="shellDark" x1="0" y1="0" x2=".2" y2="1">
+      <stop offset="0" stop-color="#4d594b"/>
+      <stop offset=".22" stop-color="#151c16"/>
+      <stop offset=".56" stop-color="#020503"/>
+      <stop offset=".82" stop-color="#232d24"/>
+      <stop offset="1" stop-color="#070b07"/>
+    </linearGradient>
+    <linearGradient id="silverLip" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f8fff1"/>
+      <stop offset=".28" stop-color="#9fae99"/>
+      <stop offset=".54" stop-color="#364139"/>
+      <stop offset=".8" stop-color="#b8c5ad"/>
+      <stop offset="1" stop-color="#202922"/>
+    </linearGradient>
+    <radialGradient id="dome" cx=".38" cy=".32" r=".68">
+      <stop offset="0" stop-color="#f8ffe0"/>
+      <stop offset=".12" stop-color="#cdff61"/>
+      <stop offset=".33" stop-color="#77f000"/>
+      <stop offset=".61" stop-color="#279b00"/>
+      <stop offset=".84" stop-color="#0a5200"/>
+      <stop offset="1" stop-color="#021600"/>
+    </radialGradient>
+    <radialGradient id="domeCore" cx=".43" cy=".4" r=".55">
+      <stop offset="0" stop-color="#efffd0" stop-opacity=".98"/>
+      <stop offset=".36" stop-color="#8eff22" stop-opacity=".76"/>
+      <stop offset=".72" stop-color="#2cbe00" stop-opacity=".4"/>
+      <stop offset="1" stop-color="#0a6600" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="blackGloss" x1="0" y1="0" x2=".1" y2="1">
+      <stop offset="0" stop-color="#435044"/>
+      <stop offset=".14" stop-color="#111713"/>
+      <stop offset=".5" stop-color="#010201"/>
+      <stop offset=".85" stop-color="#121914"/>
+      <stop offset="1" stop-color="#304035"/>
+    </linearGradient>
+    <linearGradient id="xmark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fbffd6"/>
+      <stop offset=".24" stop-color="#a6ff34"/>
+      <stop offset=".58" stop-color="#39bb00"/>
+      <stop offset="1" stop-color="#0c5300"/>
+    </linearGradient>
+    <radialGradient id="orbHalo" cx=".5" cy=".48" r=".55">
+      <stop offset="0" stop-color="#81ff10" stop-opacity=".33"/>
+      <stop offset=".55" stop-color="#27b500" stop-opacity=".12"/>
+      <stop offset="1" stop-color="#000000" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1920" height="1080" fill="#010402"/>
+  <ellipse cx="1430" cy="360" rx="900" ry="670" fill="url(#bgGlow)"/>
+  <ellipse cx="780" cy="660" rx="900" ry="500" fill="url(#mist)"/>
+  <ellipse cx="1740" cy="880" rx="720" ry="360" fill="url(#mist)" opacity=".55"/>
+
+  <!-- broad green energy ribbons -->
+  <path d="M-180 940C260 710 500 690 770 430S1280 68 1510-60" fill="none" stroke="url(#edgeSoft)" stroke-width="230" opacity=".9"/>
+  <path d="M-160 1000C270 760 580 690 860 410S1340 118 1660-80" fill="none" stroke="url(#edgeGreen)" stroke-width="74" opacity=".8"/>
+  <path d="M80 1110C360 860 650 790 1000 490S1480 210 2020 24" fill="none" stroke="url(#edgeGreen)" stroke-width="42" opacity=".72"/>
+  <path d="M350 1110C570 900 720 640 1050 540S1510 420 1980 250" fill="none" stroke="url(#edgeSoft)" stroke-width="160" opacity=".58"/>
+  <path d="M-120 790C250 540 410 560 710 330S1170 30 1390-80" fill="none" stroke="url(#edgeGreen)" stroke-width="24" opacity=".46"/>
+  <path d="M-140 860C220 635 520 612 810 350S1350 34 1630-70" fill="none" stroke="#d8ff84" stroke-width="8" opacity=".32"/>
+
+  <!-- distant green orbs -->
+  <circle cx="870" cy="284" r="128" fill="url(#greenMoon)" opacity=".7"/>
+  <circle cx="568" cy="704" r="166" fill="url(#greenMoon)" opacity=".48"/>
+  <circle cx="1570" cy="746" r="188" fill="url(#greenMoon)" opacity=".44"/>
+  <circle cx="1840" cy="300" r="82" fill="url(#greenMoon)" opacity=".38"/>
+
+  <!-- distant light particles -->
+  <g fill="#d7ff8e">
+    <circle cx="1248" cy="96" r="3" opacity=".55"/><circle cx="956" cy="174" r="2.4" opacity=".5"/>
+    <circle cx="760" cy="116" r="2.6" opacity=".42"/><circle cx="1424" cy="626" r="3.2" opacity=".36"/>
+    <circle cx="1060" cy="760" r="2.4" opacity=".4"/><circle cx="514" cy="420" r="2.2" opacity=".42"/>
+    <circle cx="1768" cy="520" r="2.7" opacity=".36"/><circle cx="300" cy="220" r="2.2" opacity=".36"/>
+  </g>
+  <g fill="#8fff1e">
+    <circle cx="1310" cy="570" r="2.5" opacity=".4"/><circle cx="740" cy="420" r="2" opacity=".32"/>
+    <circle cx="1150" cy="990" r="2.8" opacity=".28"/><circle cx="1836" cy="648" r="2" opacity=".3"/>
+  </g>
+
+  <!-- subtle brand X in the mist -->
+  <g opacity=".075" fill="none" stroke="#9cff2e" stroke-width="58">
+    <path d="M550 740L930 1030M930 740L550 1030"/>
+  </g>
+
+  <!-- dark lower grounding -->
+  <rect y="520" width="1920" height="560" fill="url(#floor)"/>
+
+  <!-- sculpted green/black orb pod -->
+  <ellipse cx="1394" cy="260" rx="430" ry="290" fill="url(#orbHalo)"/>
+  <g transform="translate(1094 54) rotate(-4 290 180)">
+    <ellipse cx="294" cy="322" rx="242" ry="38" fill="#000" opacity=".62"/>
+
+    <!-- rear shell and side wings -->
+    <path d="M34 184C58 88 165 29 300 25C426 21 521 83 552 181C577 259 520 314 424 331C328 349 178 338 96 296C53 273 23 229 34 184Z" fill="url(#shellDark)" stroke="#bcc8b3" stroke-width="4"/>
+    <path d="M58 166C90 82 185 38 298 36C418 33 505 87 531 174C551 242 492 298 402 312C308 327 177 316 106 278C69 258 46 216 52 183Z" fill="url(#shell)" opacity=".36"/>
+
+    <!-- silver bezel -->
+    <ellipse cx="303" cy="183" rx="221" ry="132" fill="url(#shellDark)" stroke="url(#silverLip)" stroke-width="12"/>
+    <ellipse cx="303" cy="183" rx="202" ry="116" fill="#060a07" stroke="#a9bba0" stroke-width="3" opacity=".98"/>
+
+    <!-- black glass brow -->
+    <path d="M100 174C119 97 204 57 304 57C402 57 486 97 507 173C437 126 371 111 303 111C235 111 167 128 100 174Z" fill="url(#blackGloss)" stroke="#899b84" stroke-width="2.5"/>
+    <path d="M133 157C158 105 225 77 301 77C376 77 446 105 474 156" fill="none" stroke="#f0ffd7" stroke-opacity=".32" stroke-width="5"/>
+
+    <!-- green dome -->
+    <ellipse cx="304" cy="187" rx="153" ry="88" fill="url(#dome)" stroke="#11290a" stroke-width="6"/>
+    <ellipse cx="304" cy="187" rx="137" ry="74" fill="url(#domeCore)"/>
+    <ellipse cx="266" cy="150" rx="92" ry="28" transform="rotate(-12 266 150)" fill="#f7ffd9" opacity=".35"/>
+    <path d="M176 208C225 252 369 263 436 201" fill="none" stroke="#e4ffaf" stroke-opacity=".4" stroke-width="6" stroke-linecap="round"/>
+    <path d="M188 127C240 95 359 91 420 129" fill="none" stroke="#10270b" stroke-opacity=".66" stroke-width="7" stroke-linecap="round"/>
+
+    <!-- lower gloss jaw -->
+    <path d="M119 247C180 303 414 317 493 243C464 307 394 338 300 338C207 338 133 306 97 245Z" fill="url(#blackGloss)" stroke="#a5b89c" stroke-width="3"/>
+    <path d="M160 294C225 323 376 327 445 291" fill="none" stroke="#f2ffdc" stroke-opacity=".34" stroke-width="4" stroke-linecap="round"/>
+
+    <!-- metallic side controls -->
+    <circle cx="84" cy="193" r="24" fill="url(#shell)" stroke="#dfead4" stroke-width="3"/>
+    <circle cx="84" cy="193" r="10" fill="#18320e" stroke="#7fa76c" stroke-width="2"/>
+    <circle cx="526" cy="188" r="22" fill="url(#shell)" stroke="#dfead4" stroke-width="3"/>
+    <circle cx="526" cy="188" r="8" fill="#9aff2a"/>
+
+    <!-- bottom silver intake / buttons -->
+    <path d="M194 331Q300 359 414 329L397 346Q300 373 209 345Z" fill="url(#silverLip)" stroke="#0c130d" stroke-width="2"/>
+    <g fill="#283329" stroke="#b8c8af" stroke-width="1.5">
+      <circle cx="241" cy="341" r="6"/><circle cx="266" cy="347" r="6"/><circle cx="292" cy="350" r="6"/>
+      <circle cx="318" cy="350" r="6"/><circle cx="344" cy="346" r="6"/><circle cx="369" cy="340" r="6"/>
+    </g>
+
+    <!-- lime X mark on the dome -->
+    <g transform="translate(232 133)">
+      <path d="M12 8H42L72 50L100 8H134L92 67L139 123H106L73 82L39 123H5L54 66Z" fill="url(#xmark)" stroke="#0a2702" stroke-width="5" stroke-linejoin="round"/>
+      <path d="M20 14H37L68 57L99 14H119L89 61L123 115H111L72 71L34 115H20L55 63Z" fill="#e6ff9a" opacity=".46"/>
+    </g>
+
+    <!-- green LEDs around the rim -->
+    <g fill="#9cff2a">
+      <circle cx="132" cy="194" r="4"/><circle cx="145" cy="222" r="4"/><circle cx="168" cy="247" r="4"/>
+      <circle cx="470" cy="205" r="4"/><circle cx="457" cy="229" r="4"/><circle cx="436" cy="250" r="4"/>
+    </g>
+  </g>
+</svg>

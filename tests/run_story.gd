@@ -7,6 +7,8 @@ var player: Control
 var browser: Control
 var mail: Control
 var explorer: Control
+var first_title := ""
+var second_title := ""
 
 
 func _start() -> void:
@@ -21,6 +23,10 @@ func _start() -> void:
 		project.results_path = _results
 		if project.available:
 			project.refresh_record()
+	if studio._projects.size() > 0:
+		first_title = String(studio._projects[0].track.get("title", ""))
+	if studio._projects.size() > 1:
+		second_title = String(studio._projects[1].track.get("title", ""))
 
 
 func _restart() -> void:
@@ -40,6 +46,12 @@ func _run() -> void:
 	profile.volume = 0
 	_check(profile.save() == OK, "temporary profile")
 	await _start()
+	_check(studio._projects.size() == 2, "two local tracks create the two-order story")
+	_check(
+		String(studio._projects[0].track.get("path", "")).begins_with("res://assets/audio/local/")
+		and String(studio._projects[1].track.get("path", "")).begins_with("res://assets/audio/local/"),
+		"artist orders use only local licensed tracks"
+	)
 	await _click(desktop.get_node("%Shortcuts/mail"), true)
 	_check(mail.get_node("%List").get_child_count() == 1, "one initial order")
 	browser.navigate("mail.local/order_voxel_revolution")
@@ -99,7 +111,7 @@ func _second_order() -> void:
 	await _capture("orders")
 	await _click(mail.get_node("%List/reply_loopster"))
 	await _click(mail.get_node("%NextOrder"))
-	_check(not mail.unread and mail.get_node("%File").text.contains("Voxel Revolution"), "open next letter")
+	_check(not mail.unread and mail.get_node("%File").text.contains(second_title), "open next letter")
 	await _click(mail.get_node("%Attachment"))
 	_check(computer.profile.projects.size() == 2, "both projects downloaded")
 	await _click(mail.get_node("%Attachment"))
@@ -129,14 +141,14 @@ func _second_order() -> void:
 	await _click(player.get_node("%Leave"))
 	_check(not studio.get_node("%Send").visible, "no second send")
 	await _click(studio.get_node("%Projects/voxel_revolution"))
-	_check(player.ready_to_play() and player._chart.title == "Voxel Revolution", "restore cached second chart")
+	_check(player.ready_to_play() and player._chart.title == second_title, "restore cached second chart")
 	await _capture("two_tracks")
 	await _click(studio.get_node("%Play"))
 	await _click(desktop.get_node("Taskbar/Row/Tasks/explorer"))
 	await _click(explorer.get_node("%Tracks/loopster"))
-	_check(player.paused() and player._chart.title == "Voxel Revolution", "switch protects active run")
+	_check(player.paused() and player._chart.title == second_title, "switch protects active run")
 	await _click(player.get_node("%Leave"))
-	_check(player.ready_to_play() and player._chart.title == "Loopster", "confirmed switch")
+	_check(player.ready_to_play() and player._chart.title == first_title, "confirmed switch")
 	await _restart()
 	_check(not mail.unread and computer.profile.delivered.size() == 2, "no duplicate mail on reboot")
 	_check(ResultStore.load_data(_results).records.size() == 2, "independent records")

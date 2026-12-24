@@ -34,6 +34,9 @@ func prepare(project: Project) -> void:
 	_loaded_track_path = project.track.path
 	_track_title = project.track.title
 	_track_artist = project.track.artist
+	$Hud/Left/Track.text = _track_title
+	$Hud/Left/Artist.text = _track_artist
+	$Hud/Left/Mode.text = "%s  /  %s" % [Project.DIFFICULTY.to_upper(), Project.SPEED.to_upper()]
 	results_path = project.results_path
 	_difficulty = Project.DIFFICULTY
 	_speed = Project.SPEED
@@ -142,11 +145,17 @@ func _fit_scan() -> void:
 	_scan.position = size * 0.5 - bounds.get_center() * factor
 	%Feedback.position.y = _scan.position.y + $ActiveScan/KeyJ.position.y * factor
 	%Feedback.size.y = $ActiveScan/KeyJ.size.y * factor
+	var side_width := clampf((size.x - bounds.size.x * factor) * 0.5 - 22.0, 118.0, 196.0)
+	$Hud/Left.offset_left = 12.0
+	$Hud/Left.offset_right = 12.0 + side_width
+	$Hud/Right.offset_left = -12.0 - side_width
+	$Hud/Right.offset_right = -12.0
 
 
 func _update_view() -> void:
 	set_process(busy() or running())
 	_scan.visible = running() or _screen == ScreenState.PAUSED
+	%Hud.visible = running()
 	%Overlay.visible = _screen in [ScreenState.PAUSED, ScreenState.RESULT]
 	%Resume.visible = _screen == ScreenState.PAUSED
 	%Next.hide()
@@ -206,5 +215,14 @@ func _present() -> void:
 func _emit_stats() -> void:
 	_second = int(_song_time_sec)
 	_judged = _session.judged_notes
-	stats_changed.emit(maxi(0, _second), _session.million_score(), _session.accuracy(),
-		_session.combo, _session.rank() if _judged > 0 else "—")
+	var seconds: int = maxi(0, _second)
+	var score: int = int(_session.million_score())
+	var accuracy: float = float(_session.accuracy())
+	var combo: int = int(_session.combo)
+	var rank: String = String(_session.rank()) if _judged > 0 else "—"
+	$Hud/Right/Time.text = "%02d:%02d" % [seconds / 60, seconds % 60]
+	$Hud/Right/Rank.text = rank
+	$Hud/Right/Score.text = "%d очков" % score
+	$Hud/Right/Accuracy.text = "Точность %.2f%%" % accuracy
+	$Hud/Right/Combo.text = "Комбо %d" % combo
+	stats_changed.emit(seconds, score, accuracy, combo, rank)

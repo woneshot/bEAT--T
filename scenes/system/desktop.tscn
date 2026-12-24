@@ -6,11 +6,12 @@
 [ext_resource type="PackedScene" path="res://scenes/system/taskbar.tscn" id="4"]
 [ext_resource type="PackedScene" path="res://scenes/system/wallpaper.tscn" id="wall"]
 [ext_resource type="Texture2D" path="res://assets/system/power.svg" id="power"]
+[ext_resource type="PackedScene" path="res://scenes/system/brand.tscn" id="brand"]
 
 [node name="Desktop" type="ColorRect"]
 anchor_right = 1.0
 anchor_bottom = 1.0
-color = Color(0.18, 0.215, 0.25, 1)
+color = Color(0.02, 0.055, 0.016, 1)
 script = ExtResource("1")
 
 [node name="Wallpaper" parent="." instance=ExtResource("wall")]
@@ -45,43 +46,89 @@ theme_type_variation = &"StartMenu"
 anchor_top = 1.0
 anchor_bottom = 1.0
 offset_left = 4.0
-offset_right = 338.0
+offset_right = 566.0
 offset_bottom = -54.0
 offset_top = -54.0
 grow_vertical = 0
 visible = false
 mouse_filter = 0
 
-[node name="Items" type="VBoxContainer" parent="Menu"]
-theme_override_constants/separation = 8
+[node name="Items" type="HBoxContainer" parent="Menu"]
+theme_override_constants/separation = 6
 
-[node name="UserBand" type="PanelContainer" parent="Menu/Items"]
+[node name="Main" type="VBoxContainer" parent="Menu/Items"]
+custom_minimum_size = Vector2(324, 0)
+size_flags_horizontal = 3
+theme_override_constants/separation = 5
+
+[node name="UserBand" type="PanelContainer" parent="Menu/Items/Main"]
 theme_type_variation = &"UserBand"
 
-[node name="Username" type="Label" parent="Menu/Items/UserBand"]
-theme_type_variation = &"Caption"
+[node name="Row" type="HBoxContainer" parent="Menu/Items/Main/UserBand"]
+theme_override_constants/separation = 8
+
+[node name="Username" type="Label" parent="Menu/Items/Main/UserBand/Row"]
+theme_type_variation = &"HeaderCaption"
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 52)
+size_flags_horizontal = 3
+custom_minimum_size = Vector2(0, 50)
 theme_override_font_sizes/font_size = 21
 text_overrun_behavior = 3
 clip_text = true
 vertical_alignment = 1
 
-[node name="Divider" type="HSeparator" parent="Menu/Items"]
+[node name="Brand" parent="Menu/Items/Main/UserBand/Row" instance=ExtResource("brand")]
+custom_minimum_size = Vector2(62, 50)
+mouse_filter = 2
 
-[node name="Apps" type="VBoxContainer" parent="Menu/Items"]
+[node name="Divider" type="HSeparator" parent="Menu/Items/Main"]
+
+[node name="Apps" type="VBoxContainer" parent="Menu/Items/Main"]
 unique_name_in_owner = true
 theme_override_constants/separation = 1
 
-[node name="Bottom" type="HSeparator" parent="Menu/Items"]
+[node name="Bottom" type="HSeparator" parent="Menu/Items/Main"]
 
-[node name="Shutdown" type="Button" parent="Menu/Items"]
+[node name="Side" type="PanelContainer" parent="Menu/Items"]
+custom_minimum_size = Vector2(214, 0)
+theme_type_variation = &"StartSide"
+
+[node name="SideItems" type="VBoxContainer" parent="Menu/Items/Side"]
+theme_override_constants/separation = 1
+
+[node name="ProjectsLink" type="Button" parent="Menu/Items/Side/SideItems"]
+unique_name_in_owner = true
+theme_type_variation = &"MenuEntry"
+text = "Проекты"
+alignment = 0
+custom_minimum_size = Vector2(0, 52)
+
+[node name="MailLink" type="Button" parent="Menu/Items/Side/SideItems"]
+unique_name_in_owner = true
+theme_type_variation = &"MenuEntry"
+text = "Почта"
+alignment = 0
+custom_minimum_size = Vector2(0, 52)
+
+[node name="SettingsLink" type="Button" parent="Menu/Items/Side/SideItems"]
+unique_name_in_owner = true
+theme_type_variation = &"MenuEntry"
+text = "Параметры"
+alignment = 0
+custom_minimum_size = Vector2(0, 52)
+
+[node name="Spacer" type="Control" parent="Menu/Items/Side/SideItems"]
+size_flags_vertical = 3
+
+[node name="SideDivider" type="HSeparator" parent="Menu/Items/Side/SideItems"]
+
+[node name="Shutdown" type="Button" parent="Menu/Items/Side/SideItems"]
 icon = ExtResource("power")
 theme_override_constants/icon_max_width = 32
 theme_type_variation = &"MenuEntry"
 alignment = 0
 unique_name_in_owner = true
-custom_minimum_size = Vector2(0, 48)
+custom_minimum_size = Vector2(0, 52)
 text = "Завершить работу"
 
 [node name="SaveError" type="Label" parent="."]

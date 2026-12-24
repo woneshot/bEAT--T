@@ -9,6 +9,8 @@ const Analyzer = preload("res://scripts/audio/audio_analyzer.gd")
 const Generator = preload("res://scripts/gameplay/beatmap_generator.gd")
 const Pipeline = preload("res://scripts/audio/track_pipeline.gd")
 const Library = preload("res://scripts/audio/track_library.gd")
+const ArtistOrders = preload("res://scripts/apps/artist_orders.gd")
+const Profile = preload("res://scripts/system/profile.gd")
 
 var _passed := 0
 var _failed := 0
@@ -614,11 +616,46 @@ func _test_track_library() -> void:
 			metadata_ok = false
 	_check(genres.size() == 5, "bundled library covers five distinct genres")
 	_check(metadata_ok, "bundled tracks exist and carry license and source metadata")
+	var locals := Library.local_files()
 	var menu_tracks := Library.build_menu_tracks()
-	_check(menu_tracks.size() == bundled.size() + Library.local_files().size(), "menu includes all local tracks")
-	for path in Library.local_files():
+	_check(menu_tracks.size() == locals.size(), "active menu includes only local tracks")
+	var local_only := true
+	for entry_v: Variant in menu_tracks:
+		var entry: Dictionary = entry_v
+		var path := String(entry.get("path", ""))
+		if not path.begins_with("res://assets/audio/local/") or path.contains("/validation/"):
+			local_only = false
+		if String(entry.get("title", "")).is_empty() or String(entry.get("artist", "")).is_empty():
+			local_only = false
+		if String(entry.get("license", "")) != Library.LOCAL_LICENSE:
+			local_only = false
+	_check(local_only, "local menu tracks carry license metadata and never use bundled audio")
+	for path in locals:
 		_check(Library.index_of_path(menu_tracks, path) >= 0, "local track appears in menu")
-	_check(String(Library.metadata_for_path(menu_tracks, String(bundled[0]["path"])).get("genre", "")) == String(bundled[0]["genre"]), "track metadata resolves by resource path")
+	_check(Library.local_files() == locals, "local track order is deterministic")
+	if FileAccess.file_exists(Settings.LOCAL_SNAKE_EYES_AUDIO):
+		_check(
+			Library.index_of_path(menu_tracks, Settings.LOCAL_SNAKE_EYES_AUDIO) == 0,
+			"Snake Eyes is the preferred local track"
+		)
+	if not locals.is_empty():
+		var first_path := String(menu_tracks[0].get("path", ""))
+		_check(
+			String(Library.metadata_for_path(menu_tracks, first_path).get("path", "")) == first_path,
+			"track metadata resolves by resource path"
+		)
+	var original_dir: String = Library.local_dir
+	Library.local_dir = "res://assets/audio/local/__missing_local_test__/"
+	_check(
+		Library.local_files().is_empty() and Library.build_menu_tracks().is_empty(),
+		"missing local directory has no bundled fallback"
+	)
+	var empty_orders := ArtistOrders.new(Profile.new("user://test_empty_orders_%d.cfg" % OS.get_process_id()))
+	_check(
+		empty_orders.projects.is_empty() and empty_orders.letters().is_empty(),
+		"missing local tracks create no phantom orders"
+	)
+	Library.local_dir = original_dir
 
 
 func _test_audio_formats() -> void:

@@ -1,139 +1,128 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="64" height="528">
-  <linearGradient id="key" x2="0" y2="1">
-    <stop offset="0%" stop-color="#fff"/>
-    <stop offset="22%" stop-color="#f6f8fc"/>
-    <stop offset="48%" stop-color="#dfe5ef"/>
-    <stop offset="52%" stop-color="#c6d1df"/>
-    <stop offset="80%" stop-color="#d5dde9"/>
-    <stop offset="100%" stop-color="#f3f7fe"/>
+  <!-- 0: normal key -->
+  <linearGradient id="key" x2=".12" y2="1">
+    <stop offset="0" stop-color="#f5ffe8"/><stop offset=".18" stop-color="#d4f6a0"/>
+    <stop offset=".47" stop-color="#86d035"/><stop offset=".52" stop-color="#4c9b13"/>
+    <stop offset=".77" stop-color="#83c92f"/><stop offset=".93" stop-color="#b9e774"/>
+    <stop offset="1" stop-color="#e7f9cf"/>
   </linearGradient>
   <g transform="translate(0 0)">
-    <rect x="0.5" y="0.5" width="63" height="47" rx="5" stroke="#58677b" fill="url(#key)"/>
-    <rect x="1.7" y="1.7" width="60.6" height="44.6" rx="4" fill="none" stroke="#fff" stroke-opacity="0.82" stroke-width="1.4"/>
-    <path d="M6 45.5H58" opacity=".45" stroke="#596e85"/>
+    <rect x=".5" y=".5" width="63" height="47" rx="4" fill="url(#key)" stroke="#183407"/>
+    <rect x="1.8" y="1.8" width="60.4" height="44.4" rx="3" fill="none" stroke="#fff" stroke-opacity=".72" stroke-width="1.3"/>
+    <path d="M5 45H59" stroke="#173307" stroke-opacity=".52"/>
+    <path d="M5 5H59" stroke="#fff" stroke-opacity=".45"/>
   </g>
-  <linearGradient id="hot" x2="0" y2="1">
-    <stop offset="0%" stop-color="#fff"/>
-    <stop offset="25%" stop-color="#e7f4ff"/>
-    <stop offset="50%" stop-color="#b9ddff"/>
-    <stop offset="52%" stop-color="#91c2ec"/>
-    <stop offset="100%" stop-color="#c2e6ff"/>
+  <!-- 1: hot key -->
+  <linearGradient id="hot" x2=".12" y2="1">
+    <stop offset="0" stop-color="#fbfff2"/><stop offset=".16" stop-color="#ebffc1"/>
+    <stop offset=".45" stop-color="#b5ef55"/><stop offset=".52" stop-color="#79c622"/>
+    <stop offset=".78" stop-color="#aee84b"/><stop offset=".95" stop-color="#ddff9e"/>
+    <stop offset="1" stop-color="#f5ffe8"/>
   </linearGradient>
   <g transform="translate(0 48)">
-    <rect x="0.5" y="0.5" width="63" height="47" rx="5" stroke="#24589b" fill="url(#hot)"/>
-    <rect x="1.7" y="1.7" width="60.6" height="44.6" rx="4" fill="none" stroke="#fff" stroke-opacity="0.82" stroke-width="1.4"/>
-    <path d="M6 45.5H58" opacity=".45" stroke="#596e85"/>
+    <rect x=".5" y=".5" width="63" height="47" rx="4" fill="url(#hot)" stroke="#285707"/>
+    <rect x="1.8" y="1.8" width="60.4" height="44.4" rx="3" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="1.3"/>
+    <path d="M5 45H59" stroke="#234b06" stroke-opacity=".5"/>
   </g>
-  <linearGradient id="down" x2="0" y2="1">
-    <stop offset="0%" stop-color="#788ea6"/>
-    <stop offset="11%" stop-color="#9db2cc"/>
-    <stop offset="84%" stop-color="#c6d5e7"/>
-    <stop offset="100%" stop-color="#dce6f0"/>
+  <!-- 2: pressed key -->
+  <linearGradient id="down" x2=".1" y2="1">
+    <stop offset="0" stop-color="#365b0d"/><stop offset=".18" stop-color="#55851a"/>
+    <stop offset=".7" stop-color="#6b9e25"/><stop offset="1" stop-color="#426f12"/>
   </linearGradient>
   <g transform="translate(0 96)">
-    <rect x="0.5" y="0.5" width="63" height="47" rx="4" stroke="#364e6e" fill="url(#down)"/>
-    <rect x="1.7" y="1.7" width="60.6" height="44.6" rx="3" fill="none" stroke="#3a4e66" stroke-opacity="0.35" stroke-width="1.4"/>
-    <path d="M5 45.5H59" opacity=".45" stroke="#fff"/>
+    <rect x=".5" y="1.5" width="63" height="46" rx="4" fill="url(#down)" stroke="#102305"/>
+    <rect x="1.8" y="2.8" width="60.4" height="43.4" rx="3" fill="none" stroke="#0d1d04" stroke-opacity=".7" stroke-width="1.4"/>
+    <path d="M5 44H59" stroke="#b8e56c" stroke-opacity=".28"/>
   </g>
-  <linearGradient id="blue" x2="0" y2="1">
-    <stop offset="0%" stop-color="#96c3ea"/>
-    <stop offset="18%" stop-color="#4e89c6"/>
-    <stop offset="48%" stop-color="#326aaa"/>
-    <stop offset="53%" stop-color="#194b86"/>
-    <stop offset="86%" stop-color="#2f659f"/>
-    <stop offset="100%" stop-color="#6493c4"/>
+  <!-- 3: primary / selected key -->
+  <linearGradient id="blue" x2=".08" y2="1">
+    <stop offset="0" stop-color="#c4ff6a"/><stop offset=".17" stop-color="#6bd21a"/>
+    <stop offset=".48" stop-color="#2d8c08"/><stop offset=".55" stop-color="#1a6404"/>
+    <stop offset=".84" stop-color="#207505"/><stop offset="1" stop-color="#4aa30f"/>
   </linearGradient>
   <g transform="translate(0 144)">
-    <rect x="0.5" y="0.5" width="63" height="47" rx="5" stroke="#0d2e59" fill="url(#blue)"/>
-    <rect x="1.7" y="1.7" width="60.6" height="44.6" rx="4" fill="none" stroke="#fff" stroke-opacity="0.82" stroke-width="1.4"/>
-    <path d="M6 45.5H58" opacity=".45" stroke="#596e85"/>
+    <rect x=".5" y=".5" width="63" height="47" rx="4" fill="url(#blue)" stroke="#0e3102"/>
+    <rect x="1.8" y="1.8" width="60.4" height="44.4" rx="3" fill="none" stroke="#e9ffc8" stroke-opacity=".5" stroke-width="1.3"/>
+    <path d="M5 45H59" stroke="#071d01" stroke-opacity=".65"/>
   </g>
-  <linearGradient id="red" x2="0" y2="1">
-    <stop offset="0%" stop-color="#ffddce"/>
-    <stop offset="22%" stop-color="#f5997b"/>
-    <stop offset="47%" stop-color="#e96748"/>
-    <stop offset="53%" stop-color="#c63d24"/>
-    <stop offset="90%" stop-color="#dd583d"/>
-    <stop offset="100%" stop-color="#f4a693"/>
+  <!-- 4: close / warning key -->
+  <linearGradient id="red" x2=".08" y2="1">
+    <stop offset="0" stop-color="#a4d94a"/><stop offset=".18" stop-color="#315014"/>
+    <stop offset=".5" stop-color="#101a0b"/><stop offset=".55" stop-color="#050804"/>
+    <stop offset=".86" stop-color="#17230f"/><stop offset="1" stop-color="#365719"/>
   </linearGradient>
   <g transform="translate(0 192)">
-    <rect x="0.5" y="0.5" width="63" height="47" rx="5" stroke="#7c3027" fill="url(#red)"/>
-    <rect x="1.7" y="1.7" width="60.6" height="44.6" rx="4" fill="none" stroke="#fff" stroke-opacity="0.82" stroke-width="1.4"/>
-    <path d="M6 45.5H58" opacity=".45" stroke="#596e85"/>
+    <rect x=".5" y=".5" width="63" height="47" rx="4" fill="url(#red)" stroke="#86bb25"/>
+    <rect x="1.8" y="1.8" width="60.4" height="44.4" rx="3" fill="none" stroke="#efffd3" stroke-opacity=".38" stroke-width="1.2"/>
+    <path d="M5 44.5H59" stroke="#020401" stroke-opacity=".8"/>
   </g>
-  <linearGradient id="title" x2="0" y2="1">
-    <stop offset="0%" stop-color="#fcfdff"/>
-    <stop offset="15%" stop-color="#dce7f6"/>
-    <stop offset="43%" stop-color="#b8cce4"/>
-    <stop offset="50%" stop-color="#b2c4dd"/>
-    <stop offset="78%" stop-color="#cfdced"/>
-    <stop offset="100%" stop-color="#f9fdff"/>
+  <!-- 5: active title -->
+  <linearGradient id="title" x2=".06" y2="1">
+    <stop offset="0" stop-color="#e8ff86"/><stop offset=".12" stop-color="#b3ee35"/>
+    <stop offset=".35" stop-color="#6dc707"/><stop offset=".54" stop-color="#369000"/>
+    <stop offset=".72" stop-color="#226800"/><stop offset=".9" stop-color="#4f9d08"/>
+    <stop offset="1" stop-color="#83c728"/>
   </linearGradient>
   <g transform="translate(0 240)">
-    <rect x="0.5" y="0.5" width="63" height="47" rx="5" stroke="#647e9e" fill="url(#title)"/>
-    <rect x="1.7" y="1.7" width="60.6" height="44.6" rx="4" fill="none" stroke="#fff" stroke-opacity="0.82" stroke-width="1.4"/>
-    <path d="M6 45.5H58" opacity=".45" stroke="#596e85"/>
+    <rect x=".5" y=".5" width="63" height="47" rx="5" fill="url(#title)" stroke="#173a04"/>
+    <rect x="1.8" y="1.8" width="60.4" height="44.4" rx="4" fill="none" stroke="#f2ffd0" stroke-opacity=".58" stroke-width="1.3"/>
+    <path d="M3 4.5H61" stroke="#fff" stroke-opacity=".46"/>
+    <path d="M4 44H60" stroke="#0a2202" stroke-opacity=".68"/>
   </g>
+  <!-- 6: inactive title -->
   <linearGradient id="back" x2="0" y2="1">
-    <stop offset="0%" stop-color="#f9fafb"/>
-    <stop offset="24%" stop-color="#e0e3e8"/>
-    <stop offset="52%" stop-color="#ccd1da"/>
-    <stop offset="88%" stop-color="#dee4ec"/>
-    <stop offset="100%" stop-color="#f0f2f4"/>
+    <stop offset="0" stop-color="#5e6c5b"/><stop offset=".16" stop-color="#343f32"/>
+    <stop offset=".55" stop-color="#1c241b"/><stop offset=".86" stop-color="#273127"/>
+    <stop offset="1" stop-color="#172017"/>
   </linearGradient>
   <g transform="translate(0 288)">
-    <rect x="0.5" y="0.5" width="63" height="47" rx="4" stroke="#959fae" fill="url(#back)"/>
-    <rect x="1.7" y="1.7" width="60.6" height="44.6" rx="3" fill="none" stroke="#fff" stroke-opacity="0.82" stroke-width="1.4"/>
-    <path d="M5 45.5H59" opacity=".45" stroke="#596e85"/>
+    <rect x=".5" y=".5" width="63" height="47" rx="5" fill="url(#back)" stroke="#11170f"/>
+    <rect x="1.8" y="1.8" width="60.4" height="44.4" rx="4" fill="none" stroke="#c4d1bd" stroke-opacity=".28" stroke-width="1.2"/>
+    <path d="M5 45H59" stroke="#050804" stroke-opacity=".75"/>
   </g>
+  <!-- 7: taskbar -->
   <linearGradient id="bar" x2="0" y2="1">
-    <stop offset="0%" stop-color="#f9fcff"/>
-    <stop offset="6%" stop-color="#b3c1d2"/>
-    <stop offset="10%" stop-color="#ffffff"/>
-    <stop offset="22%" stop-color="#e4eaf2"/>
-    <stop offset="53%" stop-color="#d5deeb"/>
-    <stop offset="86%" stop-color="#b7c3d3"/>
-    <stop offset="94%" stop-color="#c6d0dc"/>
-    <stop offset="100%" stop-color="#9daec4"/>
+    <stop offset="0" stop-color="#b9ef4c"/><stop offset=".07" stop-color="#4c7211"/>
+    <stop offset=".14" stop-color="#1c2c07"/><stop offset=".46" stop-color="#080d05"/>
+    <stop offset=".76" stop-color="#0d1508"/><stop offset=".93" stop-color="#38570e"/>
+    <stop offset="1" stop-color="#9bd234"/>
   </linearGradient>
   <g transform="translate(0 336)">
-    <rect x="0.5" y="0.5" width="63" height="47" rx="0" stroke="#6a7c92" fill="url(#bar)"/>
-    <rect x="1.7" y="1.7" width="60.6" height="44.6" rx="0" fill="none" stroke="#fff" stroke-opacity="0.82" stroke-width="1.4"/>
-    <path d="M1 45.5H63" opacity=".45" stroke="#596e85"/>
+    <rect x=".5" y=".5" width="63" height="47" fill="url(#bar)" stroke="#0e1608"/>
+    <path d="M1 2H63" stroke="#e7ff9a" stroke-opacity=".62"/>
+    <path d="M1 46H63" stroke="#020401" stroke-opacity=".9"/>
   </g>
+  <!-- 8: tray -->
   <linearGradient id="tray" x2="0" y2="1">
-    <stop offset="0%" stop-color="#a1afbf"/>
-    <stop offset="15%" stop-color="#c6d1dd"/>
-    <stop offset="86%" stop-color="#ced8e4"/>
-    <stop offset="100%" stop-color="#e1e8ef"/>
+    <stop offset="0" stop-color="#344b18"/><stop offset=".25" stop-color="#17250d"/>
+    <stop offset=".82" stop-color="#0a1107"/><stop offset="1" stop-color="#223512"/>
   </linearGradient>
   <g transform="translate(0 384)">
-    <rect x="0.5" y="0.5" width="63" height="47" rx="3" stroke="#8c9aad" fill="url(#tray)"/>
-    <rect x="1.7" y="1.7" width="60.6" height="44.6" rx="2" fill="none" stroke="#3a4e66" stroke-opacity="0.35" stroke-width="1.4"/>
-    <path d="M4 45.5H60" opacity=".45" stroke="#fff"/>
+    <rect x=".5" y=".5" width="63" height="47" rx="3" fill="url(#tray)" stroke="#719d2d"/>
+    <rect x="1.8" y="1.8" width="60.4" height="44.4" rx="2" fill="none" stroke="#c1e477" stroke-opacity=".24" stroke-width="1.2"/>
+    <path d="M4 45H60" stroke="#020401" stroke-opacity=".75"/>
   </g>
-  <linearGradient id="start" x2="0" y2="1">
-    <stop offset="0%" stop-color="#bce4ff"/>
-    <stop offset="10%" stop-color="#75a7d6"/>
-    <stop offset="32%" stop-color="#417eb8"/>
-    <stop offset="49%" stop-color="#285a93"/>
-    <stop offset="52%" stop-color="#164275"/>
-    <stop offset="77%" stop-color="#0c315d"/>
-    <stop offset="94%" stop-color="#366698"/>
-    <stop offset="100%" stop-color="#8fa9c8"/>
+  <!-- 9: Start button -->
+  <linearGradient id="start" x2=".08" y2="1">
+    <stop offset="0" stop-color="#d9ff78"/><stop offset=".15" stop-color="#8ee324"/>
+    <stop offset=".4" stop-color="#4bb20a"/><stop offset=".53" stop-color="#286f02"/>
+    <stop offset=".75" stop-color="#174800"/><stop offset=".93" stop-color="#3a8207"/>
+    <stop offset="1" stop-color="#7dc02b"/>
   </linearGradient>
   <g transform="translate(0 432)">
-    <rect x="0.5" y="0.5" width="63" height="47" rx="7" stroke="#133153" fill="url(#start)"/>
-    <rect x="1.7" y="1.7" width="60.6" height="44.6" rx="6" fill="none" stroke="#fff" stroke-opacity="0.82" stroke-width="1.4"/>
-    <path d="M8 45.5H56" opacity=".45" stroke="#596e85"/>
+    <rect x=".5" y=".5" width="63" height="47" rx="7" fill="url(#start)" stroke="#102d01"/>
+    <rect x="1.8" y="1.8" width="60.4" height="44.4" rx="6" fill="none" stroke="#f0ffd1" stroke-opacity=".62" stroke-width="1.4"/>
+    <path d="M4 5H60" stroke="#fff" stroke-opacity=".48"/>
+    <path d="M5 45H59" stroke="#061801" stroke-opacity=".7"/>
   </g>
+  <!-- 10: input well -->
   <linearGradient id="well" x2="0" y2="1">
-    <stop offset="0%" stop-color="#fff"/>
-    <stop offset="100%" stop-color="#fff"/>
+    <stop offset="0" stop-color="#fbfff7"/><stop offset=".28" stop-color="#f6fae9"/>
+    <stop offset="1" stop-color="#eef4df"/>
   </linearGradient>
   <g transform="translate(0 480)">
-    <rect x="0.5" y="0.5" width="63" height="47" rx="1" stroke="#71849f" fill="url(#well)"/>
-    <rect x="1.7" y="1.7" width="60.6" height="44.6" rx="0" fill="none" stroke="#3a4e66" stroke-opacity="0.35" stroke-width="1.4"/>
-    <path d="M2 45.5H62" opacity=".45" stroke="#fff"/>
+    <rect x=".5" y=".5" width="63" height="47" rx="2" fill="url(#well)" stroke="#496634"/>
+    <path d="M3 3H61" stroke="#486037" stroke-opacity=".52" stroke-width="1.6"/>
+    <path d="M3 4H61" stroke="#fff" stroke-opacity=".8"/>
   </g>
 </svg>

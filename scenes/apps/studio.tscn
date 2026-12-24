@@ -9,6 +9,7 @@ theme_override_constants/separation = 12
 script = ExtResource("script")
 
 [node name="Toolbar" type="HBoxContainer" parent="."]
+unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 50)
 theme_override_constants/separation = 12
 
@@ -49,12 +50,14 @@ horizontal_alignment = 2
 theme_override_colors/font_color = Color(0.24, 0.31, 0.41, 1)
 
 [node name="Divider" type="HSeparator" parent="."]
+unique_name_in_owner = true
 
 [node name="Main" type="HBoxContainer" parent="."]
 theme_override_constants/separation = 14
 size_flags_vertical = 3
 
 [node name="Library" type="VBoxContainer" parent="Main"]
+unique_name_in_owner = true
 custom_minimum_size = Vector2(246, 0)
 theme_override_constants/separation = 12
 
@@ -102,6 +105,7 @@ size_flags_vertical = 3
 theme_override_constants/separation = 10
 
 [node name="Field" type="PanelContainer" parent="Main/Work/Top"]
+unique_name_in_owner = true
 size_flags_horizontal = 3
 theme_type_variation = &"DisplayPanel"
 
@@ -151,6 +155,7 @@ unique_name_in_owner = true
 visible = false
 
 [node name="Rank" type="PanelContainer" parent="Main/Work/Top"]
+unique_name_in_owner = true
 theme_type_variation = &"Surface"
 custom_minimum_size = Vector2(106, 0)
 

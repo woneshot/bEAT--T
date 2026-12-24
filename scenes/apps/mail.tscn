@@ -164,7 +164,7 @@ visible = false
 unique_name_in_owner = true
 autowrap_mode = 3
 custom_minimum_size = Vector2(360, 0)
-text = "Loopster — проект на сведение"
+text = "Проект — проект на сведение"
 theme_override_font_sizes/font_size = 22
 
 [node name="From" type="Label" parent="Split/Page/Reader"]
@@ -210,7 +210,7 @@ unique_name_in_owner = true
 size_flags_horizontal = 3
 clip_text = true
 text_overrun_behavior = 3
-text = "Loopster"
+text = "Проект"
 
 [node name="Attachment" type="Button" parent="Split/Page/Reader/AttachmentBox/Row"]
 unique_name_in_owner = true

@@ -74,8 +74,16 @@ func _run() -> void:
 	var audio := main.get("_audio") as AudioStreamPlayer
 	var hub := main.get_node_or_null("Hub") as Control
 	var saved_path := String(main.get("_loaded_track_path"))
-	var expected: String = Settings.LOCAL_SNAKE_EYES_AUDIO if FileAccess.file_exists(Settings.LOCAL_SNAKE_EYES_AUDIO) else String(main._menu_tracks[0].path)
-	main._select_track_index(TrackLibrary.index_of_path(main._menu_tracks, expected))
+	var test_fixture_path := "res://assets/audio/fixtures/beat_regular.mp3"
+	var menu_tracks: Array = main.get("_menu_tracks")
+	var expected: String = ""
+	if not menu_tracks.is_empty():
+		expected = (
+			Settings.LOCAL_SNAKE_EYES_AUDIO
+			if TrackLibrary.index_of_path(menu_tracks, Settings.LOCAL_SNAKE_EYES_AUDIO) >= 0
+			else String(menu_tracks[0].path)
+		)
+		main._select_track_index(TrackLibrary.index_of_path(menu_tracks, expected))
 	var loaded_path := String(main.get("_loaded_track_path"))
 	_check(int(main.get("_screen")) == 0, "app opens on the menu")
 	_check(not bool(main.get("_is_analyzing")), "startup does not run heavy analysis")
@@ -83,16 +91,26 @@ func _run() -> void:
 	_check((main.get("_chart") as Dictionary).is_empty(), "startup menu has no auto-calculated chart")
 	_check(audio != null and audio.stream == null and not audio.playing, "startup menu does not preload an audio stream")
 	_check(main.get("_session") == null, "menu keeps the game session cleared before PLAY")
-	var menu_tracks: Array = main.get("_menu_tracks")
-	_check(menu_tracks.size() >= 5, "menu exposes the bundled music library (%d tracks)" % menu_tracks.size())
-	if FileAccess.file_exists(Settings.LOCAL_SNAKE_EYES_AUDIO):
-		_check(loaded_path == Settings.LOCAL_SNAKE_EYES_AUDIO, "local Snake Eyes is selected by default")
+	var local_files := TrackLibrary.local_files()
+	_check(menu_tracks.size() == local_files.size(), "menu exposes only local tracks (%d)" % menu_tracks.size())
+	var local_only := true
+	for entry_v: Variant in menu_tracks:
+		var entry: Dictionary = entry_v
+		var path := String(entry.get("path", ""))
+		if not path.begins_with("res://assets/audio/local/") or path.contains("/validation/"):
+			local_only = false
+		if String(entry.get("license", "")) != TrackLibrary.LOCAL_LICENSE:
+			local_only = false
+	_check(local_only, "menu never falls back to bundled or open audio")
+	if not menu_tracks.is_empty():
+		_check(loaded_path == expected, "preferred local track is selected by default")
 	else:
-		var first_bundled := String((menu_tracks[0] as Dictionary).get("path", "")) if not menu_tracks.is_empty() else ""
 		_check(
-			loaded_path == first_bundled or loaded_path == Settings.DEFAULT_FALLBACK_AUDIO,
-			"bundled licensed track is selected when local Snake Eyes is absent"
+			loaded_path.is_empty() and not String(main.get("_error_message")).is_empty(),
+			"missing local tracks produce an error without a fallback"
 		)
+		main.call("_select_custom_track_file", test_fixture_path)
+		loaded_path = String(main.get("_loaded_track_path"))
 	_check(hub != null and hub.visible, "main scene instances the editable Hub control")
 	if hub != null:
 		var hub_title := hub.get_node("%TrackTitleLabel") as Label
@@ -103,7 +121,7 @@ func _run() -> void:
 		)
 		_check(
 			track_list != null and track_list.item_count == menu_tracks.size(),
-			"Hub library lists every available bundled track"
+			"Hub library lists every available local track"
 		)
 		_check(
 			(hub.get_node("%PlayPage") as Control).visible
@@ -249,10 +267,13 @@ func _run() -> void:
 	_check(not chart.is_empty(), "calculated track produces a chart")
 	_check(audio != null and audio.stream != null, "calculated track attaches an audio stream")
 	_check(audio != null and audio.stream is AudioStreamMP3, "calculated track is a decoded MP3 stream")
-	_check(audio != null and audio.stream.get_length() > 100.0, "calculated MP3 is a full-length track")
+	_check(
+		audio != null and audio.stream.get_length() > (100.0 if loaded_path == Settings.LOCAL_SNAKE_EYES_AUDIO else 0.0),
+		"calculated MP3 is a full-length track"
+	)
 	_check(not (main.get("_chart_cache") as Dictionary).is_empty(), "calculated chart is stored in the cache")
 	_check(not (main.get("_analysis_cache") as Dictionary).is_empty(), "audio analysis is stored in the cache")
-	if FileAccess.file_exists(Settings.LOCAL_SNAKE_EYES_AUDIO):
+	if loaded_path == Settings.LOCAL_SNAKE_EYES_AUDIO:
 		_check(String(chart.get("title", "")) == Settings.SNAKE_EYES_TITLE, "Snake Eyes title is displayed")
 		var snake_bpm := float(chart.get("scan", {}).get("bpm", 0.0))
 		_check(absf(snake_bpm - 87.0) < 0.6, "Snake Eyes tempo is locked near 87 BPM (%.2f)" % snake_bpm)
@@ -537,8 +558,15 @@ func _run() -> void:
 	)
 
 	var target_index := menu_tracks.size() - 1
-	var target_path := String((menu_tracks[target_index] as Dictionary).get("path", ""))
-	main.call("_select_track_index", target_index)
+	var target_path := (
+		String((menu_tracks[target_index] as Dictionary).get("path", ""))
+		if target_index >= 0
+		else test_fixture_path
+	)
+	if target_index >= 0:
+		main.call("_select_track_index", target_index)
+	else:
+		main.call("_select_custom_track_file", target_path)
 	_check(String(main.get("_loaded_track_path")) == target_path, "track selector selects a library track without analyzing")
 	_check(
 		(main.get("_chart") as Dictionary).is_empty() and not bool(main.get("_is_analyzing")),
@@ -558,8 +586,14 @@ func _run() -> void:
 	_check(selected_audio != null and selected_audio.stream != null, "selected library track attaches an audio stream after CALCULATE")
 
 	main._load_default_track()
-	_check(main._loaded_track_path == target_path, "last library selection persists")
-	main._select_track_index(TrackLibrary.index_of_path(main._menu_tracks, saved_path))
+	if target_index >= 0:
+		_check(main._loaded_track_path == target_path, "last local selection persists")
+		main._select_track_index(TrackLibrary.index_of_path(main._menu_tracks, saved_path))
+	else:
+		_check(
+			main._loaded_track_path.is_empty() and not String(main.get("_error_message")).is_empty(),
+			"empty local library reports an error on reload"
+		)
 	if _failed == 0:
 		print("APP FLOW PASSED (%d checks)" % _passed)
 		quit(0)

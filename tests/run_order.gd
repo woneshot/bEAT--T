@@ -38,11 +38,18 @@ func _run() -> void:
 	var windows := desktop.get_node("%Windows")
 	var project = studio._project
 	project.results_path = _results
+	_check(
+		not project.track.is_empty()
+		and String(project.track.get("path", "")).begins_with("res://assets/audio/local/")
+		and not String(project.track.get("license", "")).is_empty(),
+		"first order uses a local licensed track"
+	)
 	_check(mail.unread, "previous welcome letter does not hide the order")
 	await _click(desktop.get_node("%Shortcuts/studio"), true)
 	await _click(studio.get_node("%ShowFolder"))
 	_check(windows.active == "browser" and mail.get_node("%Messages").is_visible_in_tree(), "empty DAW leads to inbox")
 	await _click(mail.get_node("%List/order_loopster"))
+	_check(mail.get_node("%Subject").text.contains(String(project.track.title)), "order letter uses local track title")
 	_check(not project.available and not explorer.get_node("%Tracks/loopster").visible, "reading does not download")
 	await _capture("order")
 	await _click(mail.get_node("%Attachment"))
@@ -55,12 +62,13 @@ func _run() -> void:
 		await create_timer(0.05).timeout
 	_check(player.ready_to_play() and not studio.get_node("%Play").disabled, "analysis enables play")
 	if player.ready_to_play() and player.results_path == _results:
-		print("Loopster ", player._chart.notes.size(), " notes, ", player._chart.duration_sec, " s")
+		print(String(project.track.title), " ", player._chart.notes.size(), " notes, ", player._chart.duration_sec, " s")
 		await _capture("ready")
+		var normal_rect: Rect2 = windows.get_node("studio").get_rect()
 		await _click(studio.get_node("%Play"))
 		_check(player.running() and player.get_node("%Countdown").visible, "play inside DAW")
 		if player.running():
-			await _play_song(desktop, player)
+			await _play_song(desktop, player, normal_rect)
 		await _click(studio.get_node("%Explorer"))
 		_check(windows.active == "explorer" and explorer.get_node("%Tracks/loopster/%Best").text != "—", "record in explorer")
 		await _capture("downloaded")
@@ -89,10 +97,11 @@ func _run() -> void:
 	quit(1 if _failures else 0)
 
 
-func _play_song(desktop: Control, player: Control) -> void:
+func _play_song(desktop: Control, player: Control, normal_rect: Rect2) -> void:
 	var tasks := desktop.get_node("Taskbar/Row/Tasks")
 	var frame := desktop.get_node("%Windows/studio")
 	var music := player.get_node("Music") as AudioStreamPlayer
+	var studio: Control = desktop._studio
 	_tap(KEY_ESCAPE)
 	await process_frame
 	await process_frame
@@ -103,8 +112,8 @@ func _play_song(desktop: Control, player: Control) -> void:
 	_check(player.paused(), "start menu pauses performance")
 	_tap(KEY_ESCAPE)
 	_check(player.paused() and not desktop.get_node("Menu").visible, "Esc closes menu without unpausing")
-	await _click(desktop._studio.get_node("%Play"))
-	_check(player.running(), "resume from toolbar")
+	await _click(player.get_node("%Resume"))
+	_check(player.running(), "resume from pause overlay")
 	for code in [KEY_F, KEY_J]:
 		_key(code)
 		_check(player._lane_down == [code == KEY_F, code == KEY_J], "physical key selects correct side")
@@ -119,8 +128,15 @@ func _play_song(desktop: Control, player: Control) -> void:
 		break
 	_check(music.playing and player._song_time_sec > 0, "live MP3 clock")
 	_check(player._session.million_score() > 0, "keyboard event scores on a real note")
+	_check(frame.maximized, "DAW automatically maximizes for gameplay")
+	_check(
+		not studio.get_node("%Library").visible
+		and not studio.get_node("%Rank").visible
+		and not studio.get_node("%Toolbar").visible
+		and player.get_node("Hud").visible,
+		"gameplay hides side panels and shows compact HUD"
+	)
 	await _capture("playing")
-	await _click(frame.get_node("%Maximize"))
 	await _capture("maximized")
 	await _click(tasks.get_node("browser"))
 	_check(music.stream_paused and not player.running(), "switching apps pauses audio")
@@ -147,4 +163,8 @@ func _play_song(desktop: Control, player: Control) -> void:
 	await process_frame
 	await _click(player.get_node("%Leave"))
 	_check(not player.in_session() and player.ready_to_play(), "back to prepared project")
+	_check(
+		not frame.maximized and frame.get_rect() == normal_rect,
+		"leaving gameplay restores the previous DAW window"
+	)
 	_check(ResultStore.load_data(_results).records.size() == 1, "abort does not create another record")

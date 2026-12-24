@@ -10,6 +10,137 @@ script = ExtResource("script")
 [node name="ActiveScan" parent="." instance=ExtResource("scan")]
 visible = false
 
+[node name="Hud" type="Control" parent="."]
+unique_name_in_owner = true
+visible = false
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="Left" type="VBoxContainer" parent="Hud"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 9
+anchor_bottom = 1.0
+offset_left = 12.0
+offset_top = 16.0
+offset_right = 148.0
+offset_bottom = -16.0
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 4
+
+[node name="Track" type="Label" parent="Hud/Left"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(100, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.87451, 0.960784, 0.784314, 1)
+theme_override_font_sizes/font_size = 17
+autowrap_mode = 3
+text = "Трек"
+
+[node name="Artist" type="Label" parent="Hud/Left"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(100, 0)
+layout_mode = 2
+theme_override_colors/font_color = Color(0.647059, 0.74902, 0.576471, 1)
+theme_override_font_sizes/font_size = 12
+autowrap_mode = 3
+text = "Исполнитель"
+
+[node name="Mode" type="Label" parent="Hud/Left"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.552941, 1, 0.270588, 1)
+theme_override_font_sizes/font_size = 12
+text = "LOW / MID"
+
+[node name="LeftSpacer" type="Control" parent="Hud/Left"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
+[node name="Keys" type="Label" parent="Hud/Left"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.74902, 0.878431, 0.658824, 1)
+theme_override_font_sizes/font_size = 12
+text = "F — слева
+J — справа"
+
+[node name="PauseHint" type="Label" parent="Hud/Left"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.498039, 0.611765, 0.443137, 1)
+theme_override_font_sizes/font_size = 11
+text = "ESC — пауза"
+
+[node name="Right" type="VBoxContainer" parent="Hud"]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 11
+anchor_left = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -148.0
+offset_top = 16.0
+offset_right = -12.0
+offset_bottom = -16.0
+grow_horizontal = 0
+grow_vertical = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="Time" type="Label" parent="Hud/Right"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.87451, 0.960784, 0.784314, 1)
+theme_override_font_sizes/font_size = 22
+text = "00:00"
+horizontal_alignment = 2
+
+[node name="Rank" type="Label" parent="Hud/Right"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.741176, 1, 0.439216, 1)
+theme_override_colors/font_shadow_color = Color(0.0784314, 0.231373, 0.0117647, 0.85)
+theme_override_constants/shadow_offset_x = 2
+theme_override_constants/shadow_offset_y = 2
+theme_override_font_sizes/font_size = 40
+text = "—"
+horizontal_alignment = 2
+
+[node name="Score" type="Label" parent="Hud/Right"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.92549, 0.976471, 0.862745, 1)
+theme_override_font_sizes/font_size = 20
+text = "0 очков"
+horizontal_alignment = 2
+
+[node name="Accuracy" type="Label" parent="Hud/Right"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.647059, 0.901961, 1, 1)
+theme_override_font_sizes/font_size = 15
+text = "Точность 100.00%"
+horizontal_alignment = 2
+
+[node name="Combo" type="Label" parent="Hud/Right"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_colors/font_color = Color(0.74902, 0.878431, 0.658824, 1)
+theme_override_font_sizes/font_size = 15
+text = "Комбо 0"
+horizontal_alignment = 2
+
+[node name="RightSpacer" type="Control" parent="Hud/Right"]
+layout_mode = 2
+size_flags_vertical = 3
+mouse_filter = 2
+
 [node name="Music" type="AudioStreamPlayer" parent="."]
 
 [node name="Feedback" type="Label" parent="."]

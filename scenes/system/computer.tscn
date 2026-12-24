@@ -4,6 +4,20 @@
 [ext_resource type="Theme" path="res://scenes/system/system_theme.tres" id="2"]
 [ext_resource type="Texture2D" path="res://assets/system/x_pression.jpeg" id="3"]
 
+[sub_resource type="Shader" id="boot_green"]
+code = "shader_type canvas_item;
+void fragment() {
+	vec3 c = texture(TEXTURE, UV).rgb;
+	float lum = dot(c, vec3(0.299, 0.587, 0.114));
+	float alpha = smoothstep(0.035, 0.14, max(c.r, max(c.g, c.b)));
+	vec3 col = mix(vec3(0.015, 0.06, 0.005), vec3(0.35, 0.82, 0.08), smoothstep(0.05, 0.58, lum));
+	col = mix(col, vec3(0.94, 1.0, 0.84), smoothstep(0.68, 0.98, lum));
+	COLOR = vec4(col, alpha);
+}"
+
+[sub_resource type="ShaderMaterial" id="boot_green_mat"]
+shader = SubResource("boot_green")
+
 [node name="Computer" type="Control"]
 anchor_right = 1.0
 anchor_bottom = 1.0
@@ -20,6 +34,7 @@ anchor_bottom = 1.0
 color = Color(0, 0, 0, 1)
 
 [node name="Logo" type="TextureRect" parent="Boot"]
+material = SubResource("boot_green_mat")
 texture_filter = 4
 anchor_left = 0.22
 anchor_top = 0.18

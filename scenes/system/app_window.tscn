@@ -38,7 +38,7 @@ mouse_filter = 2
 unique_name_in_owner = true
 size_flags_horizontal = 3
 text = "Приложение"
-theme_type_variation = &"Caption"
+theme_type_variation = &"HeaderCaption"
 mouse_filter = 2
 
 [node name="Minimize" type="Button" parent="Rows/Header/Caption"]
@@ -63,10 +63,7 @@ theme_override_font_sizes/font_size = 23
 tooltip_text = "Закрыть"
 theme_override_constants/icon_max_width = 22
 
-[node name="Content" type="MarginContainer" parent="Rows"]
+[node name="Content" type="PanelContainer" parent="Rows"]
 unique_name_in_owner = true
 size_flags_vertical = 3
-theme_override_constants/margin_left = 16
-theme_override_constants/margin_right = 16
-theme_override_constants/margin_top = 16
-theme_override_constants/margin_bottom = 16
+theme_type_variation = &"WindowBody"

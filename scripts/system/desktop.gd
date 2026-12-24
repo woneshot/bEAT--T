@@ -29,7 +29,13 @@ func _ready() -> void:
 	$Taskbar.launch_requested.connect(_launch)
 	$Taskbar.menu_toggled.connect(_set_menu)
 	$Taskbar.settings_requested.connect(_launch.bind("settings"))
+	%ProjectsLink.pressed.connect(_launch.bind("explorer"))
+	%MailLink.pressed.connect(_launch.bind("mail"))
+	%SettingsLink.pressed.connect(_launch.bind("settings"))
 	%Shutdown.pressed.connect(shutdown_requested.emit)
+	Icons.assign(%ProjectsLink, "explorer", 32)
+	Icons.assign(%MailLink, "mail", 32)
+	Icons.assign(%SettingsLink, "settings", 32)
 	$SaveDelay.timeout.connect(_save)
 
 
@@ -62,6 +68,7 @@ func configure(profile: Profile) -> void:
 	%Windows.active_changed.connect(_on_active_changed)
 	_browser.configure(orders, profile.nickname, profile.read_messages)
 	_browser.message_read.connect(_on_message_read)
+	%MailLink.text = _browser.mail_title()
 	_register_settings(profile)
 	_add_shortcut("mail", _browser.mail_title())
 	$Taskbar.set_mail_title(_browser.mail_title())
@@ -133,6 +140,7 @@ func _on_message_read(id: String) -> void:
 	var title: String = _browser.mail_title()
 	%Shortcuts.set_title("mail", title)
 	%Apps.get_node("mail").text = title
+	%MailLink.text = title
 	$Taskbar.set_mail_title(title)
 	_save()
 
