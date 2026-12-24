@@ -29,11 +29,48 @@ var _orders: Array[Dictionary] = []
 func _init(profile: Profile) -> void:
 	_profile = profile
 	var local_tracks := Library.build_menu_tracks()
-	for index in mini(ORDERS.size(), local_tracks.size()):
-		var order: Dictionary = ORDERS[index].duplicate(true)
-		order["track"] = local_tracks[index]
+	var by_id := {}
+	for track in local_tracks:
+		var track_id := String(track.get("id", ""))
+		if not track_id.is_empty():
+			by_id[track_id] = track
+	if _bind_slots(local_tracks):
+		_profile.save()
+	for template in ORDERS:
+		var slot_id := String(template["id"])
+		var bound_id := String(_profile.slot_tracks.get(slot_id, ""))
+		if bound_id.is_empty() or not by_id.has(bound_id):
+			continue
+		var track: Dictionary = by_id[bound_id]
+		var order: Dictionary = template.duplicate(true)
+		order["track"] = track
+		order["track_id"] = bound_id
 		_orders.append(order)
-		projects.append(Project.new(profile, String(order["id"]), order["track"], String(order["requires"])))
+		projects.append(Project.new(profile, slot_id, track, String(template["requires"])))
+
+
+func _bind_slots(local_tracks: Array[Dictionary]) -> bool:
+	if local_tracks.is_empty():
+		return false
+	var used := {}
+	for bound_v: Variant in _profile.slot_tracks.values():
+		var bound_id := String(bound_v)
+		if not bound_id.is_empty():
+			used[bound_id] = true
+	var changed := false
+	for template in ORDERS:
+		var slot_id := String(template["id"])
+		if not String(_profile.slot_tracks.get(slot_id, "")).is_empty():
+			continue
+		for track in local_tracks:
+			var track_id := String(track.get("id", ""))
+			if track_id.is_empty() or used.has(track_id):
+				continue
+			_profile.slot_tracks[slot_id] = track_id
+			used[track_id] = true
+			changed = true
+			break
+	return changed
 
 
 func letters() -> Dictionary:

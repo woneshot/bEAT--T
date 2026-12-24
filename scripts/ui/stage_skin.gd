@@ -11,6 +11,7 @@ const LIGHT := Color("#f2f9ff")
 const BLUE := Color("#60c9ff")
 const GOLD := Color("#ffa148")
 const CHANNELS := [Color("#47b9ff"), Color("#61d4ef")]
+const PAD_TAG := Color("#bfe0ad")
 
 var _canvas: CanvasItem
 var _regular := SystemFont.new()
@@ -104,7 +105,7 @@ func draw_pad(lane: int, key: String, tag: String, glow: float, pressed: bool, l
 	_canvas.draw_rect(cap.grow(-2), Color(LIGHT, 0.75), false, 1.5)
 	_label(40, 37 + (2 if pressed else 0), key, 33, INK, 66)
 	var direction := -1 if lane == 0 else 1
-	_label(40 + direction * 100, 32, tag, 18, MUTED, 102)
+	_label(40 + direction * 100, 32, tag, 18, PAD_TAG, 102)
 	if lock_left >= 0.0:
 		_canvas.draw_rect(Rect2(3, 42, 74, 6), INK)
 		_canvas.draw_rect(Rect2(3, 43, 74 * lock_left, 4), gold)

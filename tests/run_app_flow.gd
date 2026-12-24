@@ -66,6 +66,7 @@ func _test_performance_layers(stage: Node2D) -> void:
 
 
 func _run() -> void:
+	_check(TrackLibrary.local_dir == TrackLibrary.LOCAL_DIR, "app flow starts with default local_dir")
 	var main_scene := load("res://scenes/main/main.tscn") as PackedScene
 	var main := main_scene.instantiate()
 	root.add_child(main)
@@ -594,6 +595,7 @@ func _run() -> void:
 			main._loaded_track_path.is_empty() and not String(main.get("_error_message")).is_empty(),
 			"empty local library reports an error on reload"
 		)
+	_check(TrackLibrary.local_dir == TrackLibrary.LOCAL_DIR, "app flow does not leak local_dir")
 	if _failed == 0:
 		print("APP FLOW PASSED (%d checks)" % _passed)
 		quit(0)

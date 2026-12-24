@@ -36,6 +36,7 @@ func _initialize() -> void:
 	_test_fps_independence()
 	_test_audio_formats()
 	_test_track_library()
+	_test_slot_bindings()
 	_test_tempo_harmonic_accuracy()
 	_test_generator_contrast()
 	_test_generator_constraints()
@@ -600,6 +601,7 @@ func _test_fps_independence() -> void:
 
 
 func _test_track_library() -> void:
+	_check(Library.local_dir == Library.LOCAL_DIR, "track library tests start with default local_dir")
 	var bundled := Library.load_bundled_tracks()
 	_check(bundled.size() == 5, "bundled music library contains five tracks")
 	var genres := {}
@@ -656,6 +658,83 @@ func _test_track_library() -> void:
 		"missing local tracks create no phantom orders"
 	)
 	Library.local_dir = original_dir
+	_check(Library.local_dir == Library.LOCAL_DIR, "track library tests restore default local_dir")
+
+
+func _test_slot_bindings() -> void:
+	var original_dir: String = Library.local_dir
+	var token := "%d_%d" % [OS.get_process_id(), Time.get_ticks_usec()]
+	var temp_dir := "user://test_order_slots_%s" % token
+	var profile_path := "user://test_order_slots_%s.cfg" % token
+	var source := "res://assets/audio/fixtures/beat_regular.mp3"
+	DirAccess.make_dir_recursive_absolute(temp_dir)
+	Library.local_dir = temp_dir
+	var profile := Profile.new(profile_path)
+	profile.nickname = "Тест"
+	profile.volume = 0
+	_check(profile.save() == OK, "slot test profile saves")
+	var orders0 := ArtistOrders.new(profile)
+	_check(orders0.projects.is_empty() and orders0.letters().is_empty(), "zero local files create zero orders")
+	_check(profile.slot_tracks.is_empty(), "zero local files keep slot map empty")
+	var a_path := temp_dir.path_join("a.mp3")
+	_check(DirAccess.copy_absolute(source, a_path) == OK, "copy first slot fixture")
+	var orders1 := ArtistOrders.new(profile)
+	var loop_id := String(profile.slot_tracks.get("loopster", ""))
+	var track_a_id := String(Library.local_track(a_path).get("id", ""))
+	_check(orders1.projects.size() == 1 and orders1.projects[0].id == "loopster", "one local file creates one order")
+	_check(orders1.letters().size() == 1, "one local file creates one visible letter")
+	_check(
+		loop_id == track_a_id and not profile.slot_tracks.has("voxel_revolution"),
+		"first local file binds only loopster"
+	)
+	var b_path := temp_dir.path_join("b.mp3")
+	_check(DirAccess.copy_absolute(source, b_path) == OK, "copy second slot fixture")
+	var reloaded := Profile.new(profile_path)
+	_check(reloaded.read() == OK, "first slot binding persists")
+	var orders2 := ArtistOrders.new(reloaded)
+	var voxel_id := String(reloaded.slot_tracks.get("voxel_revolution", ""))
+	var track_b_id := String(Library.local_track(b_path).get("id", ""))
+	_check(orders2.projects.size() == 2, "two local files create two order slots")
+	_check(String(reloaded.slot_tracks.get("loopster", "")) == loop_id, "second file keeps loopster binding")
+	_check(voxel_id == track_b_id, "second local file binds voxel_revolution")
+	var c_path := temp_dir.path_join("c.mp3")
+	_check(DirAccess.copy_absolute(source, c_path) == OK, "copy third slot fixture")
+	var reloaded3 := Profile.new(profile_path)
+	_check(reloaded3.read() == OK, "second slot binding persists")
+	var orders3 := ArtistOrders.new(reloaded3)
+	_check(orders3.projects.size() == 2, "third local file creates no extra order")
+	_check(
+		String(reloaded3.slot_tracks.get("loopster", "")) == loop_id
+		and String(reloaded3.slot_tracks.get("voxel_revolution", "")) == voxel_id,
+		"third local file does not rebind existing slots"
+	)
+	var third_used := false
+	for project in orders3.projects:
+		if String(project.track.get("path", "")) == c_path:
+			third_used = true
+	_check(not third_used, "third local file stays outside bound order slots")
+	DirAccess.remove_absolute(a_path)
+	var missing := Profile.new(profile_path)
+	_check(missing.read() == OK, "slot map survives missing bound file")
+	var orders_missing := ArtistOrders.new(missing)
+	_check(
+		orders_missing.projects.size() == 1 and orders_missing.projects[0].id == "voxel_revolution",
+		"missing bound file hides its slot without reusing another file"
+	)
+	_check(
+		String(missing.slot_tracks.get("loopster", "")) == loop_id
+		and String(missing.slot_tracks.get("voxel_revolution", "")) == voxel_id,
+		"missing bound file preserves original slot IDs"
+	)
+	_check(orders_missing.letters().is_empty(), "locked downstream slot creates no phantom letter")
+	for path in [a_path, b_path, c_path]:
+		if FileAccess.file_exists(path):
+			DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute(temp_dir)
+	if FileAccess.file_exists(profile_path):
+		DirAccess.remove_absolute(profile_path)
+	Library.local_dir = original_dir
+	_check(Library.local_dir == Library.LOCAL_DIR, "slot binding tests restore default local_dir")
 
 
 func _test_audio_formats() -> void:

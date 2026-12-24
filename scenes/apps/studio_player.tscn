@@ -48,7 +48,7 @@ unique_name_in_owner = true
 custom_minimum_size = Vector2(100, 0)
 layout_mode = 2
 theme_override_colors/font_color = Color(0.647059, 0.74902, 0.576471, 1)
-theme_override_font_sizes/font_size = 12
+theme_override_font_sizes/font_size = 15
 autowrap_mode = 3
 text = "Исполнитель"
 
@@ -56,7 +56,7 @@ text = "Исполнитель"
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.552941, 1, 0.270588, 1)
-theme_override_font_sizes/font_size = 12
+theme_override_font_sizes/font_size = 15
 text = "LOW / MID"
 
 [node name="LeftSpacer" type="Control" parent="Hud/Left"]
@@ -67,14 +67,14 @@ mouse_filter = 2
 [node name="Keys" type="Label" parent="Hud/Left"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.74902, 0.878431, 0.658824, 1)
-theme_override_font_sizes/font_size = 12
+theme_override_font_sizes/font_size = 15
 text = "F — слева
 J — справа"
 
 [node name="PauseHint" type="Label" parent="Hud/Left"]
 layout_mode = 2
 theme_override_colors/font_color = Color(0.498039, 0.611765, 0.443137, 1)
-theme_override_font_sizes/font_size = 11
+theme_override_font_sizes/font_size = 15
 text = "ESC — пауза"
 
 [node name="Right" type="VBoxContainer" parent="Hud"]

@@ -2,14 +2,19 @@ extends SceneTree
 
 const Computer := preload("res://scenes/system/computer.tscn")
 const Profile = preload("res://scripts/system/profile.gd")
+const TrackLibrary = preload("res://scripts/audio/track_library.gd")
+const TEST_LOCAL_DIR := "res://assets/audio/fixtures/"
 
 var _path := "user://test_desktop_%s_%s.cfg" % [OS.get_process_id(), Time.get_ticks_usec()]
 var _checks := 0
 var _failures := 0
 var _shutdown := false
+var _original_local_dir := TrackLibrary.LOCAL_DIR
 
 
 func _initialize() -> void:
+	_original_local_dir = TrackLibrary.local_dir
+	TrackLibrary.local_dir = TEST_LOCAL_DIR
 	_run.call_deferred()
 
 
@@ -192,6 +197,7 @@ func _run() -> void:
 	await process_frame
 	DirAccess.remove_absolute(_path)
 	print("DESKTOP: %d checks, %d failures" % [_checks, _failures])
+	TrackLibrary.local_dir = _original_local_dir
 	quit(1 if _failures else 0)
 
 

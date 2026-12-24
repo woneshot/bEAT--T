@@ -48,8 +48,8 @@ func _run() -> void:
 	await _start()
 	_check(studio._projects.size() == 2, "two local tracks create the two-order story")
 	_check(
-		String(studio._projects[0].track.get("path", "")).begins_with("res://assets/audio/local/")
-		and String(studio._projects[1].track.get("path", "")).begins_with("res://assets/audio/local/"),
+		String(studio._projects[0].track.get("path", "")).begins_with(TrackLibrary.local_dir)
+		and String(studio._projects[1].track.get("path", "")).begins_with(TrackLibrary.local_dir),
 		"artist orders use only local licensed tracks"
 	)
 	await _click(desktop.get_node("%Shortcuts/mail"), true)
@@ -101,6 +101,7 @@ func _run() -> void:
 	if FileAccess.file_exists(_results):
 		DirAccess.remove_absolute(_results)
 	print("STORY: %d checks, %d failures" % [_checks, _failures])
+	TrackLibrary.local_dir = _original_local_dir
 	quit(1 if _failures else 0)
 
 

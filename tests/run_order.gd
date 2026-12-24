@@ -40,9 +40,9 @@ func _run() -> void:
 	project.results_path = _results
 	_check(
 		not project.track.is_empty()
-		and String(project.track.get("path", "")).begins_with("res://assets/audio/local/")
+		and String(project.track.get("path", "")).begins_with(TrackLibrary.local_dir)
 		and not String(project.track.get("license", "")).is_empty(),
-		"first order uses a local licensed track"
+		"first order uses an isolated local track"
 	)
 	_check(mail.unread, "previous welcome letter does not hide the order")
 	await _click(desktop.get_node("%Shortcuts/studio"), true)
@@ -94,6 +94,7 @@ func _run() -> void:
 	if FileAccess.file_exists(_results):
 		DirAccess.remove_absolute(_results)
 	print("ORDER: %d checks, %d failures" % [_checks, _failures])
+	TrackLibrary.local_dir = _original_local_dir
 	quit(1 if _failures else 0)
 
 
@@ -135,6 +136,20 @@ func _play_song(desktop: Control, player: Control, normal_rect: Rect2) -> void:
 		and not studio.get_node("%Toolbar").visible
 		and player.get_node("Hud").visible,
 		"gameplay hides side panels and shows compact HUD"
+	)
+	var field_rect := (player.get_node("ActiveScan/Field") as Control).get_global_rect()
+	var hud_left_rect := (player.get_node("Hud/Left") as Control).get_global_rect()
+	var hud_right_rect := (player.get_node("Hud/Right") as Control).get_global_rect()
+	var reference_scale := Vector2(1280.0, 720.0) / root.get_visible_rect().size
+	var field_physical := field_rect.size * reference_scale
+	print("Field at 1280x720: %.1fx%.1f" % [field_physical.x, field_physical.y])
+	_check(
+		field_physical.x >= 800.0 and field_physical.y >= 467.0,
+		"gameplay field is at least 800x467 physical pixels"
+	)
+	_check(
+		not field_rect.intersects(hud_left_rect) and not field_rect.intersects(hud_right_rect),
+		"gameplay field does not overlap the side HUD"
 	)
 	await _capture("playing")
 	await _capture("maximized")
