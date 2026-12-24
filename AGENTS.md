@@ -136,7 +136,7 @@ Check `.ai/ACTIVE_WORK.json` for in-flight work and `.ai/BLOCKERS.json` for acti
 - Owner approved keeping the restored green Xbox-era XP theme for the current shell. The two orders, Саша, texts and current skin are prototype content; no career rules, deadlines or rewards without owner confirmation.
 
 ### Current state and next steps
-- `main` contains the X-Pression vertical slice and has been merged with `origin/main`'s README update (`7f34539`, `13a93c6`). Completed work covers X-Pression shell and early-2000s app layouts, local tracks, DAW gameplay field, two playable orders, result/reply/next-order flow, stable slots and shared performance.
+- `main` contains the X-Pression vertical slice and has been merged with `origin/main`'s README update (`7f34539`, `13a93c6`, `bb5eaf0`). Completed work covers X-Pression shell and early-2000s app layouts, local tracks, DAW gameplay field, two playable orders, result/reply/next-order flow, stable slots and shared performance.
 - Concept art is archived in `concepts/os-concepts/` and `docs/metalchrome/liquid-chrome-pod-1920x1080.{html,png}`. `README.md` is the concise overview; `docs/project-details.md` holds the detailed project description.
 - The older T3 worktree `t3/enhance-agent-chat-performance` still contains uncommitted pre-XP-blue-theme UI prototypes and benchmark screenshots. Treat it as historical work and do not discard it without owner confirmation.
 - Manual playtest with real audio remains open (sync, F/J comfort, pacing, HUD and temporary texts). Ask the owner before expanding orders or career systems; player projects/DEMO, publishing and audience reaction remain unspecified. Generator remains paused.
