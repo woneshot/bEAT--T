@@ -1,47 +1,62 @@
-# bEAT-!T
+<div align="center">
+  <img src="docs/metalchrome/gameplay/play.png" alt="bEAT-!T gameplay" width="720">
+  <h1>bEAT-!T</h1>
+  <p><strong>Rhythm-game prototype with 2-key Active Scan gameplay and automatic beatmap generation</strong><br/>
+  <em>Прототип ритм-игры с механикой 2-KEY Active Scan и автоматической генерацией карт</em></p>
+  <p>
+    <img src="https://img.shields.io/badge/Godot-4.7-478CBF?logo=godotengine&logoColor=white" alt="Godot 4.7">
+    <img src="https://img.shields.io/badge/GDScript-3.x-355570" alt="GDScript">
+    <img src="https://img.shields.io/badge/Genre-Rhythm%20Game-D946EF" alt="Rhythm game">
+    <img src="https://img.shields.io/badge/Audio-WAV%20%7C%20MP3%20%7C%20OGG-22C55E" alt="Audio formats">
+  </p>
+</div>
 
-**EN.** A Godot 4.7 rhythm-game prototype built around the two-key (`F` / `J`) Active Scan, deterministic local beatmap generation from WAV, MP3 and OGG audio, and the early-2000s X-Pression desktop shell that hosts local artist orders.
+## Overview · Обзор
 
-**RU.** Прототип ритм-игры на Godot 4.7: две клавиши (`F` / `J`), двунаправленная сканирующая линия, локальная генерация битмапов из WAV/MP3/OGG и оболочка X-Pression с локальными заказами.
+**bEAT-!T** is a Godot 4.7 rhythm-game prototype built around the **2-KEY Active Scan** mechanic: two halves of the playfield, `F` and `J`, and a scanning line that moves down and back up. It generates beatmaps automatically from WAV, MP3 and OGG tracks.
 
-## Что реализовано
+**bEAT-!T** — прототип ритм-игры на Godot 4.7 с механикой **2-KEY Active Scan**: две половины поля, клавиши `F` и `J` и сканирующая линия, которая проходит сверху вниз и обратно вверх. Карты автоматически строятся из треков WAV, MP3 и OGG.
 
-- **X-Pression** — рабочий стол в духе начала 2000-х: почта, Проводник, DAW, два локальных заказа, результаты, ответы и отправка работы;
-- механика **2-KEY Active Scan** с двумя половинами поля;
-- автоматический локальный анализ аудио и детерминированная генерация последовательности нот;
-- настраиваемые сложность, скорость и seed, а также тестовые сцены и инструменты для проверки генератора;
-- визуальные направления **BeatDesk v6 · Metalchrome** и восстановленная зелёная XP-тема.
+## Highlights · Что внутри
 
-Активная игра берёт музыку только из игнорируемой Git папки `assets/audio/local/` (MP3/WAV/OGG); fallback на встроенный каталог отсутствует.
+- **Active Scan gameplay** — taps, chords, holds, independent holds, rolls and transfers  
+  *Геймплей Active Scan — тапы, аккорды, удержания, независимые hold, роллы и transfer*
+- **Automatic charting** — tempo, downbeat, band analysis and an event graph build the level from audio  
+  *Автогенерация карт — темп, даунбит, анализ полос и граф событий строят уровень из аудио*
+- **Difficulty and speed** — `LOW / MID / HIGH / EXTRA` and `SLOW / MID / FAST / EXTRA`  
+  *Сложность и скорость — `LOW / MID / HIGH / EXTRA` и `SLOW / MID / FAST / EXTRA`*
+- **Three seeds** — different musical interpretations with cached maps and persistent scores  
+  *Три сида — разные музыкальные интерпретации, кэш карт и сохранение рекордов*
+- **BeatDesk v6 · Metalchrome** — retro-futuristic visual direction and HUB interface  
+  *BeatDesk v6 · Metalchrome — ретро-футуристический визуальный стиль и HUB-интерфейс*
+- **Automated tests** — headless scripts for gameplay rules, charts and app flow  
+  *Автотесты — headless-скрипты для правил, карт и сценариев приложения*
 
-## Запуск
+## Controls · Управление
 
-Нужен **Godot 4.7**.
+- `F` / `J` — left / right lane · левая / правая половина
+- `Esc` or `P` — pause · пауза; `R` — restart · рестарт; `Q` — back to menu · в меню
+- `F11` — fullscreen / windowed · полноэкранный / оконный режим
+
+## Run · Запуск
+
+Requires **Godot 4.7**. Open `project.godot` or run:
 
 ```bash
-godot --path . --editor
 godot --path .
 ```
 
-`F5` запускает X-Pression. При первом входе задаются псевдоним, яркость и громкость. `F11` переключает полноэкранный режим. Сцена `scenes/main/main.tscn` (`F6`) остаётся отдельным тестовым входом для выбора локального трека и настройки карт.
-
-## Проверка
+Headless checks:
 
 ```bash
 godot --headless --path . --import
 godot --headless --path . --script res://tests/run_tests.gd
 godot --headless --path . --script res://tests/run_app_flow.gd
-godot --headless --path . --script res://tests/run_v2_tests.gd
-godot --headless --path . --script res://tests/run_desktop.gd
-godot --headless --path . --script res://tests/run_order.gd
-godot --headless --path . --script res://tests/run_story.gd
 ```
 
-## Документация
+## Docs · Документация
 
-- [Концепция игры](docs/game-concept.md)
-- [Архитектура](docs/architecture/)
-- [Движок маппинга](docs/mapping-engine.md)
-- [Визуальная основа Metalchrome](docs/metalchrome/README.md)
-- [Подробное описание проекта](docs/project-details.md)
-- [Журнал разработки](docs/dev-log.md)
+- [Full Russian documentation / Полное описание на русском](README.ru.md)
+- [Visual direction / Визуальное направление](docs/metalchrome/README.md)
+- [Musical Intelligence V2](docs/architecture/musical-intelligence-v2.md)
+- [Audio credits and licenses / Лицензии аудио](assets/audio/library/CREDITS.md)
